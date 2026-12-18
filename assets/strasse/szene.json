@@ -33,6 +33,10 @@
   "finish": "strasse/ziel.mesh",
   "flag_spacing": 0.6,
   "equipment": {
+    "parkbogen": "strasse/parkbogen.mesh",
+    "parkhecke": "strasse/parkhecke.mesh",
+    "vorgarten": "strasse/vorgarten.mesh",
+
     "gleise-02": "strasse/gleise-02.mesh",
     "gleise-03": "strasse/gleise-03.mesh",
     "gleise-04": "strasse/gleise-04.mesh",

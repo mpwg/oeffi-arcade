@@ -72,3 +72,13 @@ Die Mitwirkenden von Öffi Arcade haben krone-5 bis krone-8 aus den eigenen Kron
 
 Für die Rindenstruktur wurde in den eigenen vollständigen Kronen und im Stamm die Materialkennung 18 gesetzt. Urheber und Lizenz bleiben unverändert.
 Bei allen acht vollständigen Kronen wurden überzählige Laubflächen ausgedünnt, um Raum für den Unterwuchs im bisherigen Dreiecksbudget zu schaffen.
+
+## Parkränder
+
+Die Mitwirkenden an Öffi Arcade haben `parkbogen.mesh`, `parkhecke.mesh` und `vorgarten.mesh` als eigene Modelle für den Straßenraum angefertigt (AGPL-3.0-or-later). Die Platzierungen orientieren sich an den Grünflächen der [Wiener Spielkarte](../QUELLEN.md). Standort, Länge und Aufbau der einzelnen Elemente sind Annäherungen.
+
+- Am Esterházypark ersetzt eine gebogene Sitzbank aus Holzlatten auf Pflaster mit Grünfugen eine Standardbank. Die Fotos zum [Vorplatz von Carla Lo](https://www.anotherviewture.at/project/esterhzypark-alles-im-fluss-carla-lo/462) dienten als Gestaltungshinweis.
+- Die Baumreihe am Wanda-Lanzer-Park erhält einen dunklen Zaun und blühende Sträucher nach dem [Parkfoto der Stadt Wien](https://www.wien.gv.at/freizeit/wanda-lanzer-park).
+- Die niedrige Einfassung der schmalen Grünstreifen an der Ziegelofengasse ist frei gestaltet. Die Haltestelle Leibenfrostgasse und der Park liegen in getrennten Straßenabschnitten.
+
+Es wurden keine Fotos als Texturen oder sonstige Bildbestandteile übernommen.

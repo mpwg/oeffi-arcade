@@ -119,7 +119,7 @@ class StreetLifeTest(unittest.TestCase):
         self.assertGreater(companions, 100)
         self.assertGreater(windows, 100)
 
-    def test_bicycle_and_planter_footprints_leave_space_for_walkers(self):
+    def test_park_borders_bicycles_and_planters_leave_space_for_walkers(self):
         stops = read("strasse/standorte.json")
         models = read("strasse/szene.json")["equipment"]
         life = read("leben/wege.json")
@@ -134,7 +134,8 @@ class StreetLifeTest(unittest.TestCase):
                 walks.append(sh.LineString([a, b]).buffer(0.40))
         index = sh.STRtree(walks)
         shapes = []
-        parts = {"radbuegel", "stadtrad", "pflanztrog"}
+        borders = {"parkhecke", "vorgarten"}
+        parts = {"radbuegel", "stadtrad", "pflanztrog", "parkbogen"} | borders
         present = set()
         for item in stops.get("common", []) + stops["extra"]:
             for part in parts.intersection(item["parts"]):
@@ -146,8 +147,13 @@ class StreetLifeTest(unittest.TestCase):
                 shape = sh.MultiPoint(points).convex_hull
                 self.pavement(shape, 0.15)
                 self.assertEqual(len(index.query(shape, predicate="intersects")), 0, item)
-                self.assertTrue(all(shape.distance(other) > 0.1 for other in shapes), item)
-                shapes.append(shape)
+                for other, kind in shapes:
+                    # Zaunfelder derselben Reihe schließen direkt aneinander an.
+                    if part in borders and kind == part:
+                        self.assertLess(shape.intersection(other).area, 0.01, item)
+                    else:
+                        self.assertGreater(shape.distance(other), 0.1, item)
+                shapes.append((shape, part))
                 present.add(part)
         self.assertEqual(present, parts)
 

@@ -482,20 +482,25 @@ impl Renderer {
         let [w, h] = self.targets.internal.map(|x| x as f32);
         let jitter = self.up.jitter(self.frame, self.targets.internal);
         self.frame = self.frame.wrapping_add(1);
-        let vp = Mat4::perspective_rh(view.fov, w / h, 0.12, self.effects.distance as f32)
-            * Mat4::look_at_rh(view.eye, view.target, Vec3::Y);
+        // Für Details im Millimeterbereich (Linienanzeige und Halteschild)
+        // erst relativ zum Auge rechnen, auch kilometerweit vom Kartenursprung.
         let axis = (view.target - view.eye).normalize();
-        let reset = self
-            .previous
-            .is_none_or(|(_, eye, f)| eye.distance(view.eye) > 4. || f.dot(axis) < 0.85);
-        let last = if reset { vp } else { self.previous.unwrap().0 };
-        self.previous = Some((vp, view.eye, axis));
+        let relative = Mat4::perspective_rh(view.fov, w / h, 0.12, self.effects.distance as f32)
+            * Mat4::look_to_rh(Vec3::ZERO, axis, Vec3::Y);
+        // Die Sichtprüfung der Stadtblöcke arbeitet weiter in Weltkoordinaten.
+        let vp = relative * Mat4::from_translation(-view.eye);
+        let (last,reset) = match self.previous {
+            Some((prior, eye, f)) if eye.distance(view.eye) <= 4. && f.dot(axis) >= 0.85 =>
+                (prior * Mat4::from_translation(view.eye - eye), false),
+            _ => (relative,true),
+        };
+        self.previous = Some((relative, view.eye, axis));
         if self.targets.temporal.is_some() {
             self.motion
                 .upload(&self.device, &self.queue, objects, reset);
         }
         let shift = Vec3::new(2. * jitter[0] / w, -2. * jitter[1] / h, 0.);
-        let render_vp = Mat4::from_translation(shift) * vp;
+        let render_vp = Mat4::from_translation(shift) * relative;
         let sun = Vec3::new(0.189, 0.54, 0.85).normalize();
         let focus = view.target.with_y(0.) + Vec3::new(axis.x, 0., axis.z) * 13.;
         let radius = if self.effects.shadow <= 768 { 39. } else { 66. };

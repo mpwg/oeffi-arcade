@@ -25,16 +25,16 @@ struct Pixel {
 }
 @vertex fn vertex(@location(0) p:vec3f,@location(1) normal:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
     var o:Pixel;
-    o.clip=cam.vp*vec4f(p,1.);
+    o.clip=cam.vp*vec4f(p-cam.eye.xyz,1.);
     o.pos=p; o.normal=normal; o.color=color; o.uv=uv;
-    o.previous=cam.prev*vec4f(p,1.);
+    o.previous=cam.prev*vec4f(p-cam.eye.xyz,1.);
     return o;
 }
 @vertex fn moving(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f,@location(4) old:vec3f)->Pixel {
-    return Pixel(cam.vp*vec4f(p,1.),p,n,color,uv,cam.prev*vec4f(old,1.));
+    return Pixel(cam.vp*vec4f(p-cam.eye.xyz,1.),p,n,color,uv,cam.prev*vec4f(old-cam.eye.xyz,1.));
 }
 @vertex fn mirror(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
-    return Pixel(cam.vp*vec4f(p.x,-p.y,p.z,1.),p,n,color,uv,vec4f(0.));
+    return Pixel(cam.vp*vec4f(vec3f(p.x,-p.y,p.z)-cam.eye.xyz,1.),p,n,color,uv,vec4f(0.));
 }
 fn hash(p:vec2f)->f32{
     var t=fract(vec3f(p.xyx)*vec3f(.1031,.1030,.0973));
@@ -74,7 +74,7 @@ struct Sky { @builtin(position) pos:vec4f, @location(0) ray:vec3f }
 @vertex fn sky_vertex(@builtin(vertex_index) n:u32)->Sky{
     let p=vec4f(f32(n&1u)*4.-1., f32(n>>1u)*4.-1.,1.,1.);
     let r=cam.inv*p;
-    return Sky(p,r.xyz-cam.eye.xyz*r.w);
+    return Sky(p,r.xyz);
 }
 @fragment fn sky(s:Sky)->@location(0) vec4f{
     return vec4f(sky_color(normalize(s.ray)),cam.options.w);

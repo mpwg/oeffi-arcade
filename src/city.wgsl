@@ -297,6 +297,66 @@ fn surface(i:Pixel)->vec4f {
 
 @fragment fn pixel(i:Pixel)->@location(0) vec4f {return surface(i);}
 
+// Das Android-Tablet-Profil berechnet die Tonwerte in 3D-Auflösung.
+fn mobile_grade(color:vec3f)->vec4f {
+    let c=max(color,vec3f(0.));
+    let film=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
+    return vec4f(sqrt(clamp(film,vec3f(0.),vec3f(1.))),1.);
+}
+
+fn mobile_sky_color(height:f32)->vec3f {
+    return mix(vec3f(.91,.97,1.08),vec3f(.13,.36,.67),sqrt(clamp(height,0.,1.)));
+}
+
+@fragment fn sky_mobile(s:Sky)->@location(0) vec4f {
+    return mobile_grade(mobile_sky_color(normalize(s.ray).y));
+}
+
+@fragment fn pixel_mobile(i:Pixel)->@location(0) vec4f {
+    let mat=i.color>>24u;
+    let base=unpack4x8unorm(i.color).bgr;
+    let p=i.pos;
+    let tile=tile_uv(p.xz,mat);
+    let d_uv_x=dpdx(i.uv);
+    let d_uv_y=dpdy(i.uv);
+    let d_tile_x=dpdx(tile);
+    let d_tile_y=dpdy(tile);
+    let road=mat==2u || mat==16u;
+    let paving=mat==3u || mat==15u;
+    var color=base;
+    if road || paving {
+        let surface=textureSampleGrad(atlas,tiles,tile,select(1,0,mat==2u),d_tile_x,d_tile_y).rgb;
+        color=surface*select(cam.granite.rgb,cam.asphalt.rgb,mat==2u);
+        if paving {color=base*surface*cam.paving.rgb;}
+    } else if mat==5u || mat==13u {
+        color=facade(i.uv,base,mat,d_uv_x,d_uv_y).rgb;
+    } else if mat==8u {
+        let leaves=textureSampleGrad(atlas,tiles,i.uv,7,d_uv_x,d_uv_y);
+        if leaves.a<.49 {discard;}
+        color*=leaves.rgb;
+    } else if mat==14u && cam.options.z==0. {
+        discard;
+    }
+
+    let offset=p-cam.eye.xyz;
+    let distance_to_eye=length(offset);
+    let normal=normalize(i.normal);
+    let face=select(normal,-normal,dot(normal,offset)>0.);
+    let sun=max(dot(face,cam.sun.xyz),0.);
+    let ambient=mix(cam.ground.rgb,cam.sky.rgb,face.y*.5+.5);
+    let direct=cam.daylight.rgb*sun*light_level(p,face);
+    var lit=color*color*(ambient+direct);
+    if mat==1u {lit=base*base*(.87+1.9*max(base.r,base.g));}
+    if mat==4u || mat==9u || mat==10u {
+        lit+=vec3f(.12,.17,.22)*(.35+.65*max(face.y,0.));
+    }
+    if road {lit=stop_area(lit,p.xz,distance_to_eye);}
+    let haze=1.-exp(-cam.daylight.w*dot(offset,offset));
+    lit=mix(lit,vec3f(.46,.59,.77),haze);
+    return mobile_grade(mix(lit,mobile_sky_color(offset.y/max(distance_to_eye,.01)),
+        smoothstep(.75*cam.options.w,cam.options.w,distance_to_eye)));
+}
+
 struct Temporal { @location(0) hdr:vec4f, @location(1) velocity:vec2f }
 fn velocity(clip:vec4f, previous:vec4f)->vec2f {
     let before=(previous.xy/max(previous.w,.001)*vec2f(.5,-.5)+.5)*cam.screen.xy;

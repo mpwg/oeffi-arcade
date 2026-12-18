@@ -3,6 +3,7 @@ use super::*;
 
 pub(super) struct Passes {
     pub samples: u32,
+    pub mobile: bool,
     pub materials: TextureView,
     pub repeat: Sampler,
     pub cast: CameraPass,
@@ -38,6 +39,8 @@ impl Passes {
         materials: &TextureView,
     ) -> Self {
         let samples = if temporal { 1 } else { effects.samples };
+        let mobile =
+            cfg!(target_os = "android") && settings == Quality::Tablet && effects.mirror == 0;
         let shader = device.create_shader_module(include_wgsl!("../city.wgsl"));
         let layout = VertexBufferLayout {
             array_stride: size_of::<Vertex>() as u64,
@@ -52,7 +55,11 @@ impl Passes {
         let pipeline = |vs: &str, fs: &str, sky: bool, main: bool| {
             let mut targets = vec![];
             if vs != "shadow_depth" {
-                targets.push(Some(ColorTargetState::from(HDR)));
+                targets.push(Some(ColorTargetState::from(if main && mobile {
+                    TextureFormat::Rgba8Unorm
+                } else {
+                    HDR
+                })));
                 if main && temporal {
                     targets.push(Some(ColorTargetState::from(TextureFormat::Rg16Float)));
                 }
@@ -97,14 +104,26 @@ impl Passes {
         };
         let scene = pipeline(
             "vertex",
-            if temporal { "pixel_temporal" } else { "pixel" },
+            if mobile {
+                "pixel_mobile"
+            } else if temporal {
+                "pixel_temporal"
+            } else {
+                "pixel"
+            },
             false,
             true,
         );
         let moving = temporal.then(|| pipeline("moving", "pixel_temporal", false, true));
         let sky = pipeline(
             "sky_vertex",
-            if temporal { "sky_temporal" } else { "sky" },
+            if mobile {
+                "sky_mobile"
+            } else if temporal {
+                "sky_temporal"
+            } else {
+                "sky"
+            },
             true,
             true,
         );
@@ -162,6 +181,7 @@ impl Passes {
         };
         Self {
             samples,
+            mobile,
             cast: with_material(cast),
             scene,
             moving,
@@ -170,7 +190,9 @@ impl Passes {
             repeat,
             sky: with_camera(sky),
             post: fullscreen(
-                if settings == Quality::Tablet {
+                if mobile {
+                    "mobile"
+                } else if settings == Quality::Tablet {
                     "portable"
                 } else {
                     "cinema"

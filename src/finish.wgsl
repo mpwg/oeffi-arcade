@@ -18,6 +18,9 @@ fn grade(c:vec3f,uv:vec2f)->vec4f {
 @fragment fn portable(i:Screen)->@location(0) vec4f {
     return grade(textureSample(source,linear_sampler,i.uv).rgb,i.uv);
 }
+@fragment fn mobile(i:Screen)->@location(0) vec4f {
+    return vec4f(textureSample(source,linear_sampler,i.uv).rgb,1.);
+}
 // Kleine helle Details auf ein Viertel der Kantenlänge reduzieren.
 @fragment fn highlights(i:Screen)->@location(0) vec4f {
     let d=1./vec2f(textureDimensions(source));

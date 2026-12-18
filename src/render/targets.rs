@@ -42,8 +42,14 @@ impl Targets {
         let view = |size, fmt, samples, extra| {
             texture(device, size, fmt, samples, extra).create_view(&Default::default())
         };
-        let hdr = view(internal, HDR, 1, sampled);
-        let multi = (samples > 1).then(|| view(internal, HDR, samples, TextureUsages::empty()));
+        let scene_format = if p.mobile {
+            TextureFormat::Rgba8Unorm
+        } else {
+            HDR
+        };
+        let hdr = view(internal, scene_format, 1, sampled);
+        let multi =
+            (samples > 1).then(|| view(internal, scene_format, samples, TextureUsages::empty()));
         let depth = view(
             internal,
             DEPTH,
@@ -82,19 +88,16 @@ impl Targets {
             ..Default::default()
         });
         let scene_group = |pipe: &RenderPipeline| {
-            group(
-                device,
-                pipe,
-                &[
-                    uniform.as_entire_binding(),
-                    BindingResource::TextureView(&p.materials),
-                    BindingResource::Sampler(&p.repeat),
-                    BindingResource::TextureView(sun),
-                    BindingResource::Sampler(&shadow),
-                    BindingResource::TextureView(&mirror),
-                    BindingResource::Sampler(&linear),
-                ],
-            )
+            let resources = [
+                uniform.as_entire_binding(),
+                BindingResource::TextureView(&p.materials),
+                BindingResource::Sampler(&p.repeat),
+                BindingResource::TextureView(sun),
+                BindingResource::Sampler(&shadow),
+                BindingResource::TextureView(&mirror),
+                BindingResource::Sampler(&linear),
+            ];
+            group(device, pipe, &resources[..if p.mobile { 5 } else { 7 }])
         };
         let scene = scene_group(&p.scene);
         let bloom_group = |pipeline: &RenderPipeline, input: &TextureView| {

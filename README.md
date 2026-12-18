@@ -10,7 +10,7 @@ Im Projektordner startet der vorhandene Build mit
 ./target/release/oeffi-arcade
 ```
 
-Die Fahrgäste steigen an der Skodagasse ein. Warte, bis die Türen geschlossen sind. Gib dann mit **RT** oder **W** Gas. Folge der türkisen Linie auf der Karte. Die gelb-schwarzen Sperren markieren gesperrte Abzweigungen.
+Die Fahrgäste steigen an der Skodagasse ein. Warte, bis die Türen geschlossen sind. Gib dann mit **RT** oder **W** Gas. Folge der türkisen Linie auf der Karte. Schwebende gelbe Pfeile und eine Bodenlinie markieren gesperrte Abzweigungen. Am Hauptbahnhof zeigt das Karomuster das Ziel.
 
 Oben links siehst du den nächsten Halt und deine Position in der Haltestellenfolge. Die Minikarte dreht sich mit dem Bus. Nach rund 55 Metern kommt die erste Linkskurve. Bremse rechtzeitig ab, damit auch das Heck die Kurve schafft.
 
@@ -42,9 +42,15 @@ Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du star
 
 Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende Rechtecke. Beim Trennen des aktiven Controllers pausiert das Spiel. Verbinde ihn wieder und drücke die Menütaste zum Weiterfahren. Du kannst auch mit P auf der Tastatur fortsetzen.
 
+## Ampeln und Straßenleben
+
+Der 13A fordert bei der Annäherung Grün an. Wer schon auf dem Schutzweg oder in der Kreuzung ist, darf noch queren. Bei Rot ergänzt der **Bremsassistent** deine Bremsung bis zum Stillstand vor der Linie. Punkte und Kombo bleiben erhalten. Am Ampelstopp öffnet der Bus keine Türen und legt bei gehaltener Bremse auch nach längerer Wartezeit nicht von selbst den Rückwärtsgang ein. Sobald Grün kommt, kannst du weiterfahren. Der Querverkehr wartet, bis auch der Nachläufer durch ist.
+
+Auf der Vollkarte gibt es 23 geregelte Querungen, davon 14 mit kreuzenden Fahrzeugen. In neun geeigneten Abschnitten fahren Autos und Kleinbusse in oder gegen die Fahrtrichtung. Die 250 parkenden Fahrzeuge stehen abseits der Fahrlinie. Auf den Gehsteigen gehen Menschen teils mit Hund, an den Halten steigen Fahrgäste zu. Tauben fliegen auf, wenn du näher kommst.
+
 ## Halten und Punkte sammeln
 
-- Fahre in die **gelbe Fläche** mit dem H auf der Straße. Sobald sie **grün** wird, kannst du anhalten. Die Vorderachse zählt. Das Heck darf noch aus der Zone ragen. Der Spielraum beträgt 10 Meter vor und hinter dem Haltepunkt sowie 3,2 Meter zu beiden Seiten. Die Markierung erscheint nur auf dem Asphalt.
+- Fahre in die **gelbe Fläche** mit dem H auf der Straße. Sobald sie **grün** wird, kannst du anhalten. Die Vorderachse zählt. Das Heck darf noch aus der Zone ragen. Der Spielraum beträgt 10 Meter vor und hinter dem Haltepunkt sowie 3,2 Meter zu beiden Seiten. Die Markierung ist auf Asphalt und Granit sichtbar.
 - Zu weit gefahren? Halte **LT**, **S** oder **↓** beim Bremsen weiter gedrückt. Nach einer halben Sekunde im Stand fährt der Bus rückwärts. Lass die Taste los, wenn die Zone wieder grün ist. Der Bus bremst dann selbst. Mit RT oder W fährst du wieder vorwärts. Bis 30 Meter hinter einer Zwischenhaltestelle kannst du noch zurücksetzen. Danach gilt der Halt als verpasst. Für die Endstation musst du anhalten.
 - Während des Fahrgastwechsels bleibt der Bus stehen. Löse danach die Bremse, bevor du rückwärts rangierst. Falls du lieber von Hand schaltest, wähle mit **X** oder **Q** den Gang R. Gib dann mit RT oder W Gas. Drücke erneut X oder Q für den Vorwärtsgang.
 - Standardmäßig öffnen und schließen die Türen automatisch. Im manuellen Betrieb drückst du zum Öffnen A oder die Leertaste. Drücke erst bei der Anzeige „Türen schließen“ erneut.
@@ -95,9 +101,9 @@ Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super 
 
 ## Technik und Daten
 
-Das Spiel läuft nativ mit Rust, winit, wgpu und Vulkan. SDL3 übernimmt Controller und Ton, egui die Anzeige. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet eigenen `unsafe`-Code. Die Kartendaten sind eingebettet. Du kannst offline spielen.
+Das Spiel läuft nativ mit Rust, winit, wgpu und Vulkan. SDL3 übernimmt Controller und Ton, egui die Anzeige. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet eigenen `unsafe`-Code. Das [lokale Paket](assets/PAKET.md) enthält Karten, Modelle, Animationen, Beleuchtung und Texturen. Für die Fahrt ist keine Internetverbindung erforderlich.
 
-Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Straße ist eben. Fassaden und Auslagen werden generiert, Dachformen, Fahrgäste und Verkehr sind vereinfacht. Die Karte umfasst die Hinfahrt zum Hauptbahnhof. Der Gegenverkehr ist auf den Abschnitt bei der Siebensterngasse beschränkt. Weitere Linien, Freischaltungen, Zeitmodi und eine Android-Version sind spätere Ausbaustufen.
+Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Karte umfasst die Hinfahrt zum Hauptbahnhof. Die Straßen liegen auf einer Ebene. Eigene 3D-Bauteile und einzelne markante Häuser orientieren sich an [Wiener Fotovorlagen](assets/STRECKENBILDER.md). Die Fenster der Schadekgasse 2 und die Materialien für Asphalt, Granit und Putz verwenden [Fototexturen](assets/LIZENZEN.md). Gebäudedetails, Auslagen, der Bahnhofsvorplatz und die [Verkehrsabläufe](assets/leben/QUELLEN.md) sind für das Spiel vereinfacht.
 
 Die Strecke, Haltestellen und Baukörper stehen in [13a.json](assets/13a.json), Grünflächen und Baummaße in [13a-gruen.json](assets/13a-gruen.json). Für die bisherige 728 m lange Runde ab Siebensterngasse gibt es die Startoption `--kurz`. [architektur.json](assets/architektur.json) legt unter anderem Fensterproportionen, Putzfarben, Portale und Auslagen fest. Mit `--architektur` kannst du [eigene Fassadenvorlagen](assets/ARCHITEKTUR.md) beim Start laden und nach einer Änderung ohne Neubau ausprobieren.
 
@@ -117,7 +123,16 @@ cargo run --release --locked -- --kurve
 cargo run --release --locked -- --manuell
 ```
 
-Die Optionen für Kurvenprobe und manuelle Türen lassen sich kombinieren. Die folgenden Prüfungen laufen im Projektordner. Die Bildtests brauchen Vulkan. Der gesonderte Fenstertest öffnet kurz das Spiel und beendet es nach der Probefahrt.
+Die Optionen für Kurvenprobe und manuelle Türen lassen sich kombinieren. Zum Spielen außerhalb des Projektordners kopierst du den Standardbuild mit dem vollständigen Paket und den Lizenzangaben in einen gemeinsamen Ordner.
+
+```sh
+cargo build --release --locked
+mkdir -p target/paket
+cp -r target/release/oeffi-arcade assets LICENSE README.md target/paket/
+./target/paket/oeffi-arcade
+```
+
+Die folgenden Prüfungen laufen im Projektordner. Die Bildtests brauchen Vulkan. Der gesonderte Fenstertest öffnet kurz das Spiel und beendet es nach der Probefahrt.
 
 ```sh
 cargo fmt --check
@@ -125,9 +140,10 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo test --locked --test fenster -- --ignored
 uv run tools/test_wien.py
+uv run tools/test_leben.py
 ```
 
-Der Xbox-Test steuert über ein virtuelles SDL-Gamepad alle 18 Haltestellen mit manuellen Türen an. Er prüft auch den Wechsel zwischen Geräten, das Trennen und Wiederverbinden sowie die Eingaben beim Fensterwechsel. Für vier PNG-Aufnahmen aus dieser Fahrt kannst du ein Zielverzeichnis angeben.
+Der Tastaturtest fährt mit WASD und automatischen Türen bis zum Hauptbahnhof. Der Xbox-Test steuert über ein virtuelles SDL-Gamepad alle 18 Haltestellen mit manuellen Türen an. Er prüft auch den Wechsel zwischen Geräten, das Trennen und Wiederverbinden sowie die Eingaben beim Fensterwechsel. Für vier PNG-Aufnahmen aus dieser Fahrt kannst du ein Zielverzeichnis angeben.
 
 ```sh
 mkdir -p aufnahmen
@@ -136,7 +152,7 @@ OEFFI_CAPTURE_DIR=aufnahmen cargo test --locked --bin oeffi-arcade xbox_drives
 
 ### DLSS auf einem Linux-PC mit RTX-Grafik
 
-Der normale Build braucht kein NVIDIA-SDK. Das optionale Feature für Linux auf x86-64 nutzt [dlss_wgpu](https://github.com/bevyengine/dlss_wgpu/tree/v2.0.0). Das SDK und die Laufzeitbibliothek sind lokal installiert und vom Git-Repository ausgenommen. Der vorhandene DLSS-Build startet mit
+Der normale Build braucht kein NVIDIA-SDK. Das optionale Feature für Linux auf x86-64 nutzt [dlss_wgpu](https://github.com/bevyengine/dlss_wgpu/tree/v2.0.0). Das SDK und die Laufzeitbibliothek sind vom Git-Repository ausgenommen. Ein entsprechend gebautes Programm startet mit
 
 ```sh
 ./target/release/oeffi-arcade --dlss
@@ -153,10 +169,11 @@ cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.4.0 target/rel
 
 ### Bildzeiten vergleichen
 
-Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Die Zeiten umfassen Zeichnen, Übermittlung und Warten auf die GPU. Fahrphysik, Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
+Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
 
 ```sh
-OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1920x1080 cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
+OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES=aufnahmen/wien/nachher/hoch cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
+OEFFI_STATION_CAPTURES=aufnahmen/wien/stationen cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
 ```
 
 ## Lizenz

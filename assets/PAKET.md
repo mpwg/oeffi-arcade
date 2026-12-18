@@ -1,0 +1,39 @@
+# Modelle und Karte austauschen
+
+Das Spiel, die Bildaufnahme und die Referenzfahrt laden dasselbe lokale Paket. In [paket.json](paket.json) steht die Formatversion `1`. Zuerst gilt der Ordner aus `OEFFI_ASSETS`, dann der Ordner `assets` neben dem Programm. Fehlen beide, verwendet ein lokal gebautes Spiel den Asset-Ordner des Projekts. Das gewählte Paket bleibt bis zum Neustart aktiv. Fehlende Dateien werden im gewählten Ordner gemeldet. Modellpfade sind relativ zum Paketstamm, ohne übergeordnete Verzeichnisse.
+
+## Eine Bank ohne Neubau ersetzen
+
+Aus dem Projektordner mit vorhandenem Release lässt sich eine zweite Fassung in einem eigenen Ordner anlegen.
+
+```sh
+variante=$(mktemp -d)
+cp -r assets/. "$variante/"
+cp assets/strasse/bank-kompakt.mesh "$variante/strasse/bank.mesh"
+./target/release/oeffi-arcade --grafik=hoch --capture station-6 original.png
+OEFFI_ASSETS="$variante" ./target/release/oeffi-arcade --grafik=hoch --capture station-6 variante.png
+```
+
+Die Bank bei der Siebensterngasse ändert sich, die Kamera bleibt gleich. Mit `OEFFI_ASSETS="$variante" ./target/release/oeffi-arcade` kannst du damit die Strecke fahren. Für die Weitergabe eines eigenen Pakets aktualisiere die [Lizenzangaben](LIZENZEN.md).
+
+## Aufbau
+
+| Bestandteil | Dateien und Zuständigkeit |
+| --- | --- |
+| [Karte](QUELLEN.md) | `13a.json` und `13a-gruen.json` beschreiben die Vollkarte. `wien.json` und `gruen.json` enthalten die Kurzkarte. `linie.json` enthält weitere Streckendaten. |
+| [Gelenkbus](bus/README.md) | `bus/modell.json` verbindet die Meshes mit Achsen, Gelenk, Türöffnungen und Fahrerplatz. Die Anschlussmaße müssen zum Fahrmodell passen. |
+| [Gebäude](ARCHITEKTUR.md) | `architektur.json`, `haus/bauteile.json`, `farben.json`, `schrift.json` und `viertel.json` bestimmen Vorlagen, Bauteile, Farbzuordnung, Beschriftung, Quartiere und einzelne Häuser. |
+| [Straße](strasse/README.md) | `strasse/szene.json` ordnet Modelle zu. Standorte, zusätzliche Schutzwege und Straßeneinbauten sind getrennt davon gespeichert. |
+| [Verkehr und Figuren](leben/QUELLEN.md) | `leben/knoten.json` und `leben/verkehr.json` regeln Kreuzungen und Spuren. Die übrigen Dateien beschreiben Gehwege, Modelle, Aussehen und Animation. Die Fahrt lässt sich allein mit den drei Streckendateien und den beiden Verkehrsdaten prüfen. |
+| [Materialien](LIZENZEN.md) | `material/atlas.json` bestimmt die neun Texturschichten. Die vier Eckpunkte unter `uv` bezeichnen Pixelpositionen im Originalfoto im Uhrzeigersinn ab links oben. `rect` legt das Zielrechteck im Bereich 0 bis 1 fest. Beim Laden entstehen Texturen mit 1024 × 1024 Pixeln und kleinere Stufen für die Ferne. `material/licht.json` legt Licht und Materialwerte fest. |
+
+## Binärformat der Modelle
+
+Eine `.mesh`-Datei besteht aus Dreiecken ohne Dateikopf oder Indexliste. Je drei aufeinanderfolgende Eckpunkte bilden ein Dreieck. Ein Eckpunkt hat 36 Byte in Little Endian. Alle Gleitkommazahlen müssen endlich sein. Auf der Karte zeigt X nach Osten, Y nach oben und Z nach Süden. Die lokalen Achsen der Bauteile stehen in den jeweiligen Beschreibungen.
+
+| Byteversatz | Typ | Bedeutung |
+| ---: | --- | --- |
+| 0 | 3 × f32 | Position in Metern |
+| 12 | 3 × f32 | Flächennormale oder geglättete Normale |
+| 24 | u32 | Höchstes Byte als Materialnummer, darunter sRGB in der Reihenfolge R, G, B von hoch nach niedrig |
+| 28 | 2 × f32 | Texturkoordinaten U und V |

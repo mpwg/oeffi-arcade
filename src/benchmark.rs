@@ -56,7 +56,8 @@ fn reference_drive() -> Result<()> {
         ("Zufahrt Hauptbahnhof", bends.last().copied()),
     ];
     let mut times = Vec::with_capacity(sections.len() * SAMPLES);
-    for (name, bend) in sections {
+    let mut total = Vec::with_capacity(times.capacity());
+    for (index, (name, bend)) in sections.into_iter().enumerate() {
         // Bei rund 3,8 m/s liegt der Scheitelpunkt etwa in der Mitte der Messung.
         while match bend {
             Some(s) => play.route.project(play.game.bus.pos).0 < s - 2.4,
@@ -65,8 +66,28 @@ fn reference_drive() -> Result<()> {
             advance(&mut play);
         }
 
+        if let Some(dir) = env::var_os("OEFFI_BENCH_CAPTURES") {
+            std::fs::create_dir_all(&dir)?;
+            for (cockpit, camera) in [(true, "cockpit"), (false, "aussen")] {
+                play.keys.cockpit = cockpit;
+                let path = std::path::Path::new(&dir).join(format!("{index:02}-{camera}.png"));
+                println!(
+                    "{name} · {camera} · {:.2} m · Auge {:.2} · Ziel {:.2}",
+                    play.game.travel,
+                    play.viewpoint().eye,
+                    play.viewpoint().target
+                );
+                let encoder = play.draw(&mut gfx, &view);
+                gfx.save(
+                    encoder,
+                    &image,
+                    path.to_str().context("Ungültiger Aufnahmepfad")?,
+                )?;
+            }
+        }
         let first = times.len();
         for i in 0..WARMUP + SAMPLES {
+            let tick = Instant::now();
             advance(&mut play);
             let start = Instant::now();
             let encoder = play.draw(&mut gfx, &view);
@@ -74,11 +95,13 @@ fn reference_drive() -> Result<()> {
             gfx.device.poll(wgpu::PollType::wait_indefinitely())?;
             let elapsed = start.elapsed();
             if i >= WARMUP {
+                total.push(tick.elapsed().as_secs_f64() * 1000.);
                 times.push(elapsed.as_secs_f64() * 1000.);
             }
         }
         ensure!(!dlss || gfx.dlss_active(), "DLSS bei {name} ausgefallen");
         report(name, &mut times[first..]);
+        report("mit Simulation", &mut total[first..]);
     }
 
     while !play.game.finished {
@@ -86,6 +109,7 @@ fn reference_drive() -> Result<()> {
     }
     assert_eq!(play.game.done, [true; 18], "Halt verpasst");
     report("Gesamt", &mut times);
+    report("mit Simulation", &mut total);
     Ok(())
 }
 

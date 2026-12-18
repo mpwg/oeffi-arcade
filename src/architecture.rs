@@ -135,10 +135,17 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
             let (a, b) = (xyz(a, -0.1), xyz(b, -0.1));
             m.quad(a, b, b.with_y(h), a.with_y(h), wall);
         } else {
+            // Die flachen Ladenfronten liegen in der Wandebene. Ein Überstand
+            // des Putzes würde dort mit der Ladenrückwand um die Tiefe konkurrieren.
+            let base = if light && first > 0. {
+                first
+            } else {
+                first - 0.1
+            };
             m.facade(
-                xyz(a, first - 0.1),
-                xyz(b, first - 0.1),
-                h + 0.1 - first,
+                xyz(a, base),
+                xyz(b, base),
+                h - base,
                 bays,
                 floors - f32::from(first > 0.),
                 wall | if modern { 8 << 24 } else { 0 },
@@ -297,6 +304,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn lightweight_shop_meets_upper_wall_without_overlap_or_gap() {
+        let mut route = Route::vienna();
+        route.buildings.clear();
+        let mut mesh = Mesh::default();
+        build_light(&mut mesh, &townhouse(), &route);
+        // Die straßenseitige Ladenrückwand und der Putz liegen beide bei x = 6 m.
+        let front = mesh
+            .vertices
+            .iter()
+            .filter(|v| (v.position[0] - 6.).abs() < 0.001 && v.normal[0].abs() > 0.999);
+        let edge = |stucco| {
+            front
+                .clone()
+                .filter_map(move |v| ((v.color >> 24 == 5) == stucco).then_some(v.position[1]))
+        };
+        let shop_top = edge(false).reduce(f32::max).unwrap();
+        let wall_base = edge(true).reduce(f32::min).unwrap();
+        assert!(
+            (wall_base - shop_top).abs() < 0.001,
+            "{wall_base} / {shop_top}"
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Wiener Fassaden gestalten
 
-[architektur.json](architektur.json) enthält die Gestaltungsvorlagen für die drei Grafikprofile `tablet`, `mittel` und `hoch`. Die Gebäudeumrisse, Höhen, Baujahre und Geschosszahlen kommen aus [wien.json](wien.json). [QUELLEN.md](QUELLEN.md) erläutert die Herkunft. Farben, Geschäfte und Auslagen sind generiert. Sie beschreiben keine vermessenen Einzelhäuser oder tatsächlichen Filialen.
+[architektur.json](architektur.json) enthält die Gestaltungsvorlagen für die drei Grafikprofile `tablet`, `mittel` und `hoch`. Die Gebäudeumrisse, Höhen, Baujahre und Geschosszahlen kommen aus [13a.json](13a.json) beziehungsweise [wien.json](wien.json). [QUELLEN.md](QUELLEN.md) erläutert die Herkunft. Farben, Geschäfte und Auslagen sind generiert. Sie beschreiben keine vermessenen Einzelhäuser oder tatsächlichen Filialen.
 
 | Abschnitt | Einstellbare Merkmale |
 | --- | --- |
@@ -11,7 +11,9 @@
 | `display` | Farben der Waren, Regale, Pendelleuchten und Stückzahl pro Regalreihe |
 | `shops` | Ladenname, Grundfarbe, Art der Auslage und Markise |
 
-Farben folgen dem Format `#RRGGBB`. Maße mit `_m` stehen in Metern. Bei `_ratio` beziehen sich Höhen auf die Geschosshöhe, Breiten und seitliche Abstände auf die Fensterachse. Die Positionen von Sims und Sturz müssen zu den gezeichneten Fenstern in `src/city.wgsl` passen.
+Farben folgen dem Format `#RRGGBB`. Maße mit `_m` stehen in Metern. Bei `_ratio` beziehen sich Höhen auf die Geschosshöhe, Breiten und seitliche Abstände auf die Fensterachse. Die Nennmaße und Geometrien für die einzelnen Teile stehen in [haus/bauteile.json](haus/bauteile.json). Die Fensterbilder sind in [material/atlas.json](material/atlas.json) zugeordnet. Die Proportionen der Zierelemente, Markisenstreifen, Leuchten und Regalfüllungen sind im jeweiligen Mesh festgelegt. Die älteren Einzelmaße und Stückzahlen bleiben in der Stildatei als Vorlagenmaße erhalten und werden auf gültige Werte geprüft. Ändere für eine neue Form auch das betreffende Mesh.
+
+[haus/farben.json](haus/farben.json) ordnet den Farbnummern der Bauteile Pfade in der Stildatei zu. Bei Listen gilt der Index als Startwert für die zyklische Auswahl. Das höchste Byte eines Mesh-Farbwerts bestimmt das Material. `wall_slot` und `accent_slot` bezeichnen Wandfarbe und Akzentfarbe des aktuellen Ladens.
 
 ## Ein Geschäft ändern
 
@@ -41,4 +43,4 @@ Der folgende Aufruf speichert die Ansicht als PNG, ohne ein Spielfenster zu öff
 
 Das Spiel liest die angegebene Datei einmal beim Start. Starte es nach dem Speichern erneut, um weitere Änderungen zu sehen. Bei fehlenden oder ungültigen Dateien meldet es den Pfad und die Ursache.
 
-Ohne `--architektur` verwendet das Spiel ausschließlich die beim Bauen eingebettete Vorlage. Auch eine gleichnamige Datei im Arbeitsverzeichnis bleibt unberücksichtigt. Um einen Entwurf zum eingebetteten Standard zu machen, übernimm ihn in `assets/architektur.json` und baue das Spiel mit `cargo build --release --locked` neu.
+Ohne `--architektur` verwendet das Spiel die Datei `architektur.json` aus dem aktiven Asset-Paket. Eine gleichnamige Datei im Arbeitsverzeichnis bleibt unberücksichtigt. Änderungen am Paket sind ab dem nächsten Start sichtbar.

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
 pub(super) const SOURCE: &str = include_str!("../../assets/architektur.json");
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Architecture {
+    #[serde(skip)]
+    pub palette: Vec<Vec<u32>>,
     pub facade: Facade,
     pub flowers: Flowers,
     pub portal: Portal,
@@ -14,7 +17,7 @@ pub(super) struct Architecture {
     pub shops: Choices<Shop>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Facade {
     pub walls: Choices<Rgb>,
@@ -36,7 +39,7 @@ pub(super) struct Facade {
     pub pediment_height_ratio: f32,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Flowers {
     pub pots: Choices<Rgb>,
@@ -44,7 +47,7 @@ pub(super) struct Flowers {
     pub blooms: Choices<Rgb>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Portal {
     pub min_front_m: f32,
@@ -55,14 +58,14 @@ pub(super) struct Portal {
     pub doors: Choices<Door>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Door {
     pub wood: Rgb,
     pub panel: Rgb,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Shopfront {
     pub bay_m: f32,
@@ -89,7 +92,7 @@ pub(super) struct Shopfront {
     pub light_transom: Rgb,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Display {
     pub colors: Choices<Rgb>,
@@ -109,7 +112,7 @@ pub(super) struct Display {
     pub pendant_height_m: f32,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Shop {
     pub name: String,
@@ -118,7 +121,7 @@ pub(super) struct Shop {
     pub awning: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Goods {
     Books,
@@ -133,6 +136,11 @@ pub(super) enum Goods {
 #[serde(try_from = "String")]
 pub(super) struct Rgb(pub u32);
 
+impl Serialize for Rgb {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&format!("#{:06x}", self.0))
+    }
+}
 impl TryFrom<String> for Rgb {
     type Error = &'static str;
     fn try_from(s: String) -> Result<Self, Self::Error> {
@@ -146,6 +154,7 @@ impl TryFrom<String> for Rgb {
     }
 }
 
+#[derive(Serialize)]
 pub(super) struct Choices<T>(Vec<T>);
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Choices<T> {
@@ -178,7 +187,7 @@ impl Choices<Rgb> {
 
 pub(super) fn parse(source: &str) -> anyhow::Result<Architecture> {
     use anyhow::ensure;
-    let data: Architecture = serde_json::from_str(source)?;
+    let mut data: Architecture = serde_json::from_str(source)?;
     let f = &data.facade;
     let s = &data.shopfront;
     let d = &data.display;
@@ -245,6 +254,7 @@ pub(super) fn parse(source: &str) -> anyhow::Result<Architecture> {
             shop.name
         );
     }
+    data.palette = super::shop::palette(&data)?;
     Ok(data)
 }
 

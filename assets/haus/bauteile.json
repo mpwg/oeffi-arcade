@@ -1,0 +1,86 @@
+{
+  "height": 4.5,
+  "portal_width": 2.84,
+  "awning_width": 7.5,
+  "bay_width": 2.45,
+  "pier_width": 0.46,
+  "display_width": 2.2,
+  "label_depth": [
+    0.118,
+    0.269
+  ],
+  "window_height": 3.6,
+  "window_width": 0.76,
+  "flower_offset": 0.06,
+  "panel": "haus/portal.mesh",
+  "awning": "haus/markise.mesh",
+  "flowers": "haus/blumen.mesh",
+  "displays": {
+    "cakes": "haus/cakes.mesh",
+    "books": "haus/books.mesh",
+    "flowers": "haus/flowers.mesh",
+    "products": "haus/products.mesh",
+    "bottles": "haus/bottles.mesh",
+    "prints": "haus/prints.mesh"
+  },
+  "windows": [
+    "haus/fenster-0.mesh",
+    "haus/fenster-1.mesh",
+    "haus/fenster-2.mesh"
+  ],
+  "shops": [
+    {
+      "n": 2,
+      "full": "haus/laden-2.mesh",
+      "light": "haus/laden-klein-2.mesh"
+    },
+    {
+      "n": 3,
+      "full": "haus/laden-3.mesh",
+      "light": "haus/laden-klein-3.mesh"
+    },
+    {
+      "n": 4,
+      "full": "haus/laden-4.mesh",
+      "light": "haus/laden-klein-4.mesh"
+    },
+    {
+      "n": 5,
+      "full": "haus/laden-5.mesh",
+      "light": "haus/laden-klein-5.mesh"
+    },
+    {
+      "n": 6,
+      "full": "haus/laden-6.mesh",
+      "light": "haus/laden-klein-6.mesh"
+    },
+    {
+      "n": 8,
+      "full": "haus/laden-8.mesh",
+      "light": "haus/laden-klein-8.mesh"
+    },
+    {
+      "n": 10,
+      "full": "haus/laden-10.mesh",
+      "light": "haus/laden-klein-10.mesh"
+    }
+  ],
+  "trim": [
+    0,
+    -0.06,
+    0.07,
+    0.0,
+    0.09,
+    0.18
+  ],
+  "pipe": [
+    0.1,
+    0.0,
+    0.06,
+    0.094,
+    0.0,
+    0.11
+  ],
+  "wall_slot": 43981,
+  "accent_slot": 43982
+}

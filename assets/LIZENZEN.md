@@ -5,6 +5,7 @@ Die Mitwirkenden an Öffi Arcade stellen den eigenen Spielcode, die Tests, Shade
 | Dateien unter `assets/` | Herkunft, Änderungen und Einsatz | Lizenz |
 | --- | --- | --- |
 | `paket.json`, `architektur.json` | Öffi Arcade, eigene Paketbeschreibung, Farben, Maße und fiktive Ladenbezeichnungen | GPL-3.0-or-later |
+| `haus/` | Öffi Arcade, [eigene Fassadenbauteile und Auslagen](ARCHITEKTUR.md) als 3D-Modelle aus dem Projekt exportiert | GPL-3.0-or-later |
 | `bus/` | Öffi Arcade, [Bus und Cockpit](bus/README.md) aus den bisherigen eigenen Modellen exportiert, geglättete Flächen und bewegliche Teile | GPL-3.0-or-later |
 | `leben/` | [Standorte, Verkehrsabläufe und Modelle](leben/QUELLEN.md). Angepasste Kreuzungs- und Wegdaten sowie eigene 3D-Modelle | ODbL 1.0 für OSM-Daten, CC BY 4.0 für Wiener Geodaten, GPL-3.0-or-later für die eigenen Modelle und Animationen |
 | `13a-gruen.json`, `gruen.json`, Gebäude, Straßenflächen und Baumstandorte in `13a.json` und `wien.json` | Datenquelle: Stadt Wien – data.wien.gv.at. Ausschnitte, Projektion und Vereinfachung gemäß [Quellen und Import](QUELLEN.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de) |

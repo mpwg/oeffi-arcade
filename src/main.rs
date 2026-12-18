@@ -569,6 +569,7 @@ fn main() -> Result<()> {
             _ => {}
         }
     }
+    architecture::validate()?;
     args.retain(|a| {
         !a.starts_with("--grafik=") && !a.starts_with("--architektur=") && a != "--dlss"
     });

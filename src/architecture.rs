@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use glam::{Vec2, Vec3};
 use oeffi_arcade::{
-    mesh::{GLASS, LIT, Mesh, xyz},
+    mesh::{LIT, Mesh, xyz},
     route::{Building, Route},
 };
 
@@ -23,14 +23,24 @@ pub fn load(path: &Path) -> anyhow::Result<()> {
     })?;
     let data = style::parse(&source)
         .with_context(|| format!("Ungültige Architekturdatei „{}“", path.display()))?;
+    shop::validate(&data)?;
     STYLE
         .set(data)
         .map_err(|_| anyhow::anyhow!("Nur eine Architekturdatei pro Start möglich"))
 }
 
+pub fn validate() -> anyhow::Result<()> {
+    if STYLE.get().is_none() {
+        load(&oeffi_arcade::assets::root().join("architektur.json"))?;
+    }
+    Ok(())
+}
+
 fn current_style() -> &'static Architecture {
     STYLE.get_or_init(|| {
-        style::parse(style::SOURCE).expect("Ungültige Fassadendaten in assets/architektur.json")
+        let path = oeffi_arcade::assets::root().join("architektur.json");
+        style::parse(&std::fs::read_to_string(path).expect("architektur.json"))
+            .expect("Ungültige Fassadendaten")
     })
 }
 
@@ -124,21 +134,23 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
                 })
                 .fold(f32::INFINITY, f32::min);
             f.shop(m, first, id, wall, clearance > 4.65);
-            // Die Fenster im Shader beginnen bereits 10 cm unter dem Gesims.
+            // Die UV-Achsen und die plastischen Bauteile teilen sich die Geschosshöhe.
             let step = (h + 0.1 - first) / (floors - 1.);
             for k in 0..house.storeys() - 1 {
                 let y = first - 0.1 + step * f32::from(k);
                 if k > 0 {
-                    f.block(m, (0., y - 0.06, 0.07), (w, 0.09, 0.18), facade.cornice.0);
+                    let [x, dy, z, _, height, d] = shop::parts().trim;
+                    f.block(m, (x, y + dy, z), (w, height, d), facade.cornice.0);
                 }
                 if !modern && k < 3 {
                     f.windows(m, y, step, bays as usize, id, usize::from(k));
                 }
             }
+            let [x, y, z, diameter, _, d] = shop::parts().pipe;
             f.block(
                 m,
-                (-w * 0.5 + 0.1, h * 0.5, 0.06),
-                (0.094, h, 0.11),
+                (-w * 0.5 + x, h * 0.5 + y, z),
+                (diameter, h, d),
                 facade.downpipe.0,
             );
         }
@@ -191,93 +203,6 @@ impl Front<'_> {
             h,
             c,
         );
-    }
-    fn panel(&self, m: &mut Mesh, (x, y, z): (f32, f32, f32), w: f32, h: f32, color: u32) {
-        let a = self.at(x - w * 0.5, y - h * 0.5, z);
-        let b = a + self.right * w;
-        m.quad(a, b, b + Vec3::Y * h, a + Vec3::Y * h, color);
-    }
-
-    fn windows(&self, m: &mut Mesh, y: f32, step: f32, bays: usize, id: usize, level: usize) {
-        let bay = self.width / bays as f32;
-        let facade = &self.style.facade;
-        let stone = facade.stone.color(id);
-        let sill = y + step * facade.sill_height_ratio;
-        let lintel = y + step * facade.lintel_height_ratio;
-        let ornate = level == 0 && !id.is_multiple_of(5);
-        for i in 0..bays {
-            let x = -self.width * 0.5 + bay * (i as f32 + 0.5);
-            self.block(
-                m,
-                (x, sill, 0.10),
-                (bay * facade.sill_width_ratio, 0.12, 0.22),
-                stone,
-            );
-            self.block(
-                m,
-                (x, lintel, 0.08),
-                (bay * facade.lintel_width_ratio, 0.145, 0.18),
-                stone,
-            );
-            if ornate {
-                for sign in [-1., 1.] {
-                    let side = x + sign * bay * facade.jamb_offset_ratio;
-                    self.block(
-                        m,
-                        (side, (sill + lintel) * 0.5, 0.035),
-                        (bay * facade.jamb_width_ratio, lintel - sill, 0.08),
-                        stone,
-                    );
-                    self.block(
-                        m,
-                        (side, lintel - 0.11, 0.09),
-                        (bay * 0.085, 0.18, 0.19),
-                        stone,
-                    );
-                }
-                self.block(m, (x, lintel + 0.10, 0.12), (bay * 0.81, 0.07, 0.26), stone);
-                if id % 3 == 1 {
-                    let a = self.at(x - bay * 0.39, lintel + 0.13, 0.16);
-                    let b = self.at(x + bay * 0.39, lintel + 0.13, 0.16);
-                    let peak = self.at(x, lintel + step * facade.pediment_height_ratio, 0.16);
-                    m.tri(a, b, peak, stone);
-                    for p in [a, b] {
-                        m.quad(p, peak, peak - self.out * 0.16, p - self.out * 0.16, stone);
-                    }
-                }
-            }
-            if level < 2 && (id + 7 * i + 3 * level).is_multiple_of(9) {
-                self.flowers(m, x, sill + 0.06, id + i);
-            }
-        }
-    }
-
-    fn flowers(&self, m: &mut Mesh, x: f32, y: f32, seed: usize) {
-        let pot = self.style.flowers.pots.color(seed);
-        self.block(m, (x, y + 0.095, 0.15), (1.32, 0.19, 0.25), pot);
-        self.block(m, (x, y + 0.18, 0.15), (1.38, 0.045, 0.29), pot);
-        // Sich überlappende, leicht herabhängende Geranientriebe.
-        for i in 0..17 {
-            let k = seed + i * 13;
-            let root = self.at(x - 0.59 + i as f32 * 0.074, y + 0.18, 0.21);
-            let u = self.right * 0.09;
-            let stem = self.out * (0.14 + 0.023 * (k % 5) as f32)
-                + Vec3::Y * (0.19 - 0.073 * (k % 7) as f32);
-            let tip = root + stem;
-            let crown = root + stem * 0.56 + Vec3::Y * 0.145;
-            let green = self.style.flowers.leaves.color(k);
-            m.quad(root - u, root + u, crown + u, crown - u, green);
-            m.tri(crown - u, crown + u, tip, green);
-            let bloom = self.style.flowers.blooms.color(k / 2);
-            let center = crown + self.out * 0.02;
-            m.quad(
-                center - u * 0.65,
-                center + Vec3::Y * 0.065,
-                center + u * 0.65,
-                center - Vec3::Y * 0.072,
-                bloom,
-            );
-        }
     }
 }
 

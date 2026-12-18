@@ -25,9 +25,22 @@ impl Block {
 /// Ganze Dreiecke zuordnen und ihre tatsächliche Ausdehnung behalten.
 /// Dadurch bleiben lange Bordsteine auch am Bildrand sichtbar.
 pub(super) fn partition(mesh: &Mesh) -> (Vec<u32>, Vec<Block>) {
+    // Engere Grenzen auf Android sparen auch in schmalen Straßenzügen
+    // verdeckte Seitenstraßen außerhalb des Sichtkegels ein.
+    partition_grid(
+        mesh,
+        if cfg!(target_os = "android") {
+            16.
+        } else {
+            32.
+        },
+    )
+}
+
+fn partition_grid(mesh: &Mesh, width: f32) -> (Vec<u32>, Vec<Block>) {
     let mut groups = BTreeMap::new();
     for (i, face) in mesh.vertices.as_chunks::<3>().0.iter().enumerate() {
-        let p = face.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / (3. * 32.);
+        let p = face.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / (3. * width);
         groups
             .entry((p.x.floor() as i32, p.z.floor() as i32))
             .or_insert_with(Vec::new)
@@ -81,6 +94,31 @@ mod tests {
         );
         assert_eq!(pages(12..24, 12).collect::<Vec<_>>(), [(1, 0..12)]);
         assert_eq!(pages(12..12, 12).count(), 0);
+    }
+
+    #[test]
+    fn smaller_blocks_skip_offscreen_geometry_without_losing_crossing_faces() {
+        let mut mesh = Mesh::default();
+        for x in [2., 23., 28.] {
+            let left = if x == 28. { -12. } else { x - 1. };
+            mesh.tri(
+                Vec3::new(left, 0., -10.),
+                Vec3::new(x, 0., -10.),
+                Vec3::new(x, 1., -10.),
+                0,
+            );
+        }
+        let vp = glam::camera::rh::proj::directx::perspective(1., 1., 0.1, 150.);
+        let count = |width| {
+            let (_, blocks) = partition_grid(&mesh, width);
+            blocks
+                .iter()
+                .filter(|b| b.visible(vp))
+                .map(|b| b.range.len())
+                .sum::<usize>()
+        };
+        assert_eq!(count(32.), 9);
+        assert_eq!(count(16.), 6);
     }
 
     #[test]

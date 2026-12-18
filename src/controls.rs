@@ -3,8 +3,11 @@ use oeffi_arcade::{
     game::{Game, Input},
     route::Route,
 };
-use sdl3::gamepad::{Axis, Button};
-use std::collections::HashSet;
+use sdl3::{
+    gamepad::{Axis, Button, Gamepad},
+    joystick::JoystickId,
+};
+use std::collections::{HashMap, HashSet};
 use winit::keyboard::KeyCode;
 
 #[derive(Default)]
@@ -92,7 +95,8 @@ impl Controls {
 pub struct Pad {
     system: sdl3::GamepadSubsystem,
     pump: sdl3::EventPump,
-    device: Option<sdl3::gamepad::Gamepad>,
+    devices: HashMap<JoystickId, Gamepad>,
+    active: Option<JoystickId>,
 }
 
 impl Pad {
@@ -102,21 +106,26 @@ impl Pad {
         let mut pad = Self {
             system,
             pump,
-            device: None,
+            devices: HashMap::new(),
+            active: None,
         };
         pad.connect();
         Ok(pad)
     }
     fn connect(&mut self) {
-        self.device = self
-            .system
-            .gamepads()
-            .unwrap_or_default()
-            .into_iter()
-            .find_map(|id| self.system.open(id).ok());
-        if let Some(pad) = &self.device {
-            println!("Controller · {}", pad.name().unwrap_or_default());
+        self.devices.retain(|_, pad| pad.connected());
+        for id in self.system.gamepads().unwrap_or_default() {
+            if let std::collections::hash_map::Entry::Vacant(slot) = self.devices.entry(id)
+                && let Ok(pad) = self.system.open(id)
+            {
+                println!("Controller · {}", pad.name().unwrap_or_default());
+                slot.insert(pad);
+            }
         }
+    }
+    pub fn restore_focus(&mut self, c: &mut Controls) {
+        // Gerätewechsel übernehmen, während der Abwesenheit aufgelaufene Befehle verwerfen.
+        let _ = self.update(c, 0.);
     }
     pub fn update(&mut self, c: &mut Controls, dt: f32) -> Vec<KeyCode> {
         let mut actions = Vec::new();
@@ -124,10 +133,20 @@ impl Pad {
         let mut refresh = false;
         for event in self.pump.poll_iter() {
             match event {
-                Event::GamepadAdded { .. } | Event::GamepadRemoved { .. } => refresh = true,
-                Event::GamepadButtonDown { button, .. } => {
+                Event::GamepadAdded { .. } => {
+                    refresh = true;
+                    c.pad = true;
+                }
+                Event::GamepadRemoved { .. } => refresh = true,
+                Event::GamepadAxisMotion {
+                    which, axis, value, ..
+                } if axis != Axis::LeftY && Controls::axis(axis, value).abs() > 0. => {
+                    self.active = Some(which);
+                }
+                Event::GamepadButtonDown { which, button, .. } => {
+                    self.active = Some(which);
+                    c.pad = true;
                     if let Some(key) = Controls::controller_button(button) {
-                        c.pad = true;
                         actions.push(key);
                     }
                 }
@@ -136,10 +155,21 @@ impl Pad {
         }
         if refresh {
             self.connect();
+            if self
+                .active
+                .is_some_and(|id| !self.devices.contains_key(&id))
+            {
+                self.active = None;
+                c.look = Vec2::ZERO;
+                c.paused |= c.pad;
+                c.pad = false;
+                actions.clear();
+            }
+            c.pad &= !self.devices.is_empty();
         }
         c.stick = Input::default();
         c.horn = false;
-        if let Some(pad) = &self.device {
+        if let Some(pad) = self.active.and_then(|id| self.devices.get(&id)) {
             let value = |axis| Controls::axis(axis, pad.axis(axis));
             c.stick.throttle = value(Axis::TriggerRight);
             c.stick.brake = value(Axis::TriggerLeft);
@@ -197,5 +227,125 @@ mod tests {
         assert_eq!(Controls::axis(Axis::LeftX, 1200), 0.);
         assert!(Controls::axis(Axis::LeftX, -32767) < -0.99);
         assert!((0.4..0.6).contains(&Controls::axis(Axis::TriggerRight, 16384)));
+    }
+
+    #[test]
+    fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
+        use sdl3::joystick::{JoystickType, VirtualJoystickDescription};
+        let sdl = sdl3::init()?;
+        let joysticks = sdl.joystick()?;
+        let desc = || {
+            VirtualJoystickDescription::new()
+                .joystick_type(JoystickType::Gamepad)
+                .with_axes([
+                    Axis::LeftX,
+                    Axis::LeftY,
+                    Axis::RightX,
+                    Axis::RightY,
+                    Axis::TriggerLeft,
+                    Axis::TriggerRight,
+                ])
+                .with_buttons([
+                    Button::South,
+                    Button::East,
+                    Button::West,
+                    Button::North,
+                    Button::Back,
+                    Button::Guide,
+                    Button::Start,
+                    Button::LeftStick,
+                    Button::RightStick,
+                    Button::LeftShoulder,
+                    Button::RightShoulder,
+                    Button::DPadUp,
+                    Button::DPadDown,
+                    Button::DPadLeft,
+                    Button::DPadRight,
+                ])
+        };
+        let _other = joysticks.attach_virtual_joystick(desc().name("Zweites Gamepad"))?;
+        let mut pad = Pad::open(&sdl)?;
+        let xbox = joysticks.attach_virtual_joystick(desc().name("Xbox-Testgerät"))?;
+        let device = joysticks.open(xbox.id())?;
+        let axis = |a: Axis, v| device.set_virtual_axis(a.to_ll().0 as u32, v);
+        let button = |b: Button, down| device.set_virtual_button(b.to_ll().0 as u32, down);
+        let dt = 1. / 60.;
+        let mut play = crate::Play::new(false, true);
+        let frame = |p: &mut crate::Play, pad: &mut Pad| {
+            for key in pad.update(&mut p.keys, dt) {
+                p.key(key);
+            }
+            p.tick(dt);
+        };
+        axis(Axis::TriggerLeft, i16::MIN)?;
+        axis(Axis::TriggerRight, i16::MIN)?;
+        frame(&mut play, &mut pad);
+        assert!(play.keys.pad, "Xbox-Hinweise direkt nach dem Verbinden");
+        button(Button::DPadLeft, true)?;
+        axis(Axis::TriggerRight, i16::MAX)?;
+        frame(&mut play, &mut pad);
+        assert!(play.game.practice && play.throttle > 0.99);
+        button(Button::DPadLeft, false)?;
+        axis(Axis::TriggerRight, i16::MIN)?;
+        button(Button::DPadRight, true)?;
+        button(Button::RightShoulder, true)?;
+        button(Button::North, true)?;
+        frame(&mut play, &mut pad);
+        assert!(!play.game.practice && !play.game.auto && play.keys.cockpit);
+        let raw = |v: f32, dead: f32| {
+            if v == 0. {
+                0.
+            } else {
+                v.signum() * dead + v * (1. - dead)
+            }
+        };
+        let trigger = |v| (raw(v, 0.025) * 65535. - 32768.) as i16;
+        for _ in 0..12000 {
+            let cmd = crate::support::input_for(&play.game, &play.route);
+            axis(Axis::LeftX, (raw(cmd.steer, 0.14) * 32767.) as i16)?;
+            axis(Axis::TriggerRight, trigger(cmd.throttle))?;
+            axis(Axis::TriggerLeft, trigger(cmd.brake))?;
+            button(Button::South, cmd.door)?;
+            frame(&mut play, &mut pad);
+            assert!(play.game.contact.is_none());
+            if play.game.finished {
+                break;
+            }
+        }
+        assert!(play.game.finished && play.game.done == [true; 3]);
+        assert_eq!(play.game.combo, 4);
+        button(Button::Back, true)?;
+        // Im Hintergrund gedrückte Tasten dürfen keinen Neustart auslösen.
+        pad.pump.pump_events();
+        pad.restore_focus(&mut play.keys);
+        button(Button::Back, false)?;
+        frame(&mut play, &mut pad);
+        assert!(play.game.finished);
+        button(Button::Back, true)?;
+        frame(&mut play, &mut pad);
+        assert_eq!(play.game.next, 0);
+        assert_eq!(play.game.score, 0);
+        button(Button::Start, true)?;
+        frame(&mut play, &mut pad);
+        assert!(play.keys.paused);
+        button(Button::Start, false)?;
+        frame(&mut play, &mut pad);
+        button(Button::Start, true)?;
+        button(Button::West, true)?;
+        button(Button::East, true)?;
+        axis(Axis::RightX, i16::MAX)?;
+        frame(&mut play, &mut pad);
+        assert!(!play.keys.paused && play.keys.reverse && play.keys.horn && play.keys.look.x > 0.);
+        drop(xbox);
+        frame(&mut play, &mut pad);
+        assert!(play.keys.paused && !play.keys.horn && play.keys.look == Vec2::ZERO);
+        let reconnected = joysticks.attach_virtual_joystick(desc().name("Xbox-Testgerät"))?;
+        let again = joysticks.open(reconnected.id())?;
+        frame(&mut play, &mut pad);
+        assert!(play.keys.pad && play.keys.paused);
+        again.set_virtual_button(Button::Start.to_ll().0 as u32, true)?;
+        frame(&mut play, &mut pad);
+        assert!(!play.keys.paused);
+        Ok(())
     }
 }

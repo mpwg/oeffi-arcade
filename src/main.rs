@@ -290,6 +290,8 @@ impl ApplicationHandler for App {
                     self.play.keys.held.clear();
                     self.dragging = false;
                     self.play.keys.look = Vec2::ZERO;
+                } else if let Some(pad) = &mut self.pad {
+                    pad.restore_focus(&mut self.play.keys);
                 }
                 if let Some(screen) = &mut self.screen {
                     screen.focused = f;

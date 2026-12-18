@@ -230,9 +230,9 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     map(p, play, pos2(w - 227., h - 176.));
     let keys = if play.keys.pad {
         if g.auto {
-            "RT  Gas     LT  Bremse     Y  Kamera     RB  Türen auto     Start  Hilfe"
+            "RT  Gas     LT  Bremse     Y  Kamera     RB  Türen auto     Menü  Hilfe"
         } else {
-            "RT  Gas     LT  Bremse     Y  Kamera     A  Türen     Start  Hilfe"
+            "RT  Gas     LT  Bremse     Y  Kamera     A  Türen     Menü  Hilfe"
         }
     } else if g.auto {
         "WASD  Fahren      C  Kamera      T  Türen auto      P  Pause & Hilfe"
@@ -288,7 +288,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
                 );
             }
             let keys = if play.keys.pad {
-                "Zurück   Neustart       Steuerkreuz   Fahrt wählen"
+                "Ansicht   Neustart       Steuerkreuz   Fahrt wählen"
             } else {
                 "R   Neustart      1   Kurve      2   Ganze Fahrt      Esc   Menü"
             };
@@ -302,7 +302,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
                     "X  Gang wechseln      B  Hupen",
                     "A  Türen bedienen      RB  Türmodus",
                     "Steuerkreuz links  Kurve      rechts  Ganze Fahrt",
-                    "Zurück  Neustart      Start  Weiter",
+                    "Ansicht  Neustart      Menü  Weiter",
                 ]
             } else {
                 [

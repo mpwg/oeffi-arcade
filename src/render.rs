@@ -10,6 +10,8 @@ mod upscale;
 mod upscale;
 use passes::{Passes, attachment, depth};
 use quality::Effects;
+#[cfg(target_os = "macos")]
+pub use quality::MetalBudget;
 pub use quality::{Details, Distance, FrameBudget, Quality, Reflections, Shadows};
 use targets::Targets;
 pub use upscale::Gpu;

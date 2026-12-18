@@ -103,3 +103,29 @@ Wiederhole die beiden letzten Befehle mit `profil=mittel` und `profil=tablet`. F
 ```sh
 OEFFI_STATION_CAPTURES="$bilder/stationen" cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
 ```
+
+## Metal auf dem M4 Pro
+
+Der Mac-Test vom 18. Dezember 2026 lief auf einem M4 Pro mit 20 GPU-Kernen unter macOS 27.3. Für die Referenzfahrt wurden nacheinander drei Release-Läufe mit `OEFFI_BENCH_SIZE=3456x2234` und dem jeweiligen Wert von `OEFFI_BENCH` ausgeführt. Die Messung umfasst die Simulation, das Zeichnen, die Übermittlung und das Warten auf die GPU. Fenster und VSync sind darin nicht enthalten.
+
+| Variante | Interne 3D-Auflösung | Median | p99 | Maximum | Max. RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `hoch` mit planaren Spiegelungen | 3456 × 2234 | 6,62 ms | 8,21 ms | 8,55 ms | 581 MiB |
+| `rays` mit Hardware-Raytracing | 3456 × 2234 | 8,13 ms | 9,65 ms | 12,00 ms | 912 MiB |
+| `metalfx` mit temporaler Rekonstruktion und planaren Spiegelungen | 2592 × 1676 | 11,49 ms | 12,86 ms | 13,83 ms | 621 MiB |
+
+Jede Zeile umfasst 360 Bilder an sechs Stellen. p99 ist die Zeit, die 99 % der gemessenen Bilder höchstens brauchten. Max. RSS stammt aus `/usr/bin/time -l` und beschreibt den maximalen residenten Speicher des Prozesses. Die Zahlen sind keine isolierte Messung des GPU-Speichers.
+
+Alle drei Fahrten endeten mit 18 Halten, 20 gewerteten Kurven, 22.948 Punkten und Kombo 37. In diesem Test brauchte MetalFX trotz kleinerer Eingabe mehr Zeit als die native Ausgabe. Das Profil Hoch beginnt daher mit nativer Auflösung und Raytracing. Die Messung gilt für den getesteten M4 Pro. Für den Basis-M4 und spätere Generationen liegen keine eigenen Messwerte vor.
+
+### Vollbild mit automatischer Qualität
+
+Die Messfahrt mit `--messfahrt` nutzte 3456 × 2168 physische Fensterpixel. Nach jeweils 30 Sekunden Aufwärmzeit wurden die Zeitabstände zwischen den Übergaben an macOS zwei Minuten lang ausgewertet. Das Ziel waren mindestens 99 % belegte 60-Hz-Intervalle und höchstens zwei leere Intervalle in Folge.
+
+| Lauf | Übergaben pro Sekunde | p99 des Abstands | Leere Intervalle | Längste Lücke |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 120,00 | 8,82 ms | 0 von 7200 | 0 |
+| 2 | 119,99 | 8,74 ms | 0 von 7200 | 0 |
+| 3, extern unterbrochen | 96,84 | 12,54 ms | 1340 von 7224 | 858 |
+
+Beide ungestörten Läufe erfüllten das Ziel bei nativer Auflösung mit Hardware-Raytracing. Im dritten Lauf gab es einen manuellen Eingriff. Die Automatik wechselte auf planare Spiegelungen und danach auf MetalFX mit 2592 × 1626 internen Pixeln. Dieser Lauf ist für den Leistungsvergleich nicht aussagekräftig. Die Messung endet an der Übergabe an macOS. Der tatsächliche Anzeigezeitpunkt bleibt ungeprüft.

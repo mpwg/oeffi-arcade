@@ -4,6 +4,7 @@ mod architecture;
 mod benchmark;
 mod controls;
 mod hud;
+mod measurement;
 mod menu;
 mod render;
 mod settings;
@@ -75,6 +76,9 @@ impl Play {
         if self.keys.paused || self.game.finished {
             return;
         }
+        self.step(input, dt);
+    }
+    fn step(&mut self, input: oeffi_arcade::game::Input, dt: f32) {
         self.time += dt;
         self.brake = input.brake > 0.;
         self.throttle = input.throttle;
@@ -162,6 +166,8 @@ impl Play {
 struct Screen {
     window: Arc<Window>,
     budget: FrameBudget,
+    #[cfg(target_os = "macos")]
+    metal: render::MetalBudget,
     applied: Settings,
     surface: wgpu::Surface<'static>,
     gfx: Renderer,
@@ -177,8 +183,9 @@ impl Screen {
         )
     }
 
-    fn new(events: &ActiveEventLoop, play: &mut Play) -> Result<Self> {
+    fn new(events: &ActiveEventLoop, play: &mut Play, fullscreen: bool) -> Result<Self> {
         let attrs = Window::default_attributes()
+            .with_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)))
             .with_title("Öffi Arcade   ·   13A   Wien")
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         let window = Arc::new(events.create_window(attrs)?);
@@ -216,6 +223,8 @@ impl Screen {
         Ok(Self {
             applied: *options,
             budget: Self::frame_budget(&window),
+            #[cfg(target_os = "macos")]
+            metal: Default::default(),
             window,
             surface,
             gfx,
@@ -224,10 +233,10 @@ impl Screen {
         })
     }
 
-    fn render(&mut self, play: &mut Play, persist: bool) -> Result<()> {
+    fn render(&mut self, play: &mut Play, persist: bool) -> Result<bool> {
         let size = self.window.inner_size();
         if size.width == 0 || size.height == 0 {
-            return Ok(());
+            return Ok(false);
         }
         let resized = size.width != self.config.width || size.height != self.config.height;
         if resized {
@@ -244,7 +253,16 @@ impl Screen {
             self.gfx
                 .apply_graphics(&play.route, menu.quality(), next.dlss, next.details);
         }
-        if resized || reconfigure || next.scale != self.applied.scale {
+        if resized
+            || reconfigure
+            || next.scale != self.applied.scale
+            || (cfg!(target_os = "macos") && next.details != self.applied.details)
+        {
+            #[cfg(target_os = "macos")]
+            {
+                self.metal = Default::default();
+                self.gfx.set_rays(true);
+            }
             self.budget = Self::frame_budget(&self.window);
             menu.reset_meter();
             if !self.gfx.dlss_active() {
@@ -263,21 +281,28 @@ impl Screen {
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(&self.gfx.device, &self.config);
-                return Ok(());
+                return Ok(false);
             }
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(());
+                return Ok(false);
             }
             wgpu::CurrentSurfaceTexture::Validation => anyhow::bail!("Ungültige Fensterausgabe"),
         };
+        #[cfg(target_os = "macos")]
+        let start = Instant::now();
         let encoder = play.draw(
             &mut self.gfx,
             &frame.texture.create_view(&Default::default()),
         );
         self.gfx.queue.submit([encoder.finish()]);
+        #[cfg(target_os = "macos")]
+        if self.metal.sample_due() && !play.keys.paused && !play.game.finished {
+            self.gfx.device.poll(wgpu::PollType::wait_indefinitely())?;
+            self.metal.sample(start.elapsed().as_secs_f32());
+        }
         self.window.pre_present_notify();
         self.gfx.queue.present(frame);
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -290,6 +315,7 @@ struct App {
     dragging: bool,
     cursor: Option<Vec2>,
     smoke: Option<usize>,
+    drive: Option<measurement::Drive>,
     error: Option<anyhow::Error>,
 }
 impl App {
@@ -407,17 +433,42 @@ impl App {
             }
             *frame += 1;
             self.play.tick(0.05);
-        } else if screen.focused {
+        } else if screen.focused || self.drive.is_some() {
             self.play.menu.observe(elapsed);
             if !self.play.keys.paused
                 && !self.play.game.finished
                 && self.play.menu.settings.scale == Scale::Auto
                 && !screen.gfx.dlss_active()
-                && let Some(scale) = screen.budget.observe(elapsed)
             {
-                screen.gfx.scale_world(scale, true);
+                #[cfg(target_os = "macos")]
+                if screen.gfx.quality == Quality::Hoch {
+                    if let Some(level) = screen.metal.observe(elapsed) {
+                        screen.gfx.set_rays(level == 0);
+                        let scale = [1., 1., 0.75, 0.7, 0.5][level as usize];
+                        screen.gfx.scale_world(
+                            scale,
+                            level == 2 && self.play.menu.settings.details.msaa.is_none(),
+                        );
+                        println!(
+                            "Metal Auto · Stufe {level} · {:?} · RT {} · MetalFX {}",
+                            screen.gfx.internal_size(),
+                            screen.gfx.tracing(),
+                            screen.gfx.temporal_active()
+                        );
+                    }
+                } else if let Some(scale) = screen.budget.observe(elapsed) {
+                    screen.gfx.rescale(scale);
+                }
+                #[cfg(not(target_os = "macos"))]
+                if let Some(scale) = screen.budget.observe(elapsed) {
+                    screen.gfx.rescale(scale);
+                }
             }
-            self.play.frame(self.pad.as_mut(), dt);
+            if let Some(drive) = &mut self.drive {
+                drive.advance(&mut self.play, dt);
+            } else {
+                self.play.frame(self.pad.as_mut(), dt);
+            }
         }
         if self.play.menu.quit {
             events.exit();
@@ -429,11 +480,21 @@ impl App {
                 &self.play.game,
                 self.play.throttle,
                 k.horn || k.held.contains(&KeyCode::KeyH),
-                !screen.focused || k.paused || k.silent || self.smoke.is_some(),
+                !screen.focused
+                    || k.paused
+                    || k.silent
+                    || self.smoke.is_some()
+                    || self.drive.is_some(),
             );
         }
-        screen.render(&mut self.play, self.smoke.is_none())?;
-        if screen.focused || self.smoke.is_some() {
+        if screen.render(&mut self.play, self.smoke.is_none() && self.drive.is_none())?
+            && let Some(drive) = &mut self.drive
+            && drive.presented(&screen.gfx)
+        {
+            events.exit();
+            return Ok(());
+        }
+        if screen.focused || self.smoke.is_some() || self.drive.is_some() {
             screen.window.request_redraw();
         }
         Ok(())
@@ -442,7 +503,7 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, events: &ActiveEventLoop) {
-        match Screen::new(events, &mut self.play) {
+        match Screen::new(events, &mut self.play, self.drive.is_some()) {
             Ok(screen) => {
                 screen.window.request_redraw();
                 self.screen = Some(screen);
@@ -662,7 +723,11 @@ fn main() -> Result<()> {
         args.iter().any(|a| a == "--kurve"),
         !args.iter().any(|a| a == "--manuell"),
     );
-    if smoke.is_none() {
+    let drive = args
+        .iter()
+        .any(|a| a == "--messfahrt")
+        .then(measurement::Drive::default);
+    if smoke.is_none() && drive.is_none() {
         play.menu.settings = Settings::load();
     }
     let settings = &mut play.menu.settings;
@@ -687,6 +752,7 @@ fn main() -> Result<()> {
         dragging: false,
         cursor: None,
         smoke,
+        drive,
         error: None,
     };
     EventLoop::new()?.run_app(&mut app)?;
@@ -747,7 +813,6 @@ mod tests {
     }
 }
 
-#[cfg(test)]
 #[path = "../tests/support/mod.rs"]
 mod support;
 

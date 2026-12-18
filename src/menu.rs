@@ -58,6 +58,8 @@ pub struct Menu {
     pub quit: bool,
     pub dlss_available: bool,
     pub dlss_active: bool,
+    pub metalfx: bool,
+    pub rays: bool,
     pub internal: [u32; 2],
     pub save_failed: bool,
     pub toast: f32,
@@ -78,6 +80,8 @@ impl Menu {
     pub fn read_renderer(&mut self, gfx: &crate::Renderer) {
         self.dlss_available = gfx.dlss_available();
         self.dlss_active = gfx.dlss_active();
+        self.metalfx = cfg!(target_os = "macos") && gfx.temporal_active();
+        self.rays = gfx.tracing();
         self.internal = gfx.internal_size();
     }
     pub fn quality(&self) -> Quality {

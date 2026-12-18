@@ -287,3 +287,76 @@ mod tests {
         assert_eq!(essential(&full), road);
     }
 }
+
+/// 90 Bilder zum Absenken, mehrere stabile Fenster zur Erholung. Bei
+/// VSync messen wir die Renderzeit stichprobenartig ohne Warten aufs Fenster.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+pub struct MetalBudget {
+    level: u8,
+    frames: u16,
+    late: u16,
+    stable: u16,
+    reserve: bool,
+    cooldown: u16,
+}
+#[cfg(target_os = "macos")]
+impl MetalBudget {
+    pub fn sample_due(&self) -> bool {
+        self.level > 0 && self.frames == 89
+    }
+    pub fn sample(&mut self, seconds: f32) {
+        self.reserve = seconds < 0.011;
+    }
+    pub fn observe(&mut self, seconds: f32) -> Option<u8> {
+        if seconds > 0.25 {
+            return None;
+        }
+        self.frames += 1;
+        self.late += u16::from(seconds > 0.020);
+        if self.frames < 90 {
+            return None;
+        }
+        self.frames = 0;
+        let late = std::mem::take(&mut self.late);
+        let reserve = std::mem::take(&mut self.reserve);
+        let before = self.level;
+        if late >= 5 {
+            self.level = (self.level + 1).min(4);
+            self.stable = 0;
+            self.cooldown = (self.cooldown + 2).min(16);
+        } else if late <= 1 && reserve && self.level > 0 {
+            self.stable += 1;
+            if self.stable >= self.cooldown.max(5) {
+                self.level -= 1;
+                self.stable = 0;
+            }
+        } else {
+            self.stable = 0;
+        }
+        (before != self.level).then_some(self.level)
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn metal_recovers_only_with_sustained_headroom() {
+    let mut budget = MetalBudget::default();
+    let mut window = |slow, render| {
+        budget.sample(render);
+        (0..90)
+            .filter_map(|i| budget.observe(if i < slow { 0.033 } else { 0.0167 }))
+            .collect::<Vec<_>>()
+    };
+    assert!(window(1, 0.008).is_empty());
+    assert_eq!(window(7, 0.019), [1]);
+    assert_eq!(window(90, 0.018), [2]);
+    for _ in 0..8 {
+        assert!(window(0, 0.015).is_empty());
+    }
+    for _ in 0..4 {
+        assert!(window(0, 0.009).is_empty());
+    }
+    assert_eq!(window(0, 0.009), [1]);
+    assert!(window(1, 0.009).is_empty());
+}

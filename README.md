@@ -4,7 +4,7 @@ Fahre mit dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnho
 
 ## Bauen auf macOS
 
-Unterstützt werden Macs mit Apple Silicon ab M4. Der arm64-Build verwendet automatisch Metal. Die Command Line Tools, Rust mit Cargo und SDL3 über pkg-config reichen aus. Bei installiertem Homebrew und Rust:
+Unterstützt werden Macs mit Apple Silicon ab M4. Der arm64-Build verwendet automatisch Metal. Die Command Line Tools, Rust mit Cargo und SDL3 über pkg-config reichen aus. Die Rust-Anbindung in `crates/apple-gpu` nutzt die Systemframeworks Metal und MetalFX über `objc2`. Der Metal-Shader wird zur Laufzeit kompiliert. Der Build braucht weder ein vollständiges Xcode noch einen separat installierten Metal-Compiler. Mit Homebrew und Rust genügen die folgenden Schritte.
 
 ```sh
 brew install sdl3 pkgconf
@@ -101,7 +101,18 @@ Beim ersten Start wählt das Spiel ein Profil anhand der Grafikkarte. Änderunge
 | `--grafik=mittel` | Integrierte Grafik | 88 % der Fenstermaße, höchstens 1600 × 900, detaillierte Fassaden, kleinere Schattenkarte |
 | `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 960 × 540, einfachere Gebäude, Bäume und Schatten |
 
-Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung. Im Modus **Auto** senkt das Spiel bei anhaltend langsamen Bildern die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
+Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung.
+
+### Metal auf Apple Silicon
+
+Im Profil **Hoch** startet die 3D-Szene auf dem Mac mit der vollen Fensterauflösung in physischen Pixeln. Unter **Optionen → Grafik** zeigt die Zeile **Apple Metal** die gerade verwendeten Spiegelungen und die Kantenglättung an.
+
+- **Hardware-Raytracing** berechnet die Spiegelungen auf der nassen Straße. Die Stadt wird einmal für die Strahlensuche aufbereitet. Bei beweglichen Objekten wird die Geometrie pro Bild aktualisiert. Wenn der Metal-Pass nicht verfügbar ist, übernimmt die bisherige gespiegelte Kamera.
+- **Auto** zielt auf mindestens 60 FPS. Bei fünf oder mehr Bildabständen über 20 ms innerhalb von 90 Bildern schaltet das Spiel zuerst auf die gespiegelte Kamera um. Bei weiterer Überlastung folgen 75 %, 70 % und 50 % pro Achse. Bei 75 % nutzt es MetalFX Temporal, sofern verfügbar und keine eigene Kantenglättung gewählt ist. Die anderen Stufen verwenden die gewählte Kantenglättung.
+- Die Automatik hebt die Qualität wieder an, wenn mindestens fünf Messfenster mit höchstens einem langsamen Bild pro Fenster und Renderzeiten unter 11 ms in den Stichproben vergangen sind. Nach wiederholtem Absenken wartet sie länger.
+- Feste Auflösungen bleiben fest. Du kannst die Spiegelungen unter **Details** separat ausschalten.
+
+Auf den übrigen Plattformen und in den kleineren Profilen senkt das Spiel im Modus **Auto** bei anhaltend langsamen Bildern die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
 
 Auf diesem PC kannst du das Tablet-Profil in der ersten Kurve ausprobieren.
 
@@ -113,7 +124,7 @@ Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super 
 
 ## Technik und Daten
 
-Das Spiel läuft nativ mit Rust, winit, wgpu und Vulkan. SDL3 übernimmt Controller und Ton, egui die Anzeige. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet eigenen `unsafe`-Code. Das [lokale Paket](assets/PAKET.md) enthält Karten, Modelle, Animationen, Beleuchtung und Texturen. Für die Fahrt ist keine Internetverbindung erforderlich.
+Das Spiel verwendet Rust, winit und wgpu mit Metal unter macOS und Vulkan auf den anderen Zielplattformen. SDL3 übernimmt Controller und Ton, egui die Anzeige. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet `unsafe` im Spiel. Nur das separate Crate `apple-gpu` nutzt es für die native Metal-Anbindung. Das [lokale Paket](assets/PAKET.md) enthält Karten, Modelle, Animationen, Beleuchtung und Texturen. Für die Fahrt ist keine Internetverbindung erforderlich.
 
 Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Karte umfasst die Hinfahrt zum Hauptbahnhof. Die Straßen liegen auf einer Ebene. Eigene 3D-Bauteile und einzelne markante Häuser orientieren sich an [Wiener Fotovorlagen](assets/STRECKENBILDER.md). Die Fenster der Schadekgasse 2 und die Materialien für Asphalt, Granit und Putz verwenden [Fototexturen](assets/LIZENZEN.md). Gebäudedetails, Auslagen, der Bahnhofsvorplatz und die [Verkehrsabläufe](assets/leben/QUELLEN.md) sind für das Spiel vereinfacht.
 
@@ -127,7 +138,7 @@ Datenquelle: Stadt Wien – data.wien.gv.at ([CC BY 4.0](https://creativecommons
 
 ## Bauen und prüfen
 
-Zum Bauen brauchst du aktuelles Rust mit Cargo, pkg-config, SDL3 mit Entwicklungsdateien und einen Linux-Desktop mit Vulkan-Treiber. Lokal getestet mit Rust 1.100.1 und SDL 3.4.22.
+Unter Linux brauchst du aktuelles Rust mit Cargo, pkg-config, SDL3 mit Entwicklungsdateien und einen Desktop mit Vulkan-Treiber. Auf dem Mac gelten die [macOS-Bauanleitung](#bauen-auf-macos) und die dort genannten Abhängigkeiten auch für den Pakettest. Lokal getestet mit Rust 1.100.1 und SDL 3.4.22.
 
 ```sh
 cargo run --release --locked
@@ -140,18 +151,18 @@ Die Optionen für Kurvenprobe und manuelle Türen lassen sich kombinieren. Zum S
 ```sh
 cargo build --release --locked
 mkdir -p target/paket/.cargo target/paket/tools
-cp -r target/release/oeffi-arcade assets LICENSE README.md VERGLEICH.md vergleich.html Cargo.toml Cargo.lock src tests target/paket/
+cp -r target/release/oeffi-arcade assets LICENSE README.md VERGLEICH.md vergleich.html Cargo.toml Cargo.lock src crates tests target/paket/
 cp .cargo/config.toml target/paket/.cargo/
 cp tools/*.py target/paket/tools/
 ./target/paket/oeffi-arcade
 ```
 
-Die folgenden Prüfungen laufen im Projektordner. Die Bildtests brauchen Vulkan. Der gesonderte Fenstertest öffnet kurz das Spiel und beendet es nach der Probefahrt.
+Die folgenden Prüfungen laufen im Projektordner. Die Bildtests verwenden auf dem Mac Metal und auf Linux Vulkan. Der gesonderte Fenstertest öffnet kurz das Spiel und beendet es nach der Probefahrt.
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
 cargo test --locked --test fenster -- --ignored
 uv run tools/test_wien.py
 uv run tools/test_leben.py
@@ -185,12 +196,14 @@ cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.9.1 target/rel
 
 Die [Vergleichsfahrt auf der gesamten Linie](VERGLEICH.md) enthält Messwerte für alle drei Profile und erklärt, wie du die [lokale Bildergalerie](vergleich.html) mit Aufnahmen aus beiden Kameras füllst.
 
-Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen auf macOS zusätzlich `metalfx` (75 % je Achse), ansonsten `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
+Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel` und `tablet` zur Wahl. Auf macOS kommen `rays` für Hardware-Raytracing und `metalfx` für temporale Rekonstruktion aus 75 % je Achse hinzu. Auf Linux steht mit `--features dlss` auch `dlss` zur Wahl.
 
 ```sh
 OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES=aufnahmen/wien/nachher/hoch cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
 OEFFI_STATION_CAPTURES=aufnahmen/wien/stationen cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
 ```
+
+Für die Messung im Vollbild startet `./target/release/oeffi-arcade --messfahrt` eine stumme automatische Fahrt. Sie läuft in drei Abschnitten zu je 30 Sekunden Aufwärmzeit und zwei Minuten Messzeit. Die Ausgabe zählt die Übergaben an die Fensterverwaltung und leere 60-Hz-Intervalle. Wann das Display die Bilder tatsächlich anzeigt, bleibt dabei offen. Das Programm beendet sich nach dem dritten Abschnitt und speichert keine geänderten Optionen.
 
 ## Lizenz
 

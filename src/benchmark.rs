@@ -25,7 +25,7 @@ fn reference_drive() -> Result<()> {
         Some("mittel") => (Quality::Mittel, false),
         Some("tablet") => (Quality::Tablet, false),
         Some("dlss") => (Quality::Hoch, true),
-        _ => bail!("OEFFI_BENCH erwartet metalfx, hoch, mittel, tablet oder dlss"),
+        _ => bail!("OEFFI_BENCH erwartet hoch, mittel, tablet, rays, metalfx oder dlss"),
     };
     let size = env::var_os("OEFFI_BENCH_SIZE").unwrap_or_else(|| "1280x720".into());
     let (w, h) = size
@@ -210,15 +210,7 @@ fn advance(play: &mut Play) {
         "Referenzfahrt bei {:.1} m abgebrochen",
         play.game.travel
     );
-    let dt = 1. / 60.;
-    let input = input_for(&play.game, &play.route);
-    play.time += dt;
-    play.brake = input.brake > 0.;
-    play.throttle = input.throttle;
-    play.traffic.step(&play.route, &play.game.bus, dt);
-    play.game
-        .step(&play.route, dt, input, &play.traffic.obstacles(&play.route));
-    play.brake |= play.game.assisted_braking();
+    play.step(input_for(&play.game, &play.route), 1. / 60.);
     assert!(
         play.game.contact.is_none(),
         "Kontakt bei {:.2} m",

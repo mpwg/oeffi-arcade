@@ -168,6 +168,9 @@ pub(super) fn during_drive(p: &Painter, play: &Play, w: f32, h: f32) {
 }
 
 fn edge_status(m: &Menu, samples: u32) -> &'static str {
+    if m.metalfx {
+        return "Durch MetalFX geregelt";
+    }
     match (m.dlss_active, m.settings.dlss, samples) {
         (true, _, _) => "Durch DLSS geregelt",
         (false, true, 4) => "DLSS inaktiv · 4× MSAA",
@@ -305,7 +308,9 @@ impl Options<'_> {
             self.p,
             at,
             Align2::RIGHT_CENTER,
-            if m.dlss_active {
+            if m.metalfx {
+                "MetalFX Temporal"
+            } else if m.dlss_active {
                 "Durch DLSS geregelt"
             } else if s.dlss {
                 "DLSS inaktiv"
@@ -325,25 +330,55 @@ impl Options<'_> {
                 !s.dlss,
             );
         }
-        let desc = if m.dlss_active {
-            "Quality · Profil Hoch"
-        } else if s.dlss {
-            "Inaktiv · Fenster oder Gerät prüfen"
-        } else if !m.dlss_available {
-            "Auf diesem System nicht verfügbar"
-        } else if m.quality() != Quality::Hoch {
-            "Wechselt beim Einschalten auf Hoch"
+        if cfg!(target_os = "macos") {
+            let r = self.layout.bounds(Action::Dlss);
+            let mode = if m.rays {
+                "Hardware-Raytracing"
+            } else if s.details.resolve(m.quality()).mirror == 0 {
+                "Spiegelungen aus"
+            } else {
+                "Planare Spiegelungen"
+            };
+            left(
+                self.p,
+                r.left() + 12.,
+                r.center().y - 10.,
+                "Apple Metal",
+                18.,
+                WHITE,
+            );
+            left(
+                self.p,
+                r.left() + 12.,
+                r.center().y + 12.,
+                format!(
+                    "{mode} · {}",
+                    edge_status(m, s.details.resolve(m.quality()).samples)
+                ),
+                14.,
+                SOFT,
+            );
         } else {
-            "Rekonstruiert Details aus mehreren Bildern"
-        };
-        self.toggle(
-            Action::Dlss,
-            "NVIDIA DLSS",
-            desc,
-            s.dlss,
-            Row::Dlss,
-            m.dlss_available || s.dlss,
-        );
+            let desc = if m.dlss_active {
+                "Quality · Profil Hoch"
+            } else if s.dlss {
+                "Inaktiv · Fenster oder Gerät prüfen"
+            } else if !m.dlss_available {
+                "Auf diesem System nicht verfügbar"
+            } else if m.quality() != Quality::Hoch {
+                "Wechselt beim Einschalten auf Hoch"
+            } else {
+                "Rekonstruiert Details aus mehreren Bildern"
+            };
+            self.toggle(
+                Action::Dlss,
+                "NVIDIA DLSS",
+                desc,
+                s.dlss,
+                Row::Dlss,
+                m.dlss_available || s.dlss,
+            );
+        }
         self.toggle(
             Action::Fps,
             "Bildrate anzeigen",
@@ -631,4 +666,7 @@ fn edge_status_follows_actual_dlss_after_resize() {
     m.dlss_active = false;
     assert_eq!(edge_status(&m, 4), "DLSS inaktiv · 4× MSAA");
     assert_eq!(edge_status(&m, 1), "DLSS inaktiv · Aus");
+    m.settings.dlss = false;
+    m.metalfx = true;
+    assert_eq!(edge_status(&m, 4), "Durch MetalFX geregelt");
 }

@@ -521,6 +521,17 @@ fn results_visible(play: &Play) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hud_font_covers_route_labels() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_pass(Default::default(), |ctx| {
+            assert!(ctx.fonts_mut(|f| {
+                f.has_glyphs(&FontId::proportional(18.), "13AÖffiStraßeNÄCHSTERHALT")
+            }));
+        });
+        out.textures_delta.clear();
+    }
+
     fn painted(play: &Play) -> Vec<Shape> {
         let mut output = egui::Context::default().run_pass(Default::default(), |ctx| {
             paint(&ctx.debug_painter(), play, 1280., 720.)

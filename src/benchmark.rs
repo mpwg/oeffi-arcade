@@ -17,7 +17,7 @@ const WARMUP: usize = 8;
 const SAMPLES: usize = 60;
 
 #[test]
-#[ignore = "misst die Bildzeiten einer Referenzfahrt mit Vulkan"]
+#[ignore = "misst die Bildzeiten einer Referenzfahrt mit der GPU"]
 fn reference_drive() -> Result<()> {
     let profile = env::var_os("OEFFI_BENCH").unwrap_or_else(|| "hoch".into());
     let (quality, dlss) = match profile.to_str() {
@@ -124,7 +124,7 @@ fn reference_drive() -> Result<()> {
 }
 
 #[test]
-#[ignore = "fotografiert Anfahrt und Fahrgastwechsel an allen 18 Halten mit Vulkan"]
+#[ignore = "fotografiert Anfahrt und Fahrgastwechsel an allen 18 Halten mit der GPU"]
 fn station_captures() -> Result<()> {
     let dir = env::var_os("OEFFI_STATION_CAPTURES")
         .filter(|s| !s.is_empty())

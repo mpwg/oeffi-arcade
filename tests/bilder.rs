@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Echte Vulkan-Ausgabe ohne Desktopfenster. Läuft auch mit Mesa Lavapipe.
+//! Echte GPU-Ausgabe ohne Desktopfenster. Läuft auch mit Mesa Lavapipe.
 use std::{fs::File, io::BufReader, process::Command};
 
 fn shot(view: &str) -> Vec<u8> {

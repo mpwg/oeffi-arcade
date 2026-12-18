@@ -170,7 +170,11 @@ fn texture(
 
 fn descriptor() -> InstanceDescriptor {
     InstanceDescriptor {
-        backends: Backends::VULKAN,
+        backends: if cfg!(target_os = "macos") {
+            Backends::METAL
+        } else {
+            Backends::VULKAN
+        },
         ..Default::default()
     }
 }
@@ -273,7 +277,7 @@ impl Renderer {
             power_preference: PowerPreference::HighPerformance,
             ..Default::default()
         }))
-        .context("Kein passendes Vulkan-Gerät gefunden")?;
+        .context("Kein passendes Grafikgerät gefunden")?;
         let info = adapter.get_info();
         let quality = quality.unwrap_or_else(|| Quality::automatic(info.device_type));
         let format = match surface {
@@ -827,7 +831,16 @@ mod tests {
             );
         }
         gfx.apply_graphics(route, Quality::Hoch, false, Details::default());
-        assert!(original == draw(&mut gfx));
+        let restored = draw(&mut gfx);
+        assert_eq!(original.len(), restored.len());
+        // Metal rundet vereinzelt um eine 8-Bit-Stufe anders.
+        let tolerance = u8::from(cfg!(target_os = "macos"));
+        assert!(
+            original
+                .iter()
+                .zip(restored)
+                .all(|(a, b)| a.abs_diff(b) <= tolerance)
+        );
         let d = Details {
             shadows: Some(Shadows::High),
             reflections: Some(Reflections::Quarter),

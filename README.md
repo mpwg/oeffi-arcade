@@ -2,7 +2,19 @@
 
 Fahre mit dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
 
-## Losfahren unter Linux
+## Bauen auf macOS
+
+Unterstützt werden Macs mit Apple Silicon ab M4. Der arm64-Build verwendet automatisch Metal. Die Command Line Tools, Rust mit Cargo und SDL3 über pkg-config reichen aus. Bei installiertem Homebrew und Rust:
+
+```sh
+brew install sdl3 pkgconf
+cargo build --release --locked
+cargo test --release --locked --test fenster -- --ignored --nocapture
+```
+
+Der Fenstertest fährt kurz, wechselt die Kamera und prüft das Grafikmenü. Die normale Ausgabe beim Start nennt GPU und Backend. Auf den übrigen Zielplattformen bleibt Vulkan aktiv.
+
+## Losfahren unter Linux und macOS
 
 Im Projektordner startet der vorhandene Build mit
 

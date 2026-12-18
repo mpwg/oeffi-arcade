@@ -386,7 +386,9 @@ impl App {
                 30 => {
                     ensure!(
                         self.play.game.travel > 1. && self.play.keys.cockpit,
-                        "Keine Bewegung im Cockpit"
+                        "Keine Bewegung im Cockpit ({} m, Cockpit {})",
+                        self.play.game.travel,
+                        self.play.keys.cockpit
                     );
                     self.play.keys.held.clear();
                     self.play.key(KeyCode::KeyR);
@@ -453,7 +455,7 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => events.exit(),
-            WindowEvent::Focused(f) => {
+            WindowEvent::Focused(f) if self.smoke.is_none() => {
                 if !f {
                     self.play.keys.held.clear();
                     self.play.cancel_pointer();
@@ -578,7 +580,7 @@ fn main() -> Result<()> {
         !a.starts_with("--grafik=") && !a.starts_with("--architektur=") && a != "--dlss"
     });
     if dlss && !available {
-        eprintln!("Dieser Build enthält kein DLSS. Starte mit dem normalen Vulkan-Renderer.");
+        eprintln!("Dieser Build enthält kein DLSS. Starte mit dem Standardrenderer.");
     }
     let dlss = dlss && available && !matches!(quality, Some(Quality::Tablet | Quality::Mittel));
     if let [flag, mode, path] = args.as_slice()

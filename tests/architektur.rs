@@ -89,3 +89,54 @@ fn only_an_explicit_architecture_override_changes_the_facade_in_captures() {
         "Magenta Wandfläche in Pixeln: {custom} statt {embedded}"
     );
 }
+
+#[test]
+fn terminal_entrance_has_depth_and_keeps_the_approach_free() {
+    use glam::{Mat4, Vec2, Vec3};
+    use oeffi_arcade::{assets, mesh::Mesh, model::Model, route::Route};
+
+    #[derive(serde::Deserialize)]
+    struct Districts {
+        details: Vec<Detail>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Detail {
+        name: String,
+        model: Model,
+        origin: Vec3,
+        yaw: f32,
+    }
+
+    let route = Route::full();
+    let data: Districts = assets::load_json("haus/viertel.json").unwrap();
+    let terminal = data
+        .details
+        .iter()
+        .find(|d| d.name == *route.names.last().unwrap())
+        .unwrap();
+    let mut mesh = Mesh::default();
+    terminal.model.place(
+        &mut mesh,
+        Mat4::from_translation(terminal.origin) * Mat4::from_rotation_y(terminal.yaw.to_radians()),
+    );
+
+    let (stop, forward) = route.frame(*route.at.last().unwrap());
+    let mut raised_roof = false;
+    let mut forecourt = false;
+    for v in mesh.vertices {
+        let [x, y, z] = v.position;
+        let delta = Vec2::new(x, z) - stop;
+        let along = delta.dot(forward);
+        let side = delta.dot(forward.perp());
+        if (-24.0..22.0).contains(&along) {
+            assert!(
+                y > 4.5 || side.abs() > 3.0,
+                "Fahrspur am Hauptbahnhof verstellt"
+            );
+        }
+        raised_roof |= along.abs() < 12. && (5.0..16.0).contains(&side) && y > 9.;
+        forecourt |= (25.0..82.0).contains(&along) && (-20.0..-8.0).contains(&side) && y > 4.;
+    }
+    assert!(raised_roof, "Dach über dem Hallenzugang fehlt");
+    assert!(forecourt, "Tiefenstaffelung am Vorplatz fehlt");
+}

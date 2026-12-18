@@ -29,6 +29,10 @@ pub struct Route {
     pub bends: Vec<f32>,
     #[serde(default)]
     pub gates: Vec<[Vec2; 2]>,
+    #[serde(default)]
+    pub lamps: Vec<Vec2>,
+    #[serde(default)]
+    pub crossings: Vec<(Vec2, Vec2, f32)>,
     #[serde(skip)]
     distances: Vec<f32>,
 }
@@ -55,15 +59,13 @@ impl Route {
             .map(|p| v.project(p).0)
             .to_vec();
         v.gates = Self::local_gates();
+        v.gates.push([Vec2::new(364., 468.), Vec2::new(376., 469.)]);
         v
     }
 
     pub fn full() -> Self {
         let mut v = Self::load(include_str!("../assets/13a.json"));
-        // Die letzte Sperre der Kurzkarte versperrt die Weiterfahrt.
-        let mut local = Self::local_gates();
-        local.pop();
-        v.gates.extend(local);
+        v.gates.extend(Self::local_gates());
         v
     }
 
@@ -100,7 +102,6 @@ impl Route {
             [(368., 380.), (368., 387.)],
             [(362., 410.), (365., 418.)],
             [(376., 410.), (378., 421.)],
-            [(364., 468.), (376., 469.)],
         ]
         .map(|edge| edge.map(|(x, z)| Vec2::new(x, z)))
         .to_vec()
@@ -230,5 +231,32 @@ fn full_line_connects_both_terminals_through_the_practice_section() {
     assert!(line.bends.windows(2).all(|s| s[1] > s[0]));
     for (&s, &p) in line.at.iter().zip(&line.stops) {
         assert!(line.frame(s).0.distance(p) < 0.1);
+    }
+}
+
+#[test]
+fn side_streets_have_barriers_along_the_whole_line() {
+    let line = Route::full();
+    for span in line.at.chunks(4) {
+        assert!(
+            line.gates.iter().any(|[a, b]| {
+                let (s, _) = line.project((a + b) * 0.5);
+                s >= span[0] && s <= span.last().unwrap() + 30.
+            }),
+            "Keine Sperre ab {} m",
+            span[0]
+        );
+    }
+    for [a, b] in &line.gates {
+        for step in 0..=20 {
+            let p = a.lerp(*b, step as f32 / 20.);
+            assert!(
+                line.frame(line.project(p).0.min(*line.at.last().unwrap()))
+                    .0
+                    .distance(p)
+                    > 3.,
+                "Fahrspur blockiert bei {p}"
+            );
+        }
     }
 }

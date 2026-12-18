@@ -489,10 +489,11 @@ impl Renderer {
             * Mat4::look_to_rh(Vec3::ZERO, axis, Vec3::Y);
         // Die Sichtprüfung der Stadtblöcke arbeitet weiter in Weltkoordinaten.
         let vp = relative * Mat4::from_translation(-view.eye);
-        let (last,reset) = match self.previous {
-            Some((prior, eye, f)) if eye.distance(view.eye) <= 4. && f.dot(axis) >= 0.85 =>
-                (prior * Mat4::from_translation(view.eye - eye), false),
-            _ => (relative,true),
+        let (last, reset) = match self.previous {
+            Some((prior, eye, f)) if eye.distance(view.eye) <= 4. && f.dot(axis) >= 0.85 => {
+                (prior * Mat4::from_translation(view.eye - eye), false)
+            }
+            _ => (relative, true),
         };
         self.previous = Some((relative, view.eye, axis));
         if self.targets.temporal.is_some() {

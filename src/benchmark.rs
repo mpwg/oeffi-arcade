@@ -34,7 +34,7 @@ fn reference_drive() -> Result<()> {
     ];
     ensure!(!size.contains(&0), "Breite und Höhe müssen positiv sein");
 
-    let mut play = Play::new(false, true);
+    let mut play = Play::line(false, true);
     let gpu = Gpu::new(dlss);
     let mut gfx = Renderer::for_route(&gpu, None, size, &play.route, Some(quality))?;
     ensure!(!dlss || gfx.dlss_active(), "DLSS ist nicht aktiv");
@@ -44,18 +44,23 @@ fn reference_drive() -> Result<()> {
     let dlss_status = if gfx.dlss_active() { "an" } else { "aus" };
     println!("{quality:?} · DLSS {dlss_status} · {width}×{height} · ohne VSync, mit GPU-Wartezeit");
 
-    let [left, right] = [play.route.bends[0], play.route.bends[1]];
+    let stop = play.route.practice_start();
+    let bends = &play.route.bends;
+    let left = bends.partition_point(|&s| s <= play.route.at[stop]);
     let sections = [
+        ("Skodagasse", Some(bends[0])),
         ("Halt Neubaugasse", None),
-        ("Linkskurve Schadekgasse", Some(left)),
-        ("Rechtskurve Kaunitzgasse", Some(right)),
+        ("Linkskurve Schadekgasse", Some(bends[left])),
+        ("Rechtskurve Kaunitzgasse", Some(bends[left + 1])),
+        ("Pilgramgasse", Some(play.route.at[9] - 18.)),
+        ("Zufahrt Hauptbahnhof", bends.last().copied()),
     ];
     let mut times = Vec::with_capacity(sections.len() * SAMPLES);
     for (name, bend) in sections {
         // Bei rund 3,8 m/s liegt der Scheitelpunkt etwa in der Mitte der Messung.
         while match bend {
             Some(s) => play.route.project(play.game.bus.pos).0 < s - 2.4,
-            None => play.game.next != 1 || play.game.boarding().is_none(),
+            None => play.game.next != stop || play.game.boarding().is_none(),
         } {
             advance(&mut play);
         }
@@ -79,14 +84,14 @@ fn reference_drive() -> Result<()> {
     while !play.game.finished {
         advance(&mut play);
     }
-    assert_eq!(play.game.done, [true; 3], "Halt verpasst");
+    assert_eq!(play.game.done, [true; 18], "Halt verpasst");
     report("Gesamt", &mut times);
     Ok(())
 }
 
 fn advance(play: &mut Play) {
     assert!(
-        !play.game.finished && play.time < 200.,
+        !play.game.finished && play.time < 1250.,
         "Referenzfahrt bei {:.1} m abgebrochen",
         play.game.travel
     );

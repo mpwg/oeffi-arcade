@@ -118,7 +118,7 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     let axis = |a: Axis, v| device.set_virtual_axis(a.to_ll().0 as u32, v);
     let button = |b: Button, down| device.set_virtual_button(b.to_ll().0 as u32, down);
     let dt = 1. / 60.;
-    let mut play = crate::Play::new(false, true);
+    let mut play = crate::Play::line(false, true);
     axis(Axis::TriggerLeft, i16::MIN)?;
     axis(Axis::TriggerRight, i16::MIN)?;
     play.frame(Some(&mut pad), dt);
@@ -156,14 +156,16 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
         .unwrap();
         (gfx, std::path::PathBuf::from(dir))
     });
+    let after_stop = play.route.at[play.route.practice_start()];
+    let left = play.route.bends.partition_point(|&s| s <= after_stop);
     let moments = [
         ("einstieg", 0.),
-        ("links", play.route.bends[0] + 7.),
-        ("rechts", play.route.bends[1] + 8.),
-        ("ziel", play.route.at[2] + 2.),
+        ("links", play.route.bends[left] + 7.),
+        ("rechts", play.route.bends[left + 1] + 8.),
+        ("ziel", *play.route.at.last().unwrap() + 2.),
     ];
 
-    for n in 0..12000 {
+    for n in 0..60 * 1250 {
         // Nach dem Blick im Cockpit mit Y zurück zur Verfolgerkamera.
         button(Button::North, n == 60)?;
         let cmd = crate::support::input_for(&play.game, &play.route);
@@ -189,8 +191,8 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
             break;
         }
     }
-    assert!(play.game.finished && play.game.done == [true; 3]);
-    assert_eq!(play.game.combo, 4);
+    assert!(play.game.finished && play.game.done == [true; 18]);
+    assert_eq!(play.game.combo, 37);
     assert!(!play.keys.cockpit);
     if captures.is_some() {
         assert_eq!(shot, moments.len());

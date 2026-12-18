@@ -109,6 +109,20 @@ class MapTest(unittest.TestCase):
 
 
 class FullLineTest(unittest.TestCase):
+    def test_crossings_and_lamps_run_along_the_new_sections(self):
+        data = json.loads(
+            (Path(__file__).resolve().parents[1] / "assets/13a.json").read_text()
+        )
+        road = union_all(polygons(data["road"]))
+        prepare(road)
+        self.assertGreater(len(data["lamps"]), 70)
+        for pos in data["lamps"]:
+            self.assertFalse(road.contains(Point(pos)))
+        self.assertGreater(len(data["crossings"]), 40)
+        for a, b, width in data["crossings"]:
+            self.assertGreater(width, 1.0)
+            self.assertTrue(road.contains(LineString([a, b])))
+
     def test_articulated_bus_can_use_all_18_stops(self):
         data = json.loads(
             (Path(__file__).resolve().parents[1] / "assets/13a.json").read_text()

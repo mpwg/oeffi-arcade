@@ -25,6 +25,13 @@ enum Detail {
 
 fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
     vegetation(mesh, route, detail);
+    for &(a, b, width) in &route.crossings {
+        crossing(mesh, a, b, width);
+    }
+    for &foot in &route.lamps {
+        let (s, _) = route.project(foot);
+        lamp(mesh, foot, (route.frame(s).0 - foot).normalize());
+    }
 
     // Poller entlang der Gehsteigkanten an der Siebensterngasse und
     // der Einmündung in die Kaunitzgasse. Die Schutzwege bleiben frei.

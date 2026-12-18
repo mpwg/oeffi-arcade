@@ -245,6 +245,78 @@ def widen(road, line):
     ).simplify(0.04)
 
 
+def streets(data, line, surface):
+    """Sperren an Ausfahrten, vermessene Schutzwege und Leuchten am Straßenrand."""
+    import shapely as sh
+
+    start, end = [line.project(Point(data["stops"][i])) for i in (5, 7)]
+
+    def extension(point):
+        return not start - 34 < line.project(point) < end + 10
+
+    gates = []
+    # Die Querstraßen am Rand des Linienkorridors schneiden. Breite
+    # Parallelfahrbahnen und die handgesetzten Sperren auslassen.
+    for road in sh.get_parts(line.buffer(10).boundary.intersection(surface)):
+        if not 3 < road.length < 24 or not extension(road.centroid):
+            continue
+        edge = LineString([road.coords[0], road.coords[-1]])
+        s = line.project(edge.centroid)
+        if edge.length > 3 and edge.distance(line) > 6 and 40 < s < line.length - 32:
+            gates.append(city.pairs(edge.coords))
+    # Der Kartenausschnitt reicht für das Rangieren über den Zielhalt hinaus.
+    last = line.project(Point(data["stops"][-1])) + 14
+    p = np.array(line.interpolate(last).coords[0])
+    dx, dz = np.array(line.interpolate(last + 1).coords[0]) - p
+    gates.append(city.pairs([p + [-dz * 4, dx * 4], p + [dz * 4, -dx * 4]]))
+    data["gates"] = gates
+
+    # Den Mittelstreifen der längeren Achse auf die tatsächliche
+    # Schutzwegfläche begrenzen, etwa bei schrägen Kreuzungen.
+    crossings = []
+    for g, a in layer("FMZKVERKEHR1OGD", line.buffer(18)):
+        if a["LAYER"] != "Zebrastreifen" or not extension(g.centroid):
+            continue
+        corners = np.array(g.minimum_rotated_rectangle.exterior.coords)
+        edges = np.diff(corners[:3], axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if max(lengths) < 3 or min(lengths) < 1.6:
+            continue
+        span = edges[lengths.argmax()]
+        mid = np.array(g.centroid.coords[0])
+        width = min(4.0, g.area / max(lengths) * 0.8)
+        if width < 1.1:
+            continue
+        strip = g.buffer(-0.15).intersection(LineString([mid - span, mid + span]))
+        for piece in sh.get_parts(strip):
+            if piece.length < 2.8:
+                continue
+            axis = city.pairs([piece.coords[0], piece.coords[-1]])
+            if surface.contains(LineString(axis)):
+                crossings.append([*axis, round(width, 2)])
+    data["crossings"] = crossings
+
+    walls = sh.STRtree([sh.Polygon(h["base"]) for h in data["buildings"]])
+    lamps = []
+    for i, s in enumerate(np.arange(45, line.length - 12, 32)):
+        point = line.interpolate(s)
+        if not extension(point):
+            continue
+        p = np.array(point.coords[0])
+        dx, dz = np.array(line.interpolate(s + 1).coords[0]) - p
+        right = np.array([-dz, dx]) * (-1 if i % 2 else 1)
+        edge = surface.boundary.intersection(LineString([p, p + 9 * right]))
+        if edge.is_empty:
+            continue
+        offset = edge.distance(point) + 0.55
+        root = Point(p + offset * right)
+        if offset < 3 or surface.intersects(root.buffer(0.2)):
+            continue
+        if not len(walls.query(root, predicate="dwithin", distance=0.75)):
+            lamps.append(root.coords[0])
+    data["lamps"] = city.pairs(lamps)
+
+
 def main():
     import import_gruen as green
     import shapely as sh
@@ -252,7 +324,8 @@ def main():
     data = itinerary()
     line = LineString(data["route"])
     area = line.buffer(80)
-    scenery = area.union(city.SCENERY)
+    # Durchblick über den Busbahnhof und den Gürtel hinaus.
+    scenery = area.union(city.SCENERY).union(Point(data["stops"][-1]).buffer(202))
     tiles = [attrs["MZK1000"] for _, attrs in layer("MZKBLATT1000OGD", scenery)]
     road, curbs = city.roads(scenery, layer, lambda road: widen(road, line))
     print("Straße", len(road), len(curbs), flush=True)
@@ -263,6 +336,7 @@ def main():
     )
     surface = sh.union_all(sh.polygons(road))
     data.update(road=road, curbs=curbs, buildings=buildings, trees=trees)
+    streets(data, line, surface)
     parks = {
         "grass": green.park_triangles(surface, area, layer),
         "trees": green.inventory(data, surface, area, layer),

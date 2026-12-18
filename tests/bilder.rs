@@ -239,11 +239,15 @@ fn standard_launch_prioritises_frame_time_and_tablet_scales_just_the_world() {
 fn distant_terminal_keeps_the_amber_route_display_legible() {
     fn amber(view: &str) -> usize {
         let image = shot(view);
-        (515..547).flat_map(|y| (612..668).map(move |x| (y*1280+x)*4))
-            .filter(|&i| image[i] > 170 && image[i+1] > 110 && image[i+2] < 90)
+        (515..547)
+            .flat_map(|y| (612..668).map(move |x| (y * 1280 + x) * 4))
+            .filter(|&i| image[i] > 170 && image[i + 1] > 110 && image[i + 2] < 90)
             .count()
     }
     let near = amber("route");
     let far = amber("station-18");
-    assert!(near > 100 && far*10 >= near*9, "13A bei Siebensterngasse {near}, Hauptbahnhof {far}");
+    assert!(
+        near > 100 && far * 10 >= near * 9,
+        "13A bei Siebensterngasse {near}, Hauptbahnhof {far}"
+    );
 }

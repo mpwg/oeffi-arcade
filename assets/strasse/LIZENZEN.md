@@ -1,0 +1,56 @@
+# Wiener Haltestellen und Straßenraum im Juni 2026
+
+## Modelle und Beschriftung
+
+Die Mitwirkenden an Öffi Arcade haben die folgenden Modelle mit eigenen Maßen, Farben und Materialien für die 13A-Strecke entworfen. Die Modelle und ihre Zuordnung in `szene.json` stehen unter der [GNU GPL Version 3 oder höher](../../LICENSE). Die Herkunft der Standortdaten ist unten getrennt ausgewiesen.
+
+| Dateien | Einsatz und Bearbeitung |
+| --- | --- |
+| `haltestelle.mesh`, `halt-01.mesh` bis `halt-18.mesh` | Rote Stelen mit halbrunder blau-weißer Autobustafel, Linienfeld, schematischem Fahrplanaushang und beidseitigen Stationsnamen. Lange Namen laufen über zwei Zeilen. |
+| `abfahrt.mesh`, `fahrziel.mesh`, `ankunft.mesh`, `steig-b.mesh`, `steig-g.mesh` | Ziel- und Endstationsanzeigen, bedruckte Tafeln und Steigbuchstaben. Die bernsteinfarbenen Anzeigen sind stilisiert und zeigen keine Echtzeitdaten. |
+| `wartehaus.mesh`, `papierkorb.mesh`, `leitfeld.mesh` | Überdachung mit gebogenem Dach, verglaster Rückwand, Sitzplätzen und Werbefläche, orangefarbener Abfallbehälter und taktile Bodenplatten. Die freien Sitzplätze und die Plakatseiten nutzen die bestehenden Modelle `bank.mesh` und `plakat-1.mesh` bis `plakat-4.mesh`. |
+| `u4.mesh`, `bahnhof.mesh`, `buecherzelle.mesh` | Der Würfel am Zugang zur U4 verwendet das eigene Modell `u-bahn.mesh` mit neu gesetztem grünem Linienfeld. Hinzu kommen ein Wegweiser zu den Bahnsteigen und ein offener Bücherschrank in einer Telefonzelle. |
+| `bauzaun.mesh`, `leitbake.mesh`, `abbruch.mesh`, `abbruchfeld.mesh`, `bagger.mesh`, `ubahn-bau.mesh` | Bauzaun mit Standfüßen und rot-weißer Kennzeichnung, Warnbaken, Bautafeln, Abbruchmaterial und Raupenbagger. |
+
+Die festen Beschriftungen sind mit [Ubuntu Light](https://design.ubuntu.com/font) gesetzt, © 2011 Canonical Ltd., Gestaltung von Dalton Maag Ltd., [Ubuntu Font Licence 1.0](../lizenzen/UFL.txt). Grundlage ist `Ubuntu-Light.ttf` aus `epaint_default_fonts` 0.38.1. Die Konturen der gesetzten Texte wurden für die Darstellung im Spiel verstärkt, vereinfacht und als Dreiecke in die jeweiligen Modelle übernommen. Die Modelle enthalten keinen weiterverwendbaren Schriftsatz.
+
+Form und Farbgebung orientieren sich an der [13A-Haltestelle in der Neubaugasse](https://presse.wien.gv.at/presse/bilder/2024/12/16/wl_weihnachten-jpg), Foto vom 16. Dezember 2024, © Wiener Linien / Julia Allerding, und der [Beschreibung der Wiener Autobustafeln](https://wiev1.orf.at/stories/127026) beim ORF. Die Bilder dienen ausschließlich als Referenz. In diesen Modellen sind weder fremde Bilddateien noch Ausschnitte daraus enthalten.
+
+## Ausstattung der 18 Halte
+
+© [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Die Einträge in `standorte.json` verwenden die Bahnsteige der [Relation 2185948 in Richtung Hauptbahnhof](https://www.openstreetmap.org/relation/2185948/history/58). Für die Ausstattung gilt jeweils die am **15. Juni 2026** vorliegende Version des einzelnen Bahnsteigs. Die Links führen zu diesen Fassungen. Die Fahrkurve und ihre eigene Datengrundlage sind in den [Kartenquellen](../QUELLEN.md) beschrieben.
+
+Alle 18 Bahnsteige haben einen kartierten Papierkorb. Acht haben ein Wartehaus mit Sitzgelegenheit, drei weitere eine Bank. Die letzte Spalte nennt zusätzliche kartierte Merkmale.
+
+| Nr. | Bahnsteig | Möblierung | Besonderheiten |
+| --- | --- | --- | --- |
+| 1 | [Alser Straße, Skodagasse](https://www.openstreetmap.org/way/122605520/history/14) | Wartehaus | |
+| 2 | [Laudongasse](https://www.openstreetmap.org/way/122605527/history/11) | Mast | |
+| 3 | [Lederergasse](https://www.openstreetmap.org/way/122605524/history/11) | Mast | |
+| 4 | [Strozzigasse](https://www.openstreetmap.org/way/122605532/history/14) | Wartehaus | Tastfeld |
+| 5 | [Neubaugasse, Burggasse](https://www.openstreetmap.org/way/122605534/history/11) | Mast | |
+| 6 | [Siebensterngasse](https://www.openstreetmap.org/way/122605522/history/10) | Mast | Tastfeld |
+| 7 | [Neubaugasse](https://www.openstreetmap.org/way/581267413/history/10) | Bank | Steig B |
+| 8 | [Haus des Meeres](https://www.openstreetmap.org/way/122605531/history/8) | Bank | |
+| 9 | [Esterházygasse](https://www.openstreetmap.org/way/122605521/history/9) | Mast | |
+| 10 | [Pilgramgasse](https://www.openstreetmap.org/way/122580890/history/13) | Wartehaus | |
+| 11 | [Margaretenplatz/Schönbrunner Straße](https://www.openstreetmap.org/way/122580901/history/11) | Mast | |
+| 12 | [Ziegelofengasse](https://www.openstreetmap.org/way/122605519/history/8) | Mast | |
+| 13 | [Leibenfrostgasse](https://www.openstreetmap.org/way/122605528/history/9) | Wartehaus | |
+| 14 | [Johann-Strauß-Gasse](https://www.openstreetmap.org/way/122640378/history/13) | Wartehaus | Fahrplanaushang |
+| 15 | [Rainergasse](https://www.openstreetmap.org/way/122640380/history/13) | Wartehaus | Fahrplanaushang |
+| 16 | [Belvederegasse](https://www.openstreetmap.org/way/122640381/history/12) | Wartehaus | Fahrplanaushang |
+| 17 | [Kolschitzkygasse](https://www.openstreetmap.org/way/122640382/history/12) | Wartehaus | Tastfeld |
+| 18 | [Hauptbahnhof](https://www.openstreetmap.org/way/338005200/history/19) | Bank | Tastfeld, Steig G |
+
+Ausgewertet wurden `shelter`, `bench`, `bin`, `tactile_paving`, `departures_board`, `ref` und `local_ref`. Ein fehlender Eintrag bei `departures_board` lässt die tatsächliche Anzeige offen. Die Wahl der Leuchtfelder an diesen Halten ist eine gestalterische Annahme. Der tatsächliche Zustand im Juni kann vom historischen Kartenstand abweichen.
+
+## Standorte und Baustellen
+
+Die Platzierungen sind an die Straßenbreiten, Gebäudeflächen und freien Wege der Spielkarte angepasst. Datenquelle für diese Geometrie ist Stadt Wien – data.wien.gv.at, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de). Die [Kartenquellen](../QUELLEN.md) beschreiben Zuschnitt und Umrechnung. Für die verlinkten OSM-Standorte gelten die obigen ODbL-Hinweise.
+
+- Die [Bücherzelle am Wanda-Lanzer-Park](https://www.openstreetmap.org/node/9471548018/history/2) steht bei der Leibenfrostgasse. Der Standort ist in lokale Meterkoordinaten umgerechnet. Die Bücherauswahl und die Innenausstattung sind frei gestaltet.
+- Gegenüber der ersten Haltestelle zeigen Bauzaun, Schutt und Bagger den Abbruch in der Skodagasse 32–34. Grundlage sind der [Klinikstandort](https://www.openstreetmap.org/node/636138693) und die [Bauinformationen der Privatklinik Confraternität & Goldenes Kreuz](https://www.confraternitaet-goldenes-kreuz.at/de/ueber-uns/klinik-der-zukunft/bauinfo).
+- Bei der Pilgramgasse markiert der grüne Linienhinweis den [Zugang zur U4](https://www.openstreetmap.org/node/653143739). Der Zaun an der Rechten Wienzeile gehört zur künftigen U2. Die [Wiener Linien](https://www.wienerlinien.at/u2xu5/stationen/pilgramgasse) beschreiben den Ausbau, der [Umgebungsplan der WKO Wien](https://www.wko.at/wien/verkehr-betriebsstandort/umgebungsplan-u2-u4-pilgramgasse.pdf) zeigt den räumlichen Zusammenhang.
+
+Die Baustellen zeigen typische Arbeiten für die betreffende Phase. Zaunverlauf, Geräte, Aushänge und Wegweiser wurden für das Spiel platziert und sind keine vermessene Bestandsaufnahme.

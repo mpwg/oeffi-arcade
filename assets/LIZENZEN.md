@@ -5,7 +5,7 @@ Die Mitwirkenden an Öffi Arcade stellen den eigenen Spielcode, die Tests, Shade
 | Dateien unter `assets/` | Herkunft, Änderungen und Einsatz | Lizenz |
 | --- | --- | --- |
 | `paket.json`, `architektur.json` | Öffi Arcade, eigene Paketbeschreibung, Farben, Maße und Vorlagen unbeschrifteter Fronten | GPL-3.0-or-later |
-| `strasse/` | Öffi Arcade, [eigene Ausstattung und Straßenmodelle](strasse/README.md), vier selbst gestaltete, asymmetrisch geformte und farblich abgestufte Baumkronen in jeweils zwei Detailstufen. [Geodaten der Stadt Wien und OSM-Standorte](QUELLEN.md) an die Spielkarte angepasst | GPL-3.0-or-later für eigene Modelle, CC BY 4.0 für die Wiener Daten und ODbL 1.0 für die OSM-Daten |
+| `strasse/` | Öffi Arcade, [eigene Ausstattung und Straßenmodelle](strasse/README.md), [Haltestellen, Orientierungstafeln und Baustellen](strasse/LIZENZEN.md), vier selbst gestaltete, asymmetrisch geformte und farblich abgestufte Baumkronen in jeweils zwei Detailstufen. [Geodaten der Stadt Wien und OSM-Standorte](QUELLEN.md) an die Spielkarte angepasst | GPL-3.0-or-later für eigene Modelle, CC BY 4.0 für die Wiener Daten und ODbL 1.0 für die OSM-Daten |
 | `haus/` | Öffi Arcade, [eigene Fassadenbauteile und Auslagen](ARCHITEKTUR.md) mit [Ladenstandorten, Sonderfassaden und Buchstaben](haus/LIZENZEN.md) | Eigene Modelle GPL-3.0-or-later, Ladenverzeichnis ODbL 1.0, Wiener Geometrie CC BY 4.0, `buchstaben.json` Ubuntu Font Licence 1.0 |
 | Gebäudeanker in `haus/viertel.json` | Datenquelle: Stadt Wien – data.wien.gv.at, Adresspunkte aus der [Gebäudeinformation](QUELLEN.md) in Spielkoordinaten, Bahnhofspunkt und weitere Fassadenanker aus dem Baukörpermodell abgeleitet | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de) |
 | `bus/` | Öffi Arcade, [Bus und Cockpit](bus/README.md) aus den bisherigen eigenen Modellen exportiert, geglättete Flächen, bewegliche Teile und eigene Dachdetails mit Gebrauchsspuren | GPL-3.0-or-later |
@@ -26,7 +26,7 @@ Die NVIDIA-Bibliothek und das DLSS-SDK sind keine Bestandteile dieses Pakets. F�
 | [NotoEmoji-Regular.ttf](https://fonts.google.com/noto/specimen/Noto+Emoji) | Copyright 2013 Google Inc. All Rights Reserved. Gestaltung durch das Monotype Design Team. Ersatzschrift für fehlende Emoji-Zeichen | [SIL Open Font License 1.1](lizenzen/OFL.txt) |
 | [emoji-icon-font.ttf](https://github.com/jslegers/emoji-icon-font) | Copyright (c) 2014 John Slegers. Weitere Ersatzschrift für Symbole | [MIT](lizenzen/emoji-icon-font-mit-license.txt) |
 
-Die 3D-Modelle verwenden eigene Zeichen aus `haus/schrift.json` und den Busmodellen. Die Ladenfronten verwenden die aus Ubuntu Light abgeleitete [Ubuntu derivative Auslage](haus/LIZENZEN.md).
+Die 3D-Modelle verwenden eigene Zeichen aus `haus/schrift.json` und den Busmodellen. Die [Haltestellentafeln](strasse/LIZENZEN.md) verwenden gesetzte Texte aus Ubuntu Light. Die Ladenfronten verwenden die aus Ubuntu Light abgeleitete [Ubuntu derivative Auslage](haus/LIZENZEN.md).
 
 ## Texturen und Vorlagen
 

@@ -41,9 +41,7 @@ struct Models {
     arrow_spacing: f32,
     finish: Model,
     flag_spacing: f32,
-    pole: Model,
-    shelter: Model,
-    posters: Vec<Model>,
+    equipment: HashMap<String, Model>,
     full: Variants,
     light: Variants,
     plants: Plants,
@@ -64,14 +62,25 @@ struct Locations {
     plaques: Vec<(Vec2, Model)>,
     subway: Vec<Vec2>,
     crossings: Vec<Crossing>,
-    stations: HashMap<String, Station>,
+    stations: HashMap<String, Vec<Placement>>,
+    extra: Vec<Placement>,
 }
 
 #[derive(Deserialize)]
-struct Station {
-    sign: Model,
-    pole: Vec2,
-    shelter: Option<(Vec2, usize)>,
+struct Placement {
+    at: Vec2,
+    #[serde(default)]
+    yaw: f32,
+    parts: Vec<String>,
+}
+
+impl Placement {
+    fn place(&self, mesh: &mut Mesh, models: &Models, frame: Mat4) {
+        let transform = frame * pose(self.at, Vec2::from_angle(self.yaw.to_radians()));
+        for key in &self.parts {
+            models.equipment[key].place(mesh, transform);
+        }
+    }
 }
 
 struct Scene {
@@ -89,10 +98,8 @@ impl Scene {
         let short = Route::load(false)?;
         let models: Models = assets::load_json("strasse/szene.json")?;
         ensure!(
-            !models.posters.is_empty()
-                && !models.full.crowns.is_empty()
-                && !models.light.crowns.is_empty(),
-            "strasse/szene.json benötigt Plakate und Baumkronen für beide Detailstufen"
+            !models.full.crowns.is_empty() && !models.light.crowns.is_empty(),
+            "strasse/szene.json benötigt Baumkronen für beide Detailstufen"
         );
         ensure!(
             [
@@ -109,18 +116,32 @@ impl Scene {
         }
         models.plants.validate()?;
         let locations: Locations = assets::load_json("strasse/standorte.json")?;
-        for (name, station) in &locations.stations {
-            if let Some((_, poster)) = station.shelter {
+        for item in locations
+            .stations
+            .values()
+            .flatten()
+            .chain(&locations.extra)
+        {
+            ensure!(
+                item.at.is_finite() && item.yaw.is_finite() && !item.parts.is_empty(),
+                "Ungültige Platzierung in strasse/standorte.json bei {}",
+                item.at
+            );
+            for key in &item.parts {
                 ensure!(
-                    poster < models.posters.len(),
-                    "Unbekanntes Plakat bei {name} in strasse/standorte.json"
+                    models.equipment.contains_key(key),
+                    "Unbekanntes Bauteil „{key}“ in strasse/standorte.json bei {}",
+                    item.at
                 );
             }
         }
         for name in full.names.iter().chain(&short.names) {
             ensure!(
-                locations.stations.contains_key(name),
-                "Fehlendes Haltestellenschild für {name} in strasse/standorte.json"
+                locations
+                    .stations
+                    .get(name)
+                    .is_some_and(|items| !items.is_empty()),
+                "Fehlende Haltestelle {name} in strasse/standorte.json"
             );
         }
         let crossings = crossings::Survey::load(&full, &locations.crossings)?;
@@ -259,6 +280,11 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
     for &p in &locations.subway {
         models.subway.place(mesh, pose(p, Vec2::X));
     }
+    if route.is_full() {
+        for item in &locations.extra {
+            item.place(mesh, models, Mat4::IDENTITY);
+        }
+    }
 }
 
 fn lamp(mesh: &mut Mesh, p: Vec2, toward: Vec2) {
@@ -267,17 +293,10 @@ fn lamp(mesh: &mut Mesh, p: Vec2, toward: Vec2) {
 
 pub fn station(mesh: &mut Mesh, route: &Route, index: usize) {
     let scene = scene();
-    let models = &scene.models;
-    let station = &scene.locations.stations[&route.names[index]];
     let (point, along) = route.frame(route.at[index]);
-    let transform = |p: Vec2| pose(point + along.perp() * p.x - along * p.y, along.perp());
-    let sign = transform(station.pole);
-    models.pole.place(mesh, sign);
-    station.sign.place(mesh, sign);
-    if let Some((location, poster)) = station.shelter {
-        let house = transform(location);
-        models.shelter.place(mesh, house);
-        models.posters[poster].place(mesh, house);
+    let frame = pose(point, along.perp());
+    for item in &scene.locations.stations[&route.names[index]] {
+        item.place(mesh, &scene.models, frame);
     }
 }
 
@@ -324,17 +343,41 @@ mod tests {
     use crate::mesh::LIT;
 
     #[test]
-    fn stations_leave_the_road_clear_at_all_eighteen_stops() {
-        let line = Route::full();
-        for (index, name) in line.names.iter().enumerate() {
-            let mut mesh = Mesh::default();
-            station(&mut mesh, &line, index);
-            for v in mesh.vertices.iter().filter(|v| v.position[1] < 0.60) {
-                let p = Vec2::new(v.position[0], v.position[2]);
+    fn stations_and_construction_sites_leave_the_road_clear() {
+        fn check(route: &Route, mesh: &Mesh, name: &str) {
+            let points = mesh
+                .vertices
+                .iter()
+                .map(|v| Vec2::new(v.position[0], v.position[2]));
+            let min = points.clone().reduce(Vec2::min).unwrap();
+            let max = points.clone().reduce(Vec2::max).unwrap();
+            let nearby: Vec<_> = route
+                .road
+                .iter()
+                .filter(|[a, b, c]| {
+                    a.max(*b).max(*c).cmpge(min).all() && a.min(*b).min(*c).cmple(max).all()
+                })
+                .collect();
+            for p in points {
                 assert!(
-                    !line.road.iter().any(|&tri| contains(tri, p)),
-                    "Haltestelle {name} ragt bei {p} auf die Fahrbahn"
+                    !nearby.iter().any(|&&tri| contains(tri, p)),
+                    "{name} ragt bei {p} auf die Fahrbahn"
                 );
+            }
+        }
+        for route in [Route::full(), Route::vienna()] {
+            let mut mesh = Mesh::default();
+            for (index, name) in route.names.iter().enumerate() {
+                mesh.vertices.clear();
+                station(&mut mesh, &route, index);
+                check(&route, &mesh, name);
+            }
+            if route.is_full() {
+                for item in &scene().locations.extra {
+                    mesh.vertices.clear();
+                    item.place(&mut mesh, &scene().models, Mat4::IDENTITY);
+                    check(&route, &mesh, &item.parts[0]);
+                }
             }
         }
     }

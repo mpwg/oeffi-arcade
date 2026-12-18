@@ -1015,7 +1015,7 @@ mod tests {
 
     #[test]
     fn large_city_uploads_are_bounded_and_keep_every_triangle() {
-        let play = crate::Play::new(false, true);
+        let play = crate::Play::line(false, true);
         let gfx = Renderer::for_route(
             &instance(),
             None,

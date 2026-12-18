@@ -200,7 +200,7 @@ mod architecture {
 }
 
 #[test]
-fn full_city_has_a_station_at_both_ends_and_fits_the_gpu_buffer() {
+fn full_city_has_a_signed_vienna_platform_at_every_stop() {
     let route = Route::full();
     for make in [city_light, city] {
         let mesh = make(&route);
@@ -210,21 +210,29 @@ fn full_city_has_a_station_at_both_ends_and_fits_the_gpu_buffer() {
             mesh.vertices.len() / 3,
             bytes / 1_000_000
         );
-        assert!(bytes < 256 * 1024 * 1024);
+        // Die Stadt wird in einzelne Puffer zu höchstens 32 MiB aufgeteilt.
+        assert_eq!(mesh.vertices.len() % 3, 0);
         for &s in &route.at {
             let (p, f) = route.frame(s);
             // Der Mast steht rechts vom Bus auf dem Gehsteig. Die Breite der
             // Fahrbahn variiert, besonders an der Belvederegasse.
-            assert!(
-                mesh.vertices.iter().any(|v| {
-                    let [x, y, z] = v.position;
-                    let delta = Vec2::new(x, z) - p;
-                    v.color == (LIT | 0xc6001d)
-                        && (y - 3.).abs() < 0.3
-                        && (delta.dot(f) - 3.2).abs() < 0.2
-                        && (2.1..6.3).contains(&delta.dot(f.perp()))
-                }),
-                "H-Schild bei {p} fehlt"
+            let mut sign = [false; 3];
+            for v in &mesh.vertices {
+                let [x, y, z] = v.position;
+                let delta = Vec2::new(x, z) - p;
+                if (delta.dot(f) - 3.35).abs() > 0.3 || !(2.1..7.).contains(&delta.dot(f.perp())) {
+                    continue;
+                }
+                sign[0] |= v.color == 0x090b458c && y > 3.1;
+                sign[1] |= v.color == 0x09ce092a && y < 1.;
+                sign[2] |= v.color == (LIT | 0xbdbebf) && (2.1..2.5).contains(&y);
+                if sign == [true; 3] {
+                    break;
+                }
+            }
+            assert_eq!(
+                sign, [true; 3],
+                "Autobustafel, Stele oder Stationsname bei {p} fehlt"
             );
         }
     }

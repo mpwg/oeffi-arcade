@@ -276,7 +276,7 @@ mod tests {
                 .iter()
                 .filter(|v| {
                     matches!(v.color >> 24, 2 | 16)
-                        || v.color == 0x01c6001d
+                        || matches!(v.color, 0x090b458c | 0x09ce092a | 0x01bdbebf)
                         || v.color == 0x01ffb324
                 })
                 .map(|v| v.position)

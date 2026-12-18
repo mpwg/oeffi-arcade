@@ -74,95 +74,130 @@
   ],
   "subway": [[109.09, 358.3], [119.0, 315.0]],
   "stations": {
-    "Alser Straße, Skodagasse": {
-      "sign": "strasse/halt-01.mesh",
-      "pole": [2.95, -3.2],
-      "shelter": [[4, 7.7], 0]
-    },
-    "Laudongasse": {
-      "sign": "strasse/halt-02.mesh",
-      "pole": [3.75, -3.2],
-      "shelter": null
-    },
-    "Lederergasse": {
-      "sign": "strasse/halt-03.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": null
-    },
-    "Strozzigasse": {
-      "sign": "strasse/halt-04.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[4, 7.7], 3]
-    },
-    "Neubaugasse, Burggasse": {
-      "sign": "strasse/halt-05.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[4, 7.7], 0]
-    },
-    "Siebensterngasse": {
-      "sign": "strasse/halt-06.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[3.77, 7.7], 1]
-    },
-    "Neubaugasse": {
-      "sign": "strasse/halt-07.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[4, 7.7], 2]
-    },
-    "Haus des Meeres": {
-      "sign": "strasse/halt-08.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[4, 7.7], 3]
-    },
-    "Esterházygasse": {
-      "sign": "strasse/halt-09.mesh",
-      "pole": [2.75, -3.2],
-      "shelter": null
-    },
-    "Pilgramgasse": {
-      "sign": "strasse/halt-10.mesh",
-      "pole": [3.65, -3.2],
-      "shelter": [[5.1, 7.7], 1]
-    },
-    "Margaretenplatz/Schönbrunner Straße": {
-      "sign": "strasse/halt-11.mesh",
-      "pole": [3.35, -3.2],
-      "shelter": [[5.0, 7.7], 2]
-    },
-    "Ziegelofengasse": {
-      "sign": "strasse/halt-12.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": null
-    },
-    "Leibenfrostgasse": {
-      "sign": "strasse/halt-13.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[4, 7.7], 0]
-    },
-    "Johann-Strauß-Gasse": {
-      "sign": "strasse/halt-14.mesh",
-      "pole": [2.85, -3.2],
-      "shelter": [[4, 7.7], 1]
-    },
-    "Rainergasse": {
-      "sign": "strasse/halt-15.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[4, 7.7], 2]
-    },
-    "Belvederegasse": {
-      "sign": "strasse/halt-16.mesh",
-      "pole": [5.95, -3.2],
-      "shelter": [[6.7, 7.7], 3]
-    },
-    "Kolschitzkygasse": {
-      "sign": "strasse/halt-17.mesh",
-      "pole": [2.45, -3.2],
-      "shelter": [[4, 7.7], 0]
-    },
-    "Hauptbahnhof": {
-      "sign": "strasse/halt-18.mesh",
-      "pole": [3.95, -3.2],
-      "shelter": [[4.6, 7.7], 1]
-    }
-  }
+    "Alser Straße, Skodagasse": [
+      {"at": [3.5, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-01", "abfahrt"]},
+      {"at": [3.65, -2.53], "parts": ["papierkorb"]},
+      {"at": [5.16, 7.6], "parts": ["wartehaus", "plakat-1"]}
+    ],
+    "Laudongasse": [
+      {"at": [4.24, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-02", "abfahrt"]},
+      {"at": [4.4, -2.53], "parts": ["papierkorb"]}
+    ],
+    "Lederergasse": [
+      {"at": [2.96, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-03", "abfahrt"]},
+      {"at": [3.11, -2.53], "parts": ["papierkorb"]}
+    ],
+    "Strozzigasse": [
+      {"at": [2.8, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-04", "abfahrt"]},
+      {"at": [2.95, -2.53], "parts": ["papierkorb"]},
+      {"at": [4.73, 7.7], "parts": ["wartehaus", "plakat-4"]},
+      {"at": [2.8, -1.62], "parts": ["leitfeld"]}
+    ],
+    "Neubaugasse, Burggasse": [
+      {"at": [3.04, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-05", "abfahrt"]},
+      {"at": [3.19, -2.53], "parts": ["papierkorb"]}
+    ],
+    "Siebensterngasse": [
+      {"at": [3.07, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-06", "abfahrt"]},
+      {"at": [3.22, -2.53], "parts": ["papierkorb"]},
+      {"at": [3.07, -1.62], "parts": ["leitfeld"]}
+    ],
+    "Neubaugasse": [
+      {"at": [3.01, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-07", "abfahrt", "steig-b"]},
+      {"at": [3.16, -2.53], "parts": ["papierkorb"]},
+      {"at": [4.7, 6.45], "yaw": 90, "parts": ["sitzbank"]}
+    ],
+    "Haus des Meeres": [
+      {"at": [2.95, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-08", "abfahrt"]},
+      {"at": [3.1, -2.53], "parts": ["papierkorb"]},
+      {"at": [5.1, 6.45], "yaw": 90, "parts": ["sitzbank"]}
+    ],
+    "Esterházygasse": [
+      {"at": [3.38, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-09", "abfahrt"]},
+      {"at": [3.53, -2.53], "parts": ["papierkorb"]}
+    ],
+    "Pilgramgasse": [
+      {"at": [4.45, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-10", "abfahrt"]},
+      {"at": [4.61, -2.53], "parts": ["papierkorb"]},
+      {"at": [5.84, 7.7], "parts": ["wartehaus", "plakat-2"]}
+    ],
+    "Margaretenplatz/Schönbrunner Straße": [
+      {"at": [3.91, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-11", "abfahrt"]},
+      {"at": [4.07, -2.53], "parts": ["papierkorb"]}
+    ],
+    "Ziegelofengasse": [
+      {"at": [2.72, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-12", "abfahrt"]},
+      {"at": [2.88, -2.53], "parts": ["papierkorb"]}
+    ],
+    "Leibenfrostgasse": [
+      {"at": [2.84, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-13", "abfahrt"]},
+      {"at": [2.99, -2.53], "parts": ["papierkorb"]},
+      {"at": [4.98, 7.7], "parts": ["wartehaus", "plakat-1"]}
+    ],
+    "Johann-Strauß-Gasse": [
+      {"at": [3.19, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-14", "fahrziel"]},
+      {"at": [3.34, -2.53], "parts": ["papierkorb"]},
+      {"at": [4.8, 7.7], "parts": ["wartehaus", "plakat-2"]}
+    ],
+    "Rainergasse": [
+      {"at": [2.86, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-15", "fahrziel"]},
+      {"at": [3.01, -2.53], "parts": ["papierkorb"]},
+      {"at": [4.93, 7.7], "parts": ["wartehaus", "plakat-3"]}
+    ],
+    "Belvederegasse": [
+      {"at": [6.35, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-16", "fahrziel"]},
+      {"at": [6.5, -2.53], "parts": ["papierkorb"]},
+      {"at": [6.97, 7.7], "parts": ["wartehaus", "plakat-4"]}
+    ],
+    "Kolschitzkygasse": [
+      {"at": [3.02, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-17", "abfahrt"]},
+      {"at": [3.17, -2.53], "parts": ["papierkorb"]},
+      {"at": [5.12, 7.7], "parts": ["wartehaus", "plakat-1"]},
+      {"at": [3.02, -1.62], "parts": ["leitfeld"]}
+    ],
+    "Hauptbahnhof": [
+      {"at": [4.86, -3.35], "yaw": 9, "parts": ["haltestelle", "halt-18", "ankunft", "steig-g"]},
+      {"at": [5.02, -2.53], "parts": ["papierkorb"]},
+      {"at": [5.6, 6.45], "yaw": 90, "parts": ["sitzbank"]},
+      {"at": [4.86, -1.62], "parts": ["leitfeld"]}
+    ]
+  },
+  "extra": [
+    {"at": [1084.02, 1288.84], "yaw": -38.5, "parts": ["buecherzelle"]},
+    {"at": [-19.9, -1494.32], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-21.69, -1493.41], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-23.48, -1492.49], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-25.27, -1491.58], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-27.06, -1490.67], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-28.85, -1489.76], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-30.65, -1488.84], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-32.44, -1487.93], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-34.23, -1487.02], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-36.02, -1486.11], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-37.81, -1485.19], "yaw": 153, "parts": ["bauzaun", "abbruch"]},
+    {"at": [-39.6, -1484.28], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-41.39, -1483.37], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-43.18, -1482.46], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-44.97, -1481.54], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [-46.76, -1480.63], "yaw": 153, "parts": ["bauzaun"]},
+    {"at": [439.0, 965.28], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [437.09, 964.64], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [435.19, 964.0], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [433.28, 963.37], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [431.38, 962.73], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [429.47, 962.09], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [427.56, 961.45], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [425.66, 960.82], "yaw": -161.5, "parts": ["bauzaun", "ubahn-bau"]},
+    {"at": [423.75, 960.18], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [421.84, 959.54], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [419.94, 958.9], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [418.03, 958.26], "yaw": -161.5, "parts": ["bauzaun"]},
+    {"at": [-48.92, -1480.3], "yaw": 151, "parts": ["leitbake"]},
+    {"at": [-46.1, -1481.68], "yaw": 151, "parts": ["leitbake"]},
+    {"at": [416.74, 955.95], "yaw": -150, "parts": ["leitbake"]},
+    {"at": [419.39, 957.21], "yaw": -150, "parts": ["leitbake"]},
+    {"at": [404.2, 951.2], "yaw": 105, "parts": ["u4"]},
+    {"at": [1971.7, 1702.45], "yaw": -60, "parts": ["bahnhof"]},
+    {"at": [-31.2, -1483.5], "yaw": 153, "parts": ["abbruchfeld", "bagger"]}
+  ]
 }

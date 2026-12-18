@@ -45,11 +45,37 @@ Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende
 - Nach dem Start bringen die beiden folgenden Halte je nach Genauigkeit 75 bis 200 Punkte. Eine saubere Kurve bringt 150 Punkte, sobald auch das Heck durch ist.
 - Für jede weitere gelungene Aktion in der Kombo steigt der Bonus um 25 Punkte. Ein Kontakt oder ein verpasster Halt unterbricht die Serie. Am Haus des Meeres siehst du die Auswertung.
 
+## Grafik und Bildrate
+
+Das Spiel wählt beim Start ein Profil anhand der Grafikkarte. Die Konsole zeigt das Gerät, das Profil und die interne Auflösung an. Du kannst das Profil auch selbst festlegen.
+
+| Startoption | Automatische Auswahl | Darstellung der Stadt |
+| --- | --- | --- |
+| `--grafik=hoch` | Separate Grafikkarte | Bis 1920 × 1080, vierfache Kantenglättung, dynamische Spiegelungen, Kontaktschatten und Lichtschein |
+| `--grafik=mittel` | Integrierte Grafik | 88 % der Fenstermaße, höchstens 1600 × 900, detaillierte Fassaden, kleinere Schattenkarte |
+| `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 960 × 540, einfachere Gebäude, Bäume und Schatten |
+
+Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung. Bei anhaltend langsamen Bildern senkt das Spiel die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
+
+Auf diesem PC kannst du das Tablet-Profil in der ersten Kurve ausprobieren.
+
+```sh
+./target/release/oeffi-arcade --grafik=tablet --kurve
+```
+
+Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super Resolution Quality** um. DLSS bestimmt dabei die interne Auflösung und ersetzt die vierfache Kantenglättung. Die Konsole bestätigt die Aktivierung mit `DLSS Quality`. Der normale Start verwendet den Standardpfad, der hier bei 1920 × 1080 kürzere Bildzeiten hatte.
+
 ## Technik und Daten
 
 Das Spiel läuft nativ mit Rust, winit, wgpu und Vulkan. SDL3 übernimmt Controller und Ton, egui die Anzeige. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet eigenen `unsafe`-Code. Die Kartendaten sind eingebettet. Du kannst offline spielen.
 
 Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Straße ist eben. Fassaden und Auslagen werden generiert, Dachformen, Fahrgäste und Verkehr sind vereinfacht. Die Karte ist auf den 13A-Abschnitt beschränkt. Weitere Linien, Freischaltungen, Zeitmodi und eine Android-Version sind spätere Ausbaustufen.
+
+Die Baukörper und Gebäudemerkmale stehen in [wien.json](assets/wien.json), Grünflächen und Baummaße in [gruen.json](assets/gruen.json). [architektur.json](assets/architektur.json) legt unter anderem Fensterproportionen, Putzfarben, Portale und Auslagen fest. Mit `--architektur` kannst du [eigene Fassadenvorlagen](assets/ARCHITEKTUR.md) beim Start laden und nach einer Änderung ohne Neubau ausprobieren.
+
+```sh
+./target/release/oeffi-arcade --architektur=assets/architektur.json --kurve
+```
 
 Datenquelle: Stadt Wien – data.wien.gv.at ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de)). © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright) (ODbL 1.0). Die [Quellendokumentation](assets/QUELLEN.md) erläutert Datensätze, Anpassungen und Kartenimport.
 
@@ -67,8 +93,8 @@ Die Optionen für Kurvenprobe und manuelle Türen lassen sich kombinieren. Die f
 
 ```sh
 cargo fmt --check
-cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo test --locked --all-features
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 cargo test --locked --test fenster -- --ignored
 uv run tools/test_wien.py
 ```
@@ -78,4 +104,29 @@ Der Xbox-Test steuert über ein virtuelles SDL-Gamepad alle drei Haltestellen an
 ```sh
 mkdir -p aufnahmen
 OEFFI_CAPTURE_DIR=aufnahmen cargo test --locked --bin oeffi-arcade xbox_drives
+```
+
+### DLSS auf einem Linux-PC mit RTX-Grafik
+
+Der normale Build braucht kein NVIDIA-SDK. Das optionale Feature für Linux auf x86-64 nutzt [dlss_wgpu](https://github.com/bevyengine/dlss_wgpu/tree/v2.0.0). Das SDK und die Laufzeitbibliothek sind lokal installiert und vom Git-Repository ausgenommen. Der vorhandene DLSS-Build startet mit
+
+```sh
+./target/release/oeffi-arcade --dlss
+```
+
+Zum Einrichten auf einem weiteren Rechner zuerst die [NVIDIA-Lizenz](https://github.com/NVIDIA/DLSS/blob/v310.4.0/LICENSE.txt) prüfen. Die folgenden Schritte setzen die Zustimmung zur Lizenz, Git LFS und libclang voraus. Die Pfade in [.cargo/config.toml](.cargo/config.toml) lassen sich mit `DLSS_SDK` und `VULKAN_SDK` überschreiben. Ein `cargo clean` entfernt auch die lokalen SDKs unter `target/`.
+
+```sh
+git clone --depth 1 --branch v310.4.0 https://github.com/NVIDIA/DLSS.git target/sdk/DLSS
+git clone --depth 1 --branch v1.4.328 https://github.com/KhronosGroup/Vulkan-Headers.git target/sdk/vulkan
+cargo build --release --locked --features dlss
+cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.4.0 target/release/
+```
+
+### Bildzeiten vergleichen
+
+Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder am Halt Neubaugasse und in beiden Kurven. Die Zeiten umfassen Zeichnen, Übermittlung und Warten auf die GPU. Fahrphysik, Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
+
+```sh
+OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1920x1080 cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
 ```

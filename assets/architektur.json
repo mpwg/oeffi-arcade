@@ -1,0 +1,93 @@
+{
+  "facade": {
+    "walls": ["#eadbc5", "#eccf9f", "#cbc8b7", "#d3b69a", "#eae3d8", "#becac8", "#e1b4a3", "#e2d6c6", "#e7d6b3"],
+    "roofs": ["#716463", "#645b55", "#925c45", "#7d7973"],
+    "stone": ["#eee4d0", "#f2ebe1", "#d7cbb7", "#e9ddd2"],
+    "cornice": "#e6decf",
+    "downpipe": "#726962",
+    "modern_bay_m": 2.15,
+    "historic_bay_m": 3.2,
+    "ground_floor_extra_m": 0.38,
+    "ground_floor_min_m": 3.38,
+    "ground_floor_max_m": 4.7,
+    "sill_height_ratio": 0.135,
+    "lintel_height_ratio": 0.88,
+    "sill_width_ratio": 0.76,
+    "lintel_width_ratio": 0.74,
+    "jamb_offset_ratio": 0.30,
+    "jamb_width_ratio": 0.064,
+    "pediment_height_ratio": 0.105
+  },
+  "flowers": {
+    "pots": ["#795141", "#414843", "#974933"],
+    "leaves": ["#325635", "#558133", "#6d913d", "#405e25"],
+    "blooms": ["#e83844", "#ff796c", "#a91635", "#fbddd4"]
+  },
+  "portal": {
+    "min_front_m": 13.5,
+    "width_m": 2.84,
+    "stone": "#ddcfbc",
+    "glass": "#302625",
+    "fanlight": "#423c35",
+    "doors": [
+      {"wood": "#472e22", "panel": "#684331"},
+      {"wood": "#243b35", "panel": "#364c43"},
+      {"wood": "#3e3033", "panel": "#59403d"}
+    ]
+  },
+  "shopfront": {
+    "bay_m": 2.45,
+    "light_bay_m": 2.5,
+    "sign_height_m": 0.64,
+    "sign_center_max_m": 3.42,
+    "letter_step_m": 0.054,
+    "letter_row_m": 0.045,
+    "letter_top_m": 0.158,
+    "awning_stripe_m": 0.32,
+    "iron": "#323234",
+    "brass": "#c3a069",
+    "wood": "#44332b",
+    "charcoal": "#282e2d",
+    "cornice": "#e2dacb",
+    "molding": "#b2a999",
+    "sill": "#b2a99e",
+    "glass": ["#584036", "#30292b", "#373c40", "#44342d"],
+    "transom_light": "#f1c07a",
+    "ivory": "#f3e7d4",
+    "lettering": ["#ffe6be", "#ffc28a", "#d7f0eb"],
+    "canvas": "#f1ddba",
+    "light_glass": "#433933",
+    "light_transom": "#f2bc73"
+  },
+  "display": {
+    "colors": ["#bb5836", "#e6be72", "#537980", "#e6d6ba", "#963c47", "#748667", "#405569"],
+    "mount": "#eadcc0",
+    "pendant": "#ffcb76",
+    "cakes": ["#904533", "#ffdbac", "#ad5461"],
+    "icing": "#ffebd0",
+    "planter": "#6e4534",
+    "shelf": "#886042",
+    "strip_light": "#e9a659",
+    "label": "#ffdfae",
+    "cap": "#dcd4c9",
+    "books_per_row": 11,
+    "products_per_row": 6,
+    "shelf_height_m": 0.72,
+    "shelf_spacing_m": 0.52,
+    "pendant_height_m": 1.64
+  },
+  "shops": [
+    {"name": "BUCHHANDLUNG", "color": "#184541", "display": "books", "awning": false},
+    {"name": "KONDITOREI", "color": "#833336", "display": "cakes", "awning": true},
+    {"name": "ATELIER", "color": "#353c49", "display": "prints", "awning": false},
+    {"name": "BLUMEN", "color": "#546a45", "display": "flowers", "awning": true},
+    {"name": "KAFFEEHAUS", "color": "#462e27", "display": "cakes", "awning": true},
+    {"name": "KINO", "color": "#941832", "display": "prints", "awning": false},
+    {"name": "BACKSTUBE", "color": "#904c20", "display": "cakes", "awning": true},
+    {"name": "GALERIE", "color": "#414147", "display": "prints", "awning": false},
+    {"name": "OPTIK", "color": "#225366", "display": "products", "awning": false},
+    {"name": "APOTHEKE", "color": "#147457", "display": "bottles", "awning": false},
+    {"name": "MUSIK", "color": "#262933", "display": "products", "awning": false},
+    {"name": "MODEN", "color": "#754339", "display": "products", "awning": false}
+  ]
+}

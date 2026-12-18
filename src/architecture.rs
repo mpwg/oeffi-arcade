@@ -5,16 +5,18 @@ use oeffi_arcade::{
 };
 
 mod shop;
+mod style;
+use style::{Architecture, STYLE};
 
 pub fn build_light(m: &mut Mesh, house: &Building, route: &Route) {
-    building(m, house, route, true);
+    building(m, house, route, true, &STYLE);
 }
 
 pub fn build(m: &mut Mesh, house: &Building, route: &Route) {
-    building(m, house, route, false);
+    building(m, house, route, false, &STYLE);
 }
 
-fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
+fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &Architecture) {
     let l = &house.base;
     if l.len() < 3 {
         return;
@@ -22,9 +24,8 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
     let h = house.height.max(2.);
     let mid = l.iter().copied().sum::<Vec2>() / l.len() as f32;
     let id = ((mid.x + mid.y * 3.).abs() * 5.) as usize;
-    let wall = [
-        0xeadbc5, 0xeccf9f, 0xcbc8b7, 0xd3b69a, 0xeae3d8, 0xbecac8, 0xe1b4a3, 0xe2d6c6, 0xe7d6b3,
-    ][id % 9];
+    let facade = &style.facade;
+    let wall = facade.walls.color(id);
     let modern = house.modern_style();
     let floors = f32::from(house.storeys());
     // Die Umlaufrichtung des Grundrisses entscheidet, auf welcher Seite
@@ -51,9 +52,16 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
             && from_street.length() < 24.
             && outward.dot(from_street) > 1.2
             && route.clear_view(center + from_street, center + outward * 0.15) >= 1.;
-        let bays = (w / if modern { 2.15 } else { 3.2 }).round().max(1.);
+        let bays = (w / if modern {
+            facade.modern_bay_m
+        } else {
+            facade.historic_bay_m
+        })
+        .round()
+        .max(1.);
         let first = if detailed && h >= 6.5 && floors >= 2. {
-            (h / floors + 0.38).clamp(3.38, 4.7)
+            (h / floors + facade.ground_floor_extra_m)
+                .clamp(facade.ground_floor_min_m, facade.ground_floor_max_m)
         } else {
             0.
         };
@@ -72,6 +80,7 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
         }
         if first > 0. {
             let f = Front {
+                style,
                 mid: xyz(center, 0.),
                 right: xyz(-span * winding, 0.),
                 out: xyz(outward, 0.),
@@ -94,7 +103,7 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
             for k in 0..house.storeys() - 1 {
                 let y = first - 0.1 + step * f32::from(k);
                 if k > 0 {
-                    f.block(m, (0., y - 0.06, 0.07), (w, 0.09, 0.18), 0xe6decf);
+                    f.block(m, (0., y - 0.06, 0.07), (w, 0.09, 0.18), facade.cornice.0);
                 }
                 if !modern && k < 3 {
                     f.windows(m, y, step, bays as usize, id, usize::from(k));
@@ -104,11 +113,11 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
                 m,
                 (-w * 0.5 + 0.1, h * 0.5, 0.06),
                 (0.094, h, 0.11),
-                0x726962,
+                facade.downpipe.0,
             );
         }
     }
-    let roof_color = [0x716463, 0x645b55, 0x925c45, 0x7d7973][id % 4];
+    let roof_color = facade.roofs.color(id);
     // Triangulate concave outlines before raising their ridges. A fan from
     // the building's centroid could otherwise close over courtyards or streets.
     let Ok(indices) = earcutr::earcut(&coords, &[], 2) else {
@@ -137,13 +146,14 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
     }
 }
 
-struct Front {
+struct Front<'a> {
+    style: &'a Architecture,
     mid: Vec3,
     right: Vec3,
     out: Vec3,
     width: f32,
 }
-impl Front {
+impl Front<'_> {
     fn at(&self, x: f32, y: f32, z: f32) -> Vec3 {
         self.mid + self.right * x + Vec3::Y * y + self.out * z
     }
@@ -164,21 +174,32 @@ impl Front {
 
     fn windows(&self, m: &mut Mesh, y: f32, step: f32, bays: usize, id: usize, level: usize) {
         let bay = self.width / bays as f32;
-        let stone = [0xeee4d0, 0xf2ebe1, 0xd7cbb7, 0xe9ddd2][id % 4];
-        let sill = y + step * 0.135;
-        let lintel = y + step * 0.88;
+        let facade = &self.style.facade;
+        let stone = facade.stone.color(id);
+        let sill = y + step * facade.sill_height_ratio;
+        let lintel = y + step * facade.lintel_height_ratio;
         let ornate = level == 0 && !id.is_multiple_of(5);
         for i in 0..bays {
             let x = -self.width * 0.5 + bay * (i as f32 + 0.5);
-            self.block(m, (x, sill, 0.10), (bay * 0.76, 0.12, 0.22), stone);
-            self.block(m, (x, lintel, 0.08), (bay * 0.74, 0.145, 0.18), stone);
+            self.block(
+                m,
+                (x, sill, 0.10),
+                (bay * facade.sill_width_ratio, 0.12, 0.22),
+                stone,
+            );
+            self.block(
+                m,
+                (x, lintel, 0.08),
+                (bay * facade.lintel_width_ratio, 0.145, 0.18),
+                stone,
+            );
             if ornate {
                 for sign in [-1., 1.] {
-                    let side = x + sign * bay * 0.30;
+                    let side = x + sign * bay * facade.jamb_offset_ratio;
                     self.block(
                         m,
                         (side, (sill + lintel) * 0.5, 0.035),
-                        (bay * 0.064, lintel - sill, 0.08),
+                        (bay * facade.jamb_width_ratio, lintel - sill, 0.08),
                         stone,
                     );
                     self.block(
@@ -192,7 +213,7 @@ impl Front {
                 if id % 3 == 1 {
                     let a = self.at(x - bay * 0.39, lintel + 0.13, 0.16);
                     let b = self.at(x + bay * 0.39, lintel + 0.13, 0.16);
-                    let peak = self.at(x, lintel + step * 0.105, 0.16);
+                    let peak = self.at(x, lintel + step * facade.pediment_height_ratio, 0.16);
                     m.tri(a, b, peak, stone);
                     for p in [a, b] {
                         m.quad(p, peak, peak - self.out * 0.16, p - self.out * 0.16, stone);
@@ -206,7 +227,7 @@ impl Front {
     }
 
     fn flowers(&self, m: &mut Mesh, x: f32, y: f32, seed: usize) {
-        let pot = [0x795141, 0x414843, 0x974933][seed % 3];
+        let pot = self.style.flowers.pots.color(seed);
         self.block(m, (x, y + 0.095, 0.15), (1.32, 0.19, 0.25), pot);
         self.block(m, (x, y + 0.18, 0.15), (1.38, 0.045, 0.29), pot);
         // Sich überlappende, leicht herabhängende Geranientriebe.
@@ -218,10 +239,10 @@ impl Front {
                 + Vec3::Y * (0.19 - 0.073 * (k % 7) as f32);
             let tip = root + stem;
             let crown = root + stem * 0.56 + Vec3::Y * 0.145;
-            let green = [0x325635, 0x558133, 0x6d913d, 0x405e25][k % 4];
+            let green = self.style.flowers.leaves.color(k);
             m.quad(root - u, root + u, crown + u, crown - u, green);
             m.tri(crown - u, crown + u, tip, green);
-            let bloom = [0xe83844, 0xff796c, 0xa91635, 0xfbddd4][(k / 2) % 4];
+            let bloom = self.style.flowers.blooms.color(k / 2);
             let center = crown + self.out * 0.02;
             m.quad(
                 center - u * 0.65,
@@ -237,6 +258,7 @@ impl Front {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn townhouse() -> Building {
         serde_json::from_str(
@@ -246,13 +268,46 @@ mod tests {
     }
 
     #[test]
+    fn both_profiles_take_their_colors_and_shops_from_the_resource() {
+        let mut input: serde_json::Value = serde_json::from_str(style::SOURCE).unwrap();
+        input["facade"]["walls"] = json!(["#123456"]);
+        input["facade"]["roofs"] = json!(["#FEDCBA"]);
+        input["facade"]["historic_bay_m"] = json!(6.0);
+        input["facade"]["sill_width_ratio"] = json!(0.70);
+        input["shops"] =
+            json!([{"name":"KIOSK","color":"#EF12CD","display":"flowers","awning":false}]);
+        let style = style::parse(&input.to_string()).unwrap();
+        let mut route = Route::vienna();
+        route.buildings.clear();
+        let house = townhouse();
+        for light in [true, false] {
+            let mut mesh = Mesh::default();
+            building(&mut mesh, &house, &route, light, &style);
+            if !light {
+                // Zwei Achsen auf zwölf Metern. Der erste Sims endet bei
+                // 4 m + 3 m + 0,35 × 6 m = 9,10 m.
+                assert!(mesh.vertices.iter().any(|v| {
+                    let [x, y, z] = v.position;
+                    x < 5.84 && (4.4..4.64).contains(&y) && (z - 9.10).abs() < 0.001
+                }));
+            }
+            for expected in [0x05123456, 0xfedcba, 0xef12cd] {
+                assert!(
+                    mesh.vertices.iter().any(|v| v.color == expected),
+                    "Farbe {expected:x} fehlt, light={light}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn signs_only_face_the_street_regardless_of_polygon_winding() {
         let mut route = Route::vienna();
         route.buildings.clear();
         let mut house = townhouse();
         for _ in 0..2 {
             let mut mesh = Mesh::default();
-            build(&mut mesh, &house, &route);
+            building(&mut mesh, &house, &route, false, &bakery());
             let mut signs = mesh.vertices.iter().filter(|v| v.color >> 24 == 1);
             assert!(signs.clone().any(|v| v.position[0] < 6.));
             assert!(
@@ -305,9 +360,19 @@ mod tests {
         );
     }
 
+    fn bakery() -> Architecture {
+        let mut style = style::parse(style::SOURCE).unwrap();
+        style.shops = serde_json::from_value(
+            json!([{"name":"CAFE","color":"#623525","display":"cakes","awning":true}]),
+        )
+        .unwrap();
+        style
+    }
+
     #[test]
     fn broad_front_keeps_a_separate_house_entrance_free_of_shop_awnings() {
         let front = Front {
+            style: &bakery(),
             mid: Vec3::ZERO,
             right: Vec3::X,
             out: Vec3::Z,
@@ -326,6 +391,7 @@ mod tests {
     #[test]
     fn pendant_wires_reach_the_window_transom() {
         let front = Front {
+            style: &bakery(),
             mid: Vec3::ZERO,
             right: Vec3::X,
             out: Vec3::Z,

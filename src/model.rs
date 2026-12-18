@@ -35,7 +35,7 @@ impl Model {
             "Leere oder unvollständige Dreiecksliste"
         );
         let mut vertices: Vec<Vertex> = Vec::with_capacity(bytes.len() / size_of::<Vertex>());
-        for data in bytes.chunks_exact(size_of::<Vertex>()) {
+        for data in bytes.as_chunks::<{ size_of::<Vertex>() }>().0 {
             let v: Vertex = bytemuck::pod_read_unaligned(data);
             #[cfg(target_endian = "big")]
             let v = {

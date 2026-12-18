@@ -1,0 +1,83 @@
+{
+  "eye": [
+    -0.68,
+    2.06,
+    -1.5
+  ],
+  "dimensions": {
+    "front_overhang": 2.7,
+    "wheelbase": 5.9,
+    "hitch": 7.4,
+    "drawbar": 4.5,
+    "trailer_length": 7.9,
+    "half_width": 1.275,
+    "bellows_half": 0.85,
+    "doors": [
+      1.62,
+      -3.8,
+      -2,
+      -6.3
+    ]
+  },
+  "bellows": "bus/faltenbalg.mesh",
+  "speed_display": {
+    "center": [
+      -0.68,
+      1.5859883,
+      -2.4305778
+    ],
+    "step": [
+      0.0408,
+      0,
+      0
+    ],
+    "digits": [
+      "bus/ziffer-0.mesh",
+      "bus/ziffer-1.mesh",
+      "bus/ziffer-2.mesh",
+      "bus/ziffer-3.mesh",
+      "bus/ziffer-4.mesh",
+      "bus/ziffer-5.mesh",
+      "bus/ziffer-6.mesh",
+      "bus/ziffer-7.mesh",
+      "bus/ziffer-8.mesh",
+      "bus/ziffer-9.mesh"
+    ]
+  },
+  "parts": [
+    {"mesh": "bus/spiegel.mesh", "view": "both", "mount": "front"},
+    {"mesh": "bus/vorderwagen.mesh", "view": "outside", "mount": "front"},
+    {"mesh": "bus/nachlaeufer.mesh", "view": "outside", "mount": "rear"},
+    {"mesh": "bus/rad-links.mesh", "view": "outside", "mount": "front", "offset": [-1.064, 0.48, 0], "rotations": [{"input": "steer_angle", "axis": [0, -1, 0], "ratio": 1}]},
+    {"mesh": "bus/felge-links.mesh", "view": "outside", "mount": "front", "offset": [-1.064, 0.48, 0], "rotations": [{"input": "steer_angle", "axis": [0, -1, 0], "ratio": 1}, {"input": "travel", "axis": [-1, 0, 0], "ratio": 2.0833333333333335}]},
+    {"mesh": "bus/rad-rechts.mesh", "view": "outside", "mount": "front", "offset": [1.064, 0.48, 0], "rotations": [{"input": "steer_angle", "axis": [0, -1, 0], "ratio": 1}]},
+    {"mesh": "bus/felge-rechts.mesh", "view": "outside", "mount": "front", "offset": [1.064, 0.48, 0], "rotations": [{"input": "steer_angle", "axis": [0, -1, 0], "ratio": 1}, {"input": "travel", "axis": [-1, 0, 0], "ratio": 2.0833333333333335}]},
+    {"mesh": "bus/rad-links.mesh", "view": "outside", "mount": "middle_axle", "offset": [-1.064, 0.48, 0]},
+    {"mesh": "bus/felge-links.mesh", "view": "outside", "mount": "middle_axle", "offset": [-1.064, 0.48, 0], "rotations": [{"input": "travel", "axis": [-1, 0, 0], "ratio": 2.0833333333333335}]},
+    {"mesh": "bus/rad-rechts.mesh", "view": "outside", "mount": "middle_axle", "offset": [1.064, 0.48, 0]},
+    {"mesh": "bus/felge-rechts.mesh", "view": "outside", "mount": "middle_axle", "offset": [1.064, 0.48, 0], "rotations": [{"input": "travel", "axis": [-1, 0, 0], "ratio": 2.0833333333333335}]},
+    {"mesh": "bus/rad-links.mesh", "view": "outside", "mount": "rear_axle", "offset": [-1.064, 0.48, 0]},
+    {"mesh": "bus/felge-links.mesh", "view": "outside", "mount": "rear_axle", "offset": [-1.064, 0.48, 0], "rotations": [{"input": "travel", "axis": [-1, 0, 0], "ratio": 2.0833333333333335}]},
+    {"mesh": "bus/rad-rechts.mesh", "view": "outside", "mount": "rear_axle", "offset": [1.064, 0.48, 0]},
+    {"mesh": "bus/felge-rechts.mesh", "view": "outside", "mount": "rear_axle", "offset": [1.064, 0.48, 0], "rotations": [{"input": "travel", "axis": [-1, 0, 0], "ratio": 2.0833333333333335}]},
+    {"mesh": "bus/tuer-hinten.mesh", "view": "outside", "mount": {"door": 0}, "offset": [-0.025, 0, 0.64], "rotations": [{"input": "door", "axis": [0, 1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/tuer-vorne.mesh", "view": "outside", "mount": {"door": 0}, "offset": [-0.025, 0, -0.64], "rotations": [{"input": "door", "axis": [0, -1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/tuer-hinten.mesh", "view": "outside", "mount": {"door": 1}, "offset": [-0.025, 0, 0.64], "rotations": [{"input": "door", "axis": [0, 1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/tuer-vorne.mesh", "view": "outside", "mount": {"door": 1}, "offset": [-0.025, 0, -0.64], "rotations": [{"input": "door", "axis": [0, -1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/tuer-hinten.mesh", "view": "outside", "mount": {"door": 2}, "offset": [-0.025, 0, 0.64], "rotations": [{"input": "door", "axis": [0, 1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/tuer-vorne.mesh", "view": "outside", "mount": {"door": 2}, "offset": [-0.025, 0, -0.64], "rotations": [{"input": "door", "axis": [0, -1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/tuer-hinten.mesh", "view": "outside", "mount": {"door": 3}, "offset": [-0.025, 0, 0.64], "rotations": [{"input": "door", "axis": [0, 1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/tuer-vorne.mesh", "view": "outside", "mount": {"door": 3}, "offset": [-0.025, 0, -0.64], "rotations": [{"input": "door", "axis": [0, -1, 0], "ratio": 1.5707963267948966}]},
+    {"mesh": "bus/bremslicht-aus.mesh", "view": "outside", "mount": "rear", "show_if": {"signal": "brake", "active": false}},
+    {"mesh": "bus/bremslicht-an.mesh", "view": "outside", "mount": "rear", "show_if": {"signal": "brake", "active": true}},
+    {"mesh": "bus/rueckfahrlicht-aus.mesh", "view": "outside", "mount": "rear", "show_if": {"signal": "reverse", "active": false}},
+    {"mesh": "bus/rueckfahrlicht-an.mesh", "view": "outside", "mount": "rear", "show_if": {"signal": "reverse", "active": true}},
+    {"mesh": "bus/cockpit.mesh", "view": "cockpit", "mount": "front"},
+    {"mesh": "bus/tuertasten-aus.mesh", "view": "cockpit", "mount": "front", "show_if": {"signal": "doors_open", "active": false}},
+    {"mesh": "bus/tuertasten-an.mesh", "view": "cockpit", "mount": "front", "show_if": {"signal": "doors_open", "active": true}},
+    {"mesh": "bus/bremsanzeige.mesh", "view": "cockpit", "mount": "front", "show_if": {"signal": "brake", "active": true}},
+    {"mesh": "bus/lenkrad.mesh", "view": "cockpit", "mount": "front", "offset": [-0.68, 1.624, -2.068], "rotations": [{"input": "steer", "axis": [0, -0.4, -0.9165151], "ratio": 4.8}]},
+    {"mesh": "bus/tacho.mesh", "view": "cockpit", "mount": "front", "offset": [-0.823, 1.5591555, -2.4126892], "rotations": [{"input": "kph", "axis": [0, -0.4472136, -0.8944272], "ratio": 0.057, "limit": 80}]},
+    {"mesh": "bus/drehzahl.mesh", "view": "cockpit", "mount": "front", "offset": [-0.537, 1.5591555, -2.4126892], "rotations": [{"input": "kph", "axis": [0, -0.4472136, -0.8944272], "ratio": 0.03648, "limit": 104.6875}]}
+  ]
+}

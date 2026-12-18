@@ -1,0 +1,27 @@
+# Gelenkbus und Fahrerplatz
+
+Die Meshes stammen aus dem bisherigen 13A-Modell von Öffi Arcade. Alle Teile einschließlich der Anzeigeschriften, Materialien und Lichtzustände liegen im Paket. Die Normalen der Rundungen an Karosserie, Rädern und Lenkrad sind geglättet. Zum Austausch genügt ein kompatibles Paket mit einer neuen Datei `bus/modell.json` und den darin referenzierten Meshes. Alle Pfade sind relativ zum Stamm des Asset-Pakets.
+
+## Koordinaten und Anschlüsse
+
+Einheiten sind Meter und Radiant. X zeigt nach rechts, Y nach oben, die Fahrtrichtung ist −Z. `eye` und der Anschluss `front` beziehen sich auf die Mitte der Vorderachse auf Straßenniveau. `rear` verwendet den Gelenkpunkt und die Ausrichtung des Nachläufers. `middle_axle` und `rear_axle` sind die entsprechenden Achsmitten auf Straßenniveau.
+
+Die Maße unter `dimensions` müssen zur Fahrphysik passen. Die Türmitten sind als Abstände in Fahrtrichtung angegeben. Die ersten beiden beziehen sich auf die Vorderachse, die übrigen aufs Gelenk. Ein Anschluss wie `{"door": 0}` liegt an der rechten Außenwand auf Höhe der Straßenoberfläche. `offset` versetzt in lokalen Koordinaten den Drehpunkt eines Bauteils gegenüber seinem Anschluss.
+
+Der Faltenbalg verwendet Z als Gewicht von 0 am Vorderwagen bis 1 am Nachläufer. X und Y bleiben in Metern. Die Enden werden auf die beiden Anschlussebenen im Abstand `bellows_half` zum Gelenk abgebildet. Die Flächennormalen folgen der Verformung.
+
+## Animation
+
+`view` wählt `outside`, `cockpit` oder `both`. Mit `show_if` reagiert ein Teil auf `brake`, `reverse` oder `doors_open`. Der Zustand `active` legt fest, wann es sichtbar ist.
+
+Eine Drehung verwendet die normierte Achse `axis`. Der Winkel ist das Produkt aus `ratio` und dem optional durch `limit` nach oben begrenzten Eingabewert. Bei mehreren Drehungen steht die übergeordnete zuerst, etwa die Lenkung vor der Rollbewegung.
+
+| Eingabe | Größe |
+| --- | --- |
+| `steer` | Lenkwunsch von −1 bis +1 |
+| `steer_angle` | Tatsächlicher Einschlag der Vorderachse in Radiant |
+| `travel` | Zurückgelegte Strecke in Metern mit Vorzeichen |
+| `kph` | Betrag der Geschwindigkeit in km/h |
+| `door` | Öffnungsgrad von 0 bis 1 |
+
+`speed_display` platziert die zehn Ziffernmodelle von 0 bis 9 um `center`. `step` verschiebt zur nächsten Ziffer. Beide Vektoren verwenden das Koordinatensystem des Vorderwagens.

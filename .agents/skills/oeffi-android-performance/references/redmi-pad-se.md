@@ -19,6 +19,12 @@ Jeweils 60 Aufwärmbilder und 7.200 Abstände bis etwa Streckenmeter 745, mit 4�
 
 In beiden LOD-Läufen betrug p95 am Display 33,42 ms, der längste Abstand 33,65 ms. Der wiederholte Lauf protokollierte 88–120 m Detailradius. Bei den kurzen Standardfahrten mit LOD ergaben sich bei 400 m für die Laudongasse 52,31 FPS (p95 21,18 ms, 2 Überschreitungen), am Hauptbahnhof 59,88 FPS (18,89 ms, 0). Aus diesen Stichproben lässt sich keine Garantie für die gesamte Linie ableiten.
 
+### Fahrgastwechsel direkt nach dem Start
+
+Die lange Messfahrt beginnt erst ab fünf Metern Fahrt und erfasst den ersten Fahrgastwechsel nicht. Bei der normalen App mit gespeicherten 100 %, 400 m fest, Schatten aus, 4× MSAA und eingeblendetem Zähler standen kurz 27 FPS auf dem HUD. Der Zähler mittelt über etwa eine halbe Sekunde. Bei zwei weiteren Starts ohne Aufwärmphase erfasste SurfaceFlinger 343 bzw. 364 Abstände mit 46,45 bzw. 47,47 FPS im Mittel. Die jeweils ersten 45 Abstände lagen bei 42,09 bzw. 43,44 FPS. Damit ist das 45-FPS-Ziel unmittelbar beim Start nicht durchgehend erreicht.
+
+Eine separate interaktive Testkopie startete den Detailradius versuchsweise bei 56 statt 120 m und ließ ihn mit 30 m/s wachsen. Die ersten 45 Abstände ergaben zweimal 44,16 FPS, die langsamsten Fenster 44,16 bzw. 42,09 FPS. Die Besetzung interaktiver Fahrten variiert. Der Versuch ergab keine verlässliche Verbesserung und wurde verworfen. Für weitere Untersuchungen den ersten Halt mit fester Besetzung getrennt von der Fahrt messen.
+
 ### GPU- und CPU-Profil mit dynamischem LOD
 
 Ein temporärer Messbuild protokollierte Wandzeiten sowie GPU-Zeitstempel in jedem zehnten Bild. Je Abschnitt 540 Abstände nach 60 Aufwärmbildern und 54 GPU-Stichproben. Der zweite Abschnitt startete am Parkstreifen bei Streckenmeter 380. Die Tabelle bezieht sich auf diesen Ort, obwohl der Testbuild dafür noch „Hauptbahnhof“ ausgab.

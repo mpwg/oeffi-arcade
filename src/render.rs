@@ -75,9 +75,9 @@ impl Batch {
 }
 
 struct City {
-    vertices: Buffer,
+    vertices: Vec<Buffer>,
     count: u32,
-    indices: Buffer,
+    page_size: u32,
     blocks: Vec<visibility::Block>,
     #[cfg(target_os = "macos")]
     rays: Option<apple_gpu::Rays>,
@@ -222,16 +222,28 @@ fn ray_vertices(mesh: &Mesh) -> Vec<[u32; 4]> {
 
 fn city_buffers(device: &Device, _queue: &Queue, mesh: &Mesh, _rays: bool) -> City {
     let (indices, blocks) = visibility::partition(mesh);
-    let indices = device.create_buffer_init(&util::BufferInitDescriptor {
-        label: Some("Stadtblöcke"),
-        contents: bytemuck::cast_slice(&indices),
-        usage: BufferUsages::INDEX,
-    });
-    let Batch { vertices, count } = Batch::new(device, mesh);
+    // Jedes Dreieck der Stadt wird genau einmal referenziert. Direkt in
+    // Blockreihenfolge hochladen spart den zweiten Puffer mit den Indizes.
+    // Seitengrenzen liegen immer zwischen zwei vollständigen Dreiecken.
+    let budget = device.limits().max_buffer_size.min(32 * 1024 * 1024);
+    let page_size = (budget / size_of::<[Vertex; 3]>() as u64) as u32 * 3;
+    let mut vertices = Vec::new();
+    let mut ordered = Vec::with_capacity(indices.len().min(page_size as usize));
+    for page in indices.chunks(page_size as usize) {
+        ordered.clear();
+        ordered.extend(page.iter().map(|&index| mesh.vertices[index as usize]));
+        vertices.push(device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Stadtblöcke"),
+            contents: bytemuck::cast_slice(&ordered),
+            usage: BufferUsages::VERTEX,
+        }));
+    }
+    drop(ordered);
+    drop(indices);
     City {
         vertices,
-        count,
-        indices,
+        count: mesh.vertices.len() as u32,
+        page_size,
         blocks,
         #[cfg(target_os = "macos")]
         rays: if _rays {
@@ -578,11 +590,14 @@ impl Renderer {
     }
 
     fn geometry(&self, pass: &mut RenderPass<'_>, vp: Mat4, main: bool) {
-        pass.set_vertex_buffer(0, self.city.vertices.slice(..));
-        pass.set_index_buffer(self.city.indices.slice(..), IndexFormat::Uint32);
-        for b in &self.city.blocks {
-            if b.visible(vp) {
-                pass.draw_indexed(b.range.clone(), 0, 0..1);
+        let mut current = None;
+        for block in self.city.blocks.iter().filter(|b| b.visible(vp)) {
+            for (page, range) in visibility::pages(block.range.clone(), self.city.page_size) {
+                if current != Some(page) {
+                    pass.set_vertex_buffer(0, self.city.vertices[page].slice(..));
+                    current = Some(page);
+                }
+                pass.draw(range, 0..1);
             }
         }
         if main
@@ -996,6 +1011,31 @@ mod tests {
         let cmd = play.draw(&mut gfx, &out);
         gfx.queue.submit([cmd.finish()]);
         gfx.device.poll(PollType::wait_indefinitely()).unwrap();
+    }
+
+    #[test]
+    fn large_city_uploads_are_bounded_and_keep_every_triangle() {
+        let play = crate::Play::new(false, true);
+        let gfx = Renderer::for_route(
+            &instance(),
+            None,
+            [320, 180],
+            &play.route,
+            Some(Quality::Hoch),
+        )
+        .unwrap();
+        let buffers = &gfx.city.vertices;
+        let bytes = size_of::<Vertex>() as u64;
+        assert!(
+            buffers
+                .iter()
+                .all(|b| b.size() <= 32 * 1024 * 1024 && b.size() % (3 * bytes) == 0),
+            "Stadtpuffer über 32 MiB oder geteiltes Dreieck"
+        );
+        assert_eq!(
+            buffers.iter().map(|b| b.size()).sum::<u64>(),
+            u64::from(gfx.city.count) * bytes
+        );
     }
 
     #[test]

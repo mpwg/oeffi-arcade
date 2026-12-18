@@ -56,9 +56,33 @@ pub(super) fn partition(mesh: &Mesh) -> (Vec<u32>, Vec<Block>) {
     (indices, blocks)
 }
 
+/// Ein einzelner sichtbarer Stadtblock kann mehrere Puffer überlappen.
+pub(super) fn pages(mut span: Range<u32>, size: u32) -> impl Iterator<Item = (usize, Range<u32>)> {
+    std::iter::from_fn(move || {
+        if span.is_empty() {
+            return None;
+        }
+        let page = span.start / size;
+        let start = span.start % size;
+        let count = (span.end - span.start).min(size - start);
+        span.start += count;
+        Some((page as usize, start..start + count))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_block_can_cross_several_buffers_without_gaps_or_repetitions() {
+        assert_eq!(
+            pages(9..30, 12).collect::<Vec<_>>(),
+            [(0, 9..12), (1, 0..12), (2, 0..6)]
+        );
+        assert_eq!(pages(12..24, 12).collect::<Vec<_>>(), [(1, 0..12)]);
+        assert_eq!(pages(12..12, 12).count(), 0);
+    }
+
     #[test]
     fn visibility_keeps_crossing_triangles_but_skips_blocks_behind_the_camera() {
         let mut mesh = Mesh::default();

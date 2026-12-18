@@ -118,6 +118,15 @@ pub struct Stories {
     next: usize,
 }
 
+// Kleine alternative Modellpakete dürfen auch weniger Varianten enthalten.
+fn available_style(preferred: usize, taken: &[Person]) -> usize {
+    let count = actors::styles();
+    (0..count)
+        .map(|offset| (preferred + offset) % count)
+        .find(|&style| taken.iter().all(|person| person.style != style))
+        .unwrap_or(preferred % count)
+}
+
 impl Stories {
     /// Je Fahrt vier Fahrgäste an Bord. An Zwischenhalten wechseln zwei
     /// davon. Auf diese Weise lässt sich eine Person mit ihrem Gepäck über
@@ -149,6 +158,9 @@ impl Stories {
                 actors[2].carry = Carry::Case;
             }
             if i == 0 {
+                for door in 1..actors.len() {
+                    actors[door].style = available_style(actors[door].style, &actors[..door]);
+                }
                 aboard = actors;
             } else if i == end {
                 actors = aboard;
@@ -157,6 +169,10 @@ impl Stories {
                 let two = (one + 1 + pick(8) % 3) % 4;
                 actors[1] = aboard[one];
                 actors[3] = aboard[two];
+                // Auch wer erst später aussteigt, behält sein Erscheinungsbild.
+                actors[0].style = available_style(actors[0].style, &aboard);
+                let [a, b, c, d] = aboard;
+                actors[2].style = available_style(actors[2].style, &[a, b, c, d, actors[0]]);
                 // Bei verpassten Halten bleiben alle bisherigen Fahrgäste
                 // an Bord. Es steigt auch später kein Phantom wieder aus.
                 if i >= game.next || game.done[i] {
@@ -174,7 +190,7 @@ impl Stories {
                 activities,
                 meet,
                 friend: Person {
-                    style: (style + 11) % actors::styles(),
+                    style: available_style(style + 11, &actors),
                     ..Person::default()
                 },
                 arrival: None,
@@ -375,6 +391,21 @@ impl Pose {
 mod tests {
     use super::*;
     use crate::{drive::Bus, game::Input};
+
+    #[test]
+    fn passengers_and_friends_at_the_same_stop_have_distinct_looks() {
+        let route = Route::full();
+        let game = Game::new(&route, false, true);
+        for seed in 0..128 {
+            let line = Stories::new(&route, &game, seed);
+            for (name, visit) in route.names.iter().zip(&line.visits) {
+                let mut seen = std::collections::HashSet::new();
+                for person in visit.actors.iter().chain(visit.meet.map(|_| &visit.friend)) {
+                    assert!(seen.insert(person.style), "{name}, Fahrt {seed}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn seats_change_hands_and_luggage_arrives_at_the_train() {

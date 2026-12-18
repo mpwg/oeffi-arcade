@@ -29,7 +29,7 @@ Du kannst die App als Ganzes verschieben. Sie enthält eine Kopie der mit Homebr
 
 Die Test-App startet den 13A im Querformat mit der ganzen Strecke. Sie ist für **ARM64-Geräte ab Android 9 (API 28) mit Vulkan 1.1 und Multitouch** ausgelegt. Das Profil **Tablet** ist voreingestellt. Die App lädt die Daten offline aus dem APK und speichert `grafik.json` im privaten Dateiverzeichnis. Ton und Controller über SDL3 gibt es bisher nur am Desktop.
 
-- **Fahren** geht mit beiden Daumen. Bewege links den Lenkregler und halte rechts Gas oder Bremse. Du kannst direkt von einem Pedal zum anderen gleiten. Halte die Bremse im Stand zum Rückwärtsfahren.
+- **Fahren** geht mit beiden Daumen. Drehe links das Lenkrad mit dem Daumen und halte rechts Gas oder Bremse. Eine Vierteldrehung entspricht dem vollen Einschlag. Beim Loslassen zentriert sich das Lenkrad. Du kannst direkt von einem Pedal zum anderen gleiten. Halte die Bremse im Stand zum Rückwärtsfahren.
 - **Umsehen** geht durch Ziehen im Fahrbild. **Kamera** wechselt zwischen Cockpit und Außenansicht. Tippe auf **Türen auto**, um auf Handbetrieb umzuschalten. Dann erscheint die Taste **Türen**.
 - **Pause** rechts oben öffnet die Optionen. Nach einem App-Wechsel kannst du mit **Weiterfahren** fortsetzen, solange Android die laufende Fahrt im Speicher behält. Nach der Auswertung stehen **Kurve üben** und **Ganze Fahrt** zur Wahl.
 

@@ -514,7 +514,7 @@ impl Options<'_> {
             ("Kurve / ganze Fahrt", "Kreuz links / rechts", "1 / 2"),
         ];
         let mobile = [
-            ("Lenken", "Regler links bewegen"),
+            ("Lenken", "Lenkrad links drehen"),
             ("Gas und Bremse", "Pedal rechts halten"),
             ("Rückwärts", "Bremse im Stand halten"),
             ("Umsehen", "Im Fahrbild ziehen"),

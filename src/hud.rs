@@ -329,7 +329,12 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     } else {
         h
     };
-    speed(p, play, pos2(103., bottom - 102.));
+    let dial = if cfg!(target_os = "android") {
+        pos2(136., h - 336.)
+    } else {
+        pos2(103., bottom - 102.)
+    };
+    speed(p, play, dial);
     map(p, play, pos2(w - 227., bottom - 176.), s);
     if !cfg!(target_os = "android") {
         shortcuts(p, play, w, h);

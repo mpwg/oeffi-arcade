@@ -4,14 +4,14 @@ use winit::{event::TouchPhase, keyboard::KeyCode};
 
 #[derive(Default)]
 pub struct Touches {
-    steering: Option<u64>,
+    steering: Option<(u64, egui::Vec2)>,
     pedals: Option<u64>,
     look: Option<(u64, Pos2)>,
     tap: Option<(u64, KeyCode)>,
 }
 
 struct Layout {
-    steering: Rect,
+    wheel: Pos2,
     brake: Rect,
     gas: Rect,
     buttons: [Option<(Rect, KeyCode, &'static str)>; 3],
@@ -53,7 +53,7 @@ impl Layout {
             ]
         };
         Self {
-            steering: control(184., 320.),
+            wheel: pos2(136., h - 136.),
             brake: control(w - 252., 144.),
             gas: control(w - 96., 144.),
             buttons,
@@ -68,7 +68,8 @@ impl Layout {
     }
 }
 
-const TRAVEL: f32 = 120.;
+const RIM: f32 = 98.;
+const LOCK: f32 = std::f32::consts::FRAC_PI_2;
 
 impl Play {
     pub fn cancel_touches(&mut self) {
@@ -106,8 +107,8 @@ impl Play {
                 t.tap.get_or_insert((id, key));
             } else if self.game.finished {
                 return;
-            } else if layout.steering.contains(pt) {
-                t.steering.get_or_insert(id);
+            } else if layout.wheel.distance(pt) <= RIM + 18. {
+                t.steering.get_or_insert((id, pt - layout.wheel));
             } else if layout.gas.contains(pt) || layout.brake.contains(pt) {
                 t.pedals.get_or_insert(id);
             } else {
@@ -115,14 +116,22 @@ impl Play {
             }
         }
         let held = phase != Ended;
-        if t.steering == Some(id) {
-            t.steering = held.then_some(id);
-            let dx = pt.x - layout.steering.center().x;
-            self.keys.touch.steer = if held {
-                dx.signum() * ((dx.abs() - 8.) / (TRAVEL - 8.)).clamp(0., 1.)
-            } else {
-                0.
-            };
+        if let Some((source, previous)) = t.steering
+            && source == id
+        {
+            let current = pt - layout.wheel;
+            t.steering = held.then_some((id, current));
+            if !held {
+                self.keys.touch.steer = 0.;
+            } else if previous.length() > 26. && current.length() > 26. {
+                // Relativ zum Griffpunkt drehen. Beim Durchqueren der Nabe
+                // ist die Richtung unbestimmt, deshalb dort neu ansetzen.
+                let delta = current.rot90().dot(previous).atan2(previous.dot(current));
+                if delta.abs() <= LOCK {
+                    let steer = &mut self.keys.touch.steer;
+                    *steer = (*steer + delta / LOCK).clamp(-1., 1.);
+                }
+            }
         } else if t.pedals == Some(id) {
             t.pedals = held.then_some(id);
             self.keys.touch.throttle = f32::from(held && layout.gas.contains(pt));
@@ -179,17 +188,25 @@ pub(super) fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     let input = play.keys.touch;
     button(l.brake, "Bremse", input.brake > 0., GOLD);
     button(l.gas, "Gas", input.throttle > 0., GREEN);
-    panel(p, l.steering, 18);
-    let c = l.steering.center();
-    center(p, c.x, c.y - 28., "Lenken", 20., SOFT);
-    let origin = c + vec2(0., 14.);
-    let radius = vec2(TRAVEL, 0.);
-    p.line_segment([origin - radius, origin + radius], (4., SOFT));
-    p.line_segment(
-        [origin - vec2(0., 12.), origin + vec2(0., 12.)],
-        (3., WHITE),
-    );
-    p.circle_filled(origin + radius * input.steer, 20., TURQUOISE);
+    let c = l.wheel;
+    let angle = input.steer * LOCK;
+    let at = |offset: f32, radius: f32| c + egui::Vec2::angled(angle + offset) * radius;
+    let ink = C::from_rgba_unmultiplied(11, 21, 34, 236);
+    let accent = if play.touches.steering.is_some() {
+        TURQUOISE
+    } else {
+        SOFT
+    };
+    p.circle_filled(c, RIM, C::from_black_alpha(54));
+    for offset in [0., LOCK, 2. * LOCK] {
+        p.line_segment([c, at(offset, RIM)], (22., ink));
+        p.line_segment([at(offset, 32.), at(offset, 81.)], (5., accent));
+    }
+    p.circle_stroke(c, RIM, (22., ink));
+    p.circle_stroke(c, RIM + 10., (2., accent));
+    p.circle_filled(c, 33., ink);
+    p.circle_stroke(c, 27., (2., accent));
+    p.line_segment([at(-LOCK, RIM - 9.), at(-LOCK, RIM + 9.)], (10., TURQUOISE));
 }
 
 #[cfg(test)]
@@ -208,22 +225,45 @@ mod tests {
     fn fingers_steer_and_change_pedals_independently() {
         let mut play = Play::new(true, true);
         let size = [2400, 1080];
-        play.touch(size, 3, vec2(96., 954.), Started);
+        let c = vec2(204., 876.);
+        play.touch(size, 3, c + vec2(0., -147.), Started);
+        assert_eq!(play.keys.touch.steer, 0.);
+        play.touch(size, 3, c + vec2(-147., 0.), Moved);
         play.touch(size, 5, vec2(2256., 954.), Started);
         let input = play.keys.read(&play.game, 0.02);
         assert_eq!((input.steer, input.throttle, input.brake), (-1., 1., 0.));
         play.tick(0.05);
         assert!(play.game.bus.speed > 0.);
-        play.touch(size, 3, vec2(372., 954.), Moved);
+        play.touch(size, 3, c + vec2(0., -147.), Moved);
+        play.touch(size, 3, c + vec2(100., -100.), Moved);
         play.touch(size, 5, vec2(2022., 954.), Moved);
         let input = play.keys.read(&play.game, 0.02);
-        assert_eq!((input.steer, input.throttle, input.brake), (0.5, 0., 1.));
+        assert!((input.steer - 0.5).abs() < 1e-5);
+        assert_eq!((input.throttle, input.brake), (0., 1.));
         play.touch(size, 3, vec2(2022., 954.), Ended);
         assert_eq!(play.keys.touch.steer, 0.);
         assert_eq!(play.keys.touch.brake, 1.);
         play.touch(size, 5, vec2(2040., 89.), Ended);
         assert_eq!(play.keys.touch.brake, 0.);
         assert!(!play.keys.paused);
+    }
+
+    #[test]
+    fn wheel_crosses_angle_wrap_and_ignores_hub_and_other_fingers() {
+        let mut play = Play::new(true, true);
+        let size = [1280, 720];
+        let c = vec2(136., 584.);
+        play.touch(size, 1, c + vec2(-70., 70.), Started);
+        play.touch(size, 2, c + vec2(90., 0.), Started);
+        play.touch(size, 2, c + vec2(0., 90.), Moved);
+        assert_eq!(play.keys.touch.steer, 0.);
+        play.touch(size, 1, c + vec2(-70., -70.), Moved);
+        assert_eq!(play.keys.touch.steer, 1.);
+        play.touch(size, 1, c, Moved);
+        play.touch(size, 1, c + vec2(90., 0.), Moved);
+        assert_eq!(play.keys.touch.steer, 1.);
+        play.touch(size, 1, c, Cancelled);
+        assert_eq!(play.keys.touch.steer, 0.);
     }
 
     #[test]

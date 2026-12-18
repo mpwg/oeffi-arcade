@@ -9,8 +9,52 @@ use glam::Vec2;
 const OPEN_TIME: f32 = 0.6;
 const EXCHANGE_TIME: f32 = 2.4;
 const READY: f32 = OPEN_TIME + EXCHANGE_TIME;
-const STOP_LENGTH: f32 = 4.5;
-const STOP_WIDTH: f32 = 2.0;
+const MISSED_STOP: f32 = 30.;
+
+/// Gemeinsamer Bezug für die Bodenmarkierung und die Vorderachse des Busses.
+#[derive(Clone, Copy)]
+pub struct StopZone {
+    pub center: Vec2,
+    pub forward: Vec2,
+}
+
+impl StopZone {
+    pub const HALF_LENGTH: f32 = 10.;
+    pub const HALF_WIDTH: f32 = 3.2;
+
+    pub fn along(self, position: Vec2) -> f32 {
+        (position - self.center).dot(self.forward)
+    }
+
+    fn approach(self, bus: &Bus) -> Approach {
+        let along = self.along(bus.pos);
+        let across = (bus.pos - self.center).dot(self.forward.perp());
+        if along > Self::HALF_LENGTH {
+            Approach::Overshot
+        } else if along < -Self::HALF_LENGTH {
+            Approach::Before
+        } else if across.abs() > Self::HALF_WIDTH || bus.forward().dot(self.forward) < 0.5 {
+            Approach::Align
+        } else if bus.speed.abs() > 0.4 {
+            Approach::Brake
+        } else {
+            Approach::Ready
+        }
+    }
+
+    pub fn in_position(self, bus: &Bus) -> bool {
+        matches!(self.approach(bus), Approach::Brake | Approach::Ready)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Approach {
+    Before,
+    Overshot,
+    Align,
+    Brake,
+    Ready,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Bend {
@@ -50,7 +94,7 @@ pub struct Game {
     notice_time: f32,
     contact_time: f32,
     blocked_for: f32,
-    approach: &'static str,
+    approach: Approach,
     bends: [Bend; 2],
 }
 
@@ -77,13 +121,22 @@ impl Game {
             notice_time: 0.,
             contact_time: 0.,
             blocked_for: 0.,
-            approach: if practice || auto {
-                ""
+            approach: if practice {
+                Approach::Before
             } else {
-                "Türen öffnen"
+                Approach::Ready
             },
             bends: [Bend::Ahead; 2],
         }
+    }
+
+    pub fn zone(&self, route: &Route) -> StopZone {
+        let (center, forward) = route.frame(route.at[self.next]);
+        StopZone { center, forward }
+    }
+
+    pub fn waiting_for_doors(&self) -> bool {
+        !self.auto && self.approach == Approach::Ready && self.exchange.is_none()
     }
 
     pub fn step(&mut self, route: &Route, dt: f32, input: Input, obstacles: &[[Vec2; 2]]) {
@@ -98,35 +151,20 @@ impl Game {
             self.serve(route, dt, input.door);
             return;
         }
-        let (s, x) = route.project(self.bus.pos);
-        if self.next == 1 && s > route.at[1] + 14. {
+        let (s, _) = route.project(self.bus.pos);
+        if self.next == 1 && s > route.at[1] + MISSED_STOP {
             self.next = 2;
             self.combo = 0;
             self.notify("Neubaugasse verpasst".into());
         }
-        let offset = s - route.at[self.next];
-        let facing = self.bus.forward().dot(route.frame(route.at[self.next]).1) > 0.85;
-        let parked = offset.abs() <= STOP_LENGTH
-            && x.abs() <= STOP_WIDTH
-            && facing
-            && self.bus.speed.abs() < 0.12;
-        if parked && (self.auto || input.door) {
+        self.approach = self.zone(route).approach(&self.bus);
+        // Die Automatik wartet den Stillstand ab. Ein Türbefehl bei
+        // Schrittgeschwindigkeit darf die letzten Zentimeter abbremsen.
+        let stopped = self.bus.speed.abs() < 0.12;
+        if self.approach == Approach::Ready && ((self.auto && stopped) || input.door) {
             self.serve(route, dt, input.door);
             return;
         }
-        self.approach = if parked {
-            "Türen öffnen"
-        } else if offset > STOP_LENGTH {
-            "Zum Haltepunkt zurücksetzen"
-        } else if offset.abs() <= STOP_LENGTH {
-            if x.abs() > STOP_WIDTH || !facing {
-                "Bus ausrichten"
-            } else {
-                "Anhalten"
-            }
-        } else {
-            ""
-        };
         if self.next == 0 {
             return;
         }
@@ -265,7 +303,7 @@ impl Game {
         self.door = (t.min(left) / OPEN_TIME).clamp(0., 1.);
         if left <= 0. {
             self.exchange = None;
-            self.approach = "";
+            self.approach = Approach::Before;
             self.done[self.next] = true;
             if self.next > 0 {
                 let error = self.bus.pos.distance(route.stops[self.next]);
@@ -307,7 +345,14 @@ impl Game {
             Some(t) if t > READY => "Türen schließen sich",
             Some(t) if t == READY => "Türen schließen",
             Some(_) => "Fahrgastwechsel",
-            None => self.approach,
+            None => match self.approach {
+                Approach::Before => "",
+                Approach::Overshot => "Zurück zur Haltezone",
+                Approach::Align => "Bus ausrichten",
+                Approach::Brake => "Jetzt anhalten",
+                Approach::Ready if self.auto => "",
+                Approach::Ready => "Türen öffnen",
+            },
         }
     }
 }
@@ -542,16 +587,102 @@ mod tests {
     }
 
     #[test]
+    fn only_a_manual_stop_awaits_the_door_button() {
+        let route = Route::vienna();
+        let mut game = Game::new(&route, false, false);
+        assert!(game.waiting_for_doors());
+        press_door(&mut game, &route);
+        assert!(!game.waiting_for_doors());
+        let mut game = Game::new(&route, true, false);
+        assert!(!game.waiting_for_doors());
+        place(&mut game, &route, route.at[2] - 8.);
+        game.step(&route, 0.02, Input::default(), &[]);
+        assert!(game.waiting_for_doors());
+        game.auto = true;
+        assert!(!game.waiting_for_doors());
+    }
+
+    #[test]
+    fn either_door_mode_accepts_a_rough_stop_anywhere_in_the_zone() {
+        let route = Route::vienna();
+        for auto in [true, false] {
+            for along in [-9.8, 0., 9.5] {
+                for side in [-3., 1.] {
+                    let mut game = Game::new(&route, false, auto);
+                    game.next = 1;
+                    let (p, f) = route.frame(route.at[1]);
+                    game.bus = Bus::new(p + along * f + side * f.perp(), f.x.atan2(-f.y) + 0.65);
+                    if auto {
+                        game.step(&route, 0.02, Input::default(), &[]);
+                    } else {
+                        game.bus.speed = 0.3;
+                        press_door(&mut game, &route);
+                    }
+                    assert_eq!(
+                        game.boarding(),
+                        Some(0.),
+                        "auto={auto}, {along} m, {side} m"
+                    );
+                    assert_eq!(game.bus.speed, 0.);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stop_outside_the_marking_is_not_served() {
+        let route = Route::vienna();
+        let (p, f) = route.frame(route.at[1]);
+        for (along, side) in [(-10.2, 0.), (10.2, 0.), (0., -3.4), (0., 3.4)] {
+            let mut game = Game::new(&route, false, true);
+            game.next = 1;
+            game.bus = Bus::new(p + along * f + side * f.perp(), f.x.atan2(-f.y));
+            press_door(&mut game, &route);
+            assert!(game.boarding().is_none());
+            assert_eq!(game.next, 1);
+        }
+    }
+
+    #[test]
+    fn reversing_into_the_zone_after_overshooting_can_still_earn_the_stop() {
+        let route = Route::vienna();
+        let mut game = Game::new(&route, false, true);
+        game.step(&route, 5., Input::default(), &[]);
+        place(&mut game, &route, route.at[1] + 20.);
+        game.step(&route, 0.1, Input::default(), &[]);
+        assert_eq!(game.next, 1);
+        assert!(!game.hint().is_empty());
+        let reverse = Input {
+            reverse: true,
+            throttle: 1.,
+            ..Default::default()
+        };
+        for _ in 0..300 {
+            game.step(&route, 1. / 60., reverse, &[]);
+        }
+        assert!(game.bus.speed < -2.);
+        assert!(game.boarding().is_none());
+        let brake = Input {
+            brake: 1.,
+            ..Default::default()
+        };
+        for _ in 0..300 {
+            game.step(&route, 1. / 60., brake, &[]);
+        }
+        assert!(game.done[1] && game.next == 2 && game.halt_points > 0);
+    }
+
+    #[test]
     fn passing_neubaugasse_allows_correction_then_skips_only_that_stop() {
         let route = Route::vienna();
         let mut game = Game::new(&route, false, true);
         game.step(&route, 5., Input::default(), &[]);
-        place(&mut game, &route, route.at[1] + 7.);
+        place(&mut game, &route, route.at[1] + 12.);
         game.step(&route, 0.1, Input::default(), &[]);
         assert_eq!(game.next, 1);
         assert_eq!(game.boarding(), None);
         assert!(!game.hint().is_empty());
-        place(&mut game, &route, route.at[1] + 19.);
+        place(&mut game, &route, route.at[1] + 35.);
         game.step(&route, 0.1, Input::default(), &[]);
         assert_eq!(game.next, 2);
         assert_eq!(game.score, 0);

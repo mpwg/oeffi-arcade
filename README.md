@@ -16,6 +16,15 @@ cargo test --release --locked --test fenster -- --ignored --nocapture
 
 Der Fenstertest fährt kurz, wechselt die Kamera und prüft das Grafikmenü. Die normale Ausgabe beim Start nennt GPU und Backend. Auf den übrigen Zielplattformen bleibt Vulkan aktiv.
 
+Für eine per Doppelklick startbare App baust du das lokale Paket mit Python ab 3.11 oder mit `uv`.
+
+```sh
+uv run tools/paket_macos.py
+open "target/macos/Öffi Arcade.app"
+```
+
+Du kannst die App als Ganzes verschieben. Sie enthält eine Kopie der mit Homebrew installierten SDL3-Bibliothek, das Modellpaket, den Quelltext und die Lizenzen. Die App ist lokal ad hoc signiert und hat keine Apple-Notarisierung. Beim erneuten Bauen wird die erzeugte App in `target/macos/` ersetzt. Lege eigene Modellvarianten [außerhalb der App](assets/PAKET.md) ab.
+
 ## Losfahren unter Linux und macOS
 
 Im Projektordner startet der vorhandene Build mit

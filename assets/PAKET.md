@@ -1,6 +1,6 @@
 # Modelle und Karte austauschen
 
-Das Spiel, die Bildaufnahme und die Referenzfahrt laden dasselbe lokale Paket. In [paket.json](paket.json) steht die Formatversion `2`. Das Paket für Wien im Juni enthält nun auch die Abläufe an den Haltestellen. Ältere Pakete sind unvollständig. Bitte Spiel und Modellpaket gemeinsam aktualisieren. Zuerst gilt der Ordner aus `OEFFI_ASSETS`, dann der Ordner `assets` neben dem Programm. Fehlen beide, verwendet ein lokal gebautes Spiel den Asset-Ordner des Projekts. Das gewählte Paket bleibt bis zum Neustart aktiv. Fehlende Dateien werden im gewählten Ordner gemeldet. Modellpfade sind relativ zum Paketstamm, ohne übergeordnete Verzeichnisse.
+Das Spiel, die Bildaufnahme und die Referenzfahrt laden dasselbe lokale Paket. In [paket.json](paket.json) steht die Formatversion `2`. Das Paket für Wien im Juni enthält nun auch die Abläufe an den Haltestellen. Ältere Pakete sind unvollständig. Bitte Spiel und Modellpaket gemeinsam aktualisieren. Zuerst gilt der Ordner aus `OEFFI_ASSETS`, dann der Ordner `assets` neben dem Programm. Fehlen beide, lädt das Spiel innerhalb der macOS-App den Ordner `Contents/Resources/assets`. Bei einem direkten Start des Cargo-Builds greift es auf den Asset-Ordner des Projekts zurück. Das gewählte Paket bleibt bis zum Neustart aktiv. Fehlende Dateien werden im gewählten Ordner gemeldet. Modellpfade sind relativ zum Paketstamm, ohne übergeordnete Verzeichnisse.
 
 ## Eine Bank ohne Neubau ersetzen
 

@@ -13,14 +13,27 @@ pub fn root() -> &'static Path {
         if let Some(value) = std::env::var_os("OEFFI_ASSETS") {
             return PathBuf::from(value);
         }
-        let adjacent = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("assets")));
-        if let Some(p) = adjacent.filter(|p| p.exists()) {
-            return p;
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            let adjacent = dir.join("assets");
+            if adjacent.exists() {
+                return adjacent;
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(path) = app_assets(dir) {
+                return path;
+            }
         }
         Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")
     })
+}
+
+#[cfg(target_os = "macos")]
+fn app_assets(dir: &Path) -> Option<PathBuf> {
+    let contents = dir.parent()?;
+    dir.ends_with("Contents/MacOS")
+        .then(|| contents.join("Resources/assets"))
 }
 
 pub fn read(path: &str) -> Result<Vec<u8>> {
@@ -54,4 +67,20 @@ pub fn validate() -> Result<()> {
         root().join("paket.json").display()
     );
     Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_assets_resolve_without_the_source_tree() {
+        let contents = Path::new("/Programme/Öffi Arcade.app/Contents");
+        assert_eq!(
+            app_assets(&contents.join("MacOS")),
+            Some(contents.join("Resources/assets"))
+        );
+        assert_eq!(app_assets(Path::new("/tmp/target/release")), None);
+        assert_eq!(app_assets(Path::new("/tmp/MacOS")), None);
+    }
 }

@@ -59,10 +59,10 @@ impl Passes {
             }
             let mut buffers = vec![];
             if !sky {
-                buffers.push(layout.clone());
+                buffers.push(Some(layout.clone()));
             }
             if vs == "moving" {
-                buffers.push(last.clone());
+                buffers.push(Some(last.clone()));
             }
             device.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(vs),
@@ -82,8 +82,8 @@ impl Passes {
                 primitive: Default::default(),
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: !sky,
-                    depth_compare: CompareFunction::LessEqual,
+                    depth_write_enabled: Some(!sky),
+                    depth_compare: Some(CompareFunction::LessEqual),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -91,7 +91,7 @@ impl Passes {
                     count: if main { samples } else { 1 },
                     ..Default::default()
                 },
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             })
         };
@@ -131,7 +131,7 @@ impl Passes {
                 primitive: Default::default(),
                 depth_stencil: None,
                 multisample: Default::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             })
         };
@@ -140,7 +140,7 @@ impl Passes {
             address_mode_v: AddressMode::Repeat,
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
-            mipmap_filter: FilterMode::Linear,
+            mipmap_filter: MipmapFilterMode::Linear,
             anisotropy_clamp: if settings == Quality::Hoch { 4 } else { 1 },
             ..Default::default()
         });

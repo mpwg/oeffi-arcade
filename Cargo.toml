@@ -11,23 +11,23 @@ default-run = "oeffi-arcade"
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }
 earcutr = "0.5"
-egui = "0.33"
-egui-wgpu = { version = "0.33", default-features = false }
-glam = { version = "0.32", features = ["serde"] }
+egui = "0.38"
+egui-wgpu = { version = "0.38", default-features = false }
+glam = { version = "0.34", features = ["serde"] }
 png = "0.18"
-pollster = "0.4"
+pollster = "1"
 sdl3 = { version = "0.23", features = ["use-pkg-config"] }
 winit = "0.30"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-wgpu = { version = "27", default-features = false, features = ["std", "parking_lot", "wgsl"] }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl"] }
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-wgpu = { version = "27", default-features = false, features = ["metal"] }
+wgpu = { version = "30", default-features = false, features = ["metal"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-wgpu = { version = "27", default-features = false, features = ["vulkan"] }
+wgpu = { version = "30", default-features = false, features = ["vulkan"] }
 
 [profile.dev]
 opt-level = 1
@@ -40,9 +40,8 @@ debug = false
 unsafe_code = "forbid"
 
 [features]
-dlss = ["dep:dlss_wgpu", "dep:uuid", "dep:glam_dlss"]
+dlss = ["dep:dlss_wgpu", "dep:uuid"]
 
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
-dlss_wgpu = { version = "=2.0.0", optional = true }
+dlss_wgpu = { version = "6", optional = true }
 uuid = { version = "1", optional = true }
-glam_dlss = { package = "glam", version = "0.30", optional = true }

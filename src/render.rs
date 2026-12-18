@@ -175,7 +175,7 @@ fn descriptor() -> InstanceDescriptor {
         } else {
             Backends::VULKAN
         },
-        ..Default::default()
+        ..InstanceDescriptor::new_without_display_handle()
     }
 }
 #[cfg(test)]
@@ -506,8 +506,12 @@ impl Renderer {
         // Für Details im Millimeterbereich (Linienanzeige und Halteschild)
         // erst relativ zum Auge rechnen, auch kilometerweit vom Kartenursprung.
         let axis = (view.target - view.eye).normalize();
-        let relative = Mat4::perspective_rh(view.fov, w / h, 0.12, self.effects.distance as f32)
-            * Mat4::look_to_rh(Vec3::ZERO, axis, Vec3::Y);
+        let relative = glam::camera::rh::proj::directx::perspective(
+            view.fov,
+            w / h,
+            0.12,
+            self.effects.distance as f32,
+        ) * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, axis, Vec3::Y);
         // Die Sichtprüfung der Stadtblöcke arbeitet weiter in Weltkoordinaten.
         let vp = relative * Mat4::from_translation(-view.eye);
         let (last, reset) = match self.previous {
@@ -526,8 +530,9 @@ impl Renderer {
         let sun = self.lighting.sun;
         let focus = view.target.with_y(0.) + Vec3::new(axis.x, 0., axis.z) * 13.;
         let radius = if self.effects.shadow <= 768 { 39. } else { 66. };
-        let light = Mat4::orthographic_rh(-radius, radius, -radius, radius, 1., 250.)
-            * Mat4::look_at_rh(focus + sun * 116., focus, Vec3::Y);
+        let light = glam::camera::rh::proj::directx::orthographic(
+            -radius, radius, -radius, radius, 1., 250.,
+        ) * glam::camera::rh::view::look_at_mat4(focus + sun * 116., focus, Vec3::Y);
         // Das Schattenraster bei langsamer Fahrt an festen Weltpixeln ausrichten.
         let unit = 2. / self.effects.shadow.max(1) as f32;
         let offset = (light.w_axis.truncate() / unit).round() * unit - light.w_axis.truncate();
@@ -688,7 +693,7 @@ impl Renderer {
         });
         self.device.poll(PollType::wait_indefinitely())?;
         rx.recv()??;
-        let map = buf.slice(..).get_mapped_range();
+        let map = buf.slice(..).get_mapped_range()?;
         let rgba: Vec<u8> = map
             .chunks_exact(pitch as usize)
             .flat_map(|row| &row[..(w * 4) as usize])

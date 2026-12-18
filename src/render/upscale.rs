@@ -32,7 +32,7 @@ impl Gpu {
             }
         }
         Self {
-            instance: Instance::new(&desc),
+            instance: Instance::new(desc),
             support: None,
         }
     }
@@ -44,7 +44,7 @@ impl Gpu {
             && adapter.get_info().vendor == 0x10de
         {
             let mut support = FeatureSupport::default();
-            match dlss_wgpu::request_device(PROJECT, adapter, &desc, &mut support) {
+            match dlss_wgpu::request_device(PROJECT, adapter, &desc, &mut support, None) {
                 Ok((device, queue)) => {
                     let mut up = Upscaler::default();
                     if support.super_resolution_supported {
@@ -66,6 +66,8 @@ impl Gpu {
 #[derive(Default)]
 pub struct Upscaler {
     context: Option<DlssSuperResolution>,
+    device: Option<Device>,
+    queue: Option<Queue>,
     sdk: Option<Arc<Mutex<DlssSdk>>>,
 }
 impl Upscaler {
@@ -81,14 +83,18 @@ impl Upscaler {
         let flags =
             Flags::LowResolutionMotionVectors | Flags::HighDynamicRange | Flags::AutoExposure;
         match DlssSuperResolution::new(
-            size.into(),
+            size,
             DlssPerfQualityMode::Quality,
             flags,
             Arc::clone(sdk),
             device,
             queue,
         ) {
-            Ok(c) => self.context = Some(c),
+            Ok(c) => {
+                self.device = Some(device.clone());
+                self.queue = Some(queue.clone());
+                self.context = Some(c)
+            }
             Err(e) => eprintln!("DLSS für {size:?} nicht verfügbar: {e:?}"),
         }
     }
@@ -96,11 +102,14 @@ impl Upscaler {
         let ctx = self.context.as_ref()?;
         let range = ctx.render_resolution_range();
         let size = ctx.upscaled_resolution();
-        Some(((size * 2 / 3).max(*range.start()).min(*range.end())).to_array())
+        Some(std::array::from_fn(|i| {
+            (size[i] * 2 / 3).clamp(range.start()[i], range.end()[i])
+        }))
     }
+    // Reduzierter Versatz begrenzt das Flimmern kontrastreicher Schilder mit DLSS 310.9.
     pub fn jitter(&self, frame: u32, size: [u32; 2]) -> [f32; 2] {
         self.context.as_ref().map_or([0.; 2], |ctx| {
-            ctx.suggested_jitter(frame, size.into()).to_array()
+            ctx.suggested_jitter(frame, size).map(|v| v * 0.625)
         })
     }
     pub fn apply(
@@ -126,14 +135,27 @@ impl Upscaler {
             bias: None,
             // Der Renderer verschiebt das projizierte Bild. Die Abtastposition
             // der Kamera liegt um denselben Betrag in der Gegenrichtung.
-            jitter_offset: -glam_dlss::Vec2::from(jitter),
+            jitter_offset: jitter.map(|v| -v),
             motion_vector_scale: None,
-            partial_texture_size: size.map(Into::into),
+            partial_texture_size: size,
         };
-        if let Err(e) = context.render(p, encoder, adapter) {
-            eprintln!("DLSS deaktiviert: {e:?}");
-            self.context = None;
-            return false;
+        match context.render(p, encoder, adapter) {
+            Ok(dlss) => {
+                let next = self
+                    .device
+                    .as_ref()
+                    .unwrap()
+                    .create_command_encoder(&Default::default());
+                self.queue
+                    .as_ref()
+                    .unwrap()
+                    .submit([std::mem::replace(encoder, next).finish(), dlss]);
+            }
+            Err(e) => {
+                eprintln!("DLSS deaktiviert: {e:?}");
+                self.context = None;
+                return false;
+            }
         }
         true
     }

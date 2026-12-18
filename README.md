@@ -166,19 +166,19 @@ OEFFI_CAPTURE_DIR=aufnahmen cargo test --locked --bin oeffi-arcade xbox_drives
 
 ### DLSS auf einem Linux-PC mit RTX-Grafik
 
-Der normale Build braucht kein NVIDIA-SDK. Das optionale Feature für Linux auf x86-64 nutzt [dlss_wgpu](https://github.com/bevyengine/dlss_wgpu/tree/v2.0.0). Das SDK und die Laufzeitbibliothek sind vom Git-Repository ausgenommen. Ein entsprechend gebautes Programm startet mit
+Der normale Build braucht kein NVIDIA-SDK. Das optionale Feature für Linux auf x86-64 nutzt [dlss_wgpu](https://github.com/bevyengine/dlss_wgpu/tree/v6.0.1). Das SDK und die Laufzeitbibliothek sind vom Git-Repository ausgenommen. Ein entsprechend gebautes Programm startet mit
 
 ```sh
 ./target/release/oeffi-arcade --dlss
 ```
 
-Zum Einrichten auf einem weiteren Rechner zuerst die [NVIDIA-Lizenz](https://github.com/NVIDIA/DLSS/blob/v310.4.0/LICENSE.txt) prüfen. Die folgenden Schritte setzen die Zustimmung zur Lizenz, Git LFS und libclang voraus. Die Pfade in [.cargo/config.toml](.cargo/config.toml) lassen sich mit `DLSS_SDK` und `VULKAN_SDK` überschreiben. Ein `cargo clean` entfernt auch die lokalen SDKs unter `target/`.
+Zum Einrichten auf einem weiteren Rechner zuerst die [NVIDIA-Lizenz](https://github.com/NVIDIA/DLSS/blob/v310.9.1/LICENSE.txt) prüfen. Die folgenden Schritte setzen die Zustimmung zur Lizenz, Git LFS und libclang voraus. Die Pfade in [.cargo/config.toml](.cargo/config.toml) lassen sich mit `DLSS_SDK` und `VULKAN_SDK` überschreiben. Ein `cargo clean` entfernt auch die lokalen SDKs unter `target/`.
 
 ```sh
-git clone --depth 1 --branch v310.4.0 https://github.com/NVIDIA/DLSS.git target/sdk/DLSS
+git clone --depth 1 --branch v310.9.1 https://github.com/NVIDIA/DLSS.git target/sdk/DLSS
 git clone --depth 1 --branch v1.4.328 https://github.com/KhronosGroup/Vulkan-Headers.git target/sdk/vulkan
 cargo build --release --locked --features dlss
-cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.4.0 target/release/
+cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.9.1 target/release/
 ```
 
 ### Bildzeiten vergleichen

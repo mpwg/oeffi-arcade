@@ -71,7 +71,7 @@ mod tests {
             );
         }
         let (_, blocks) = partition(&mesh);
-        let vp = Mat4::perspective_rh(1.0, 1., 0.1, 150.);
+        let vp = glam::camera::rh::proj::directx::perspective(1.0, 1., 0.1, 150.);
         let visible: Vec<_> = blocks.iter().filter(|b| b.visible(vp)).collect();
         assert_eq!(visible.len(), 1);
         assert_eq!(visible[0].range.len(), 3);

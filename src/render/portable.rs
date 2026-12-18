@@ -9,7 +9,7 @@ pub struct Gpu {
 impl Gpu {
     pub fn new(_enable: bool) -> Self {
         Self {
-            instance: Instance::new(&super::descriptor()),
+            instance: Instance::new(super::descriptor()),
         }
     }
     pub fn device(&self, adapter: &Adapter) -> Result<(Device, Queue, Upscaler)> {

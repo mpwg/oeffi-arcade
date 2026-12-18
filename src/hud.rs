@@ -432,12 +432,14 @@ impl Hud {
             .get_mut(&egui::ViewportId::ROOT)
             .unwrap()
             .native_pixels_per_point = Some(zoom);
-        let output = self.ctx.run(input, |ctx| {
+        let mut output = self.ctx.run_pass(input, |ctx| {
             paint(&ctx.debug_painter(), play, dims.x, dims.y)
         });
         let shapes = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         for (id, delta) in &output.textures_delta.set {
-            self.gpu.update_texture(device, queue, *id, delta);
+            for piece in delta {
+                self.gpu.update_texture(device, queue, *id, piece);
+            }
         }
         let screen = ScreenDescriptor {
             size_in_pixels: size,
@@ -466,6 +468,7 @@ impl Hud {
         for id in &output.textures_delta.free {
             self.gpu.free_texture(id);
         }
+        output.textures_delta.clear();
     }
 }
 
@@ -519,14 +522,11 @@ mod tests {
     use super::*;
 
     fn painted(play: &Play) -> Vec<Shape> {
-        egui::Context::default()
-            .run(Default::default(), |ctx| {
-                paint(&ctx.debug_painter(), play, 1280., 720.)
-            })
-            .shapes
-            .into_iter()
-            .map(|s| s.shape)
-            .collect()
+        let mut output = egui::Context::default().run_pass(Default::default(), |ctx| {
+            paint(&ctx.debug_painter(), play, 1280., 720.)
+        });
+        output.textures_delta.clear();
+        output.shapes.into_iter().map(|s| s.shape).collect()
     }
 
     #[test]

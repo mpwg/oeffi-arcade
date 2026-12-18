@@ -206,6 +206,7 @@ impl Screen {
             format: gfx.format,
             width: size.width,
             height: size.height,
+            color_space: wgpu::SurfaceColorSpace::Auto,
             present_mode: wgpu::PresentMode::Fifo,
             desired_maximum_frame_latency: 2,
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
@@ -258,13 +259,16 @@ impl Screen {
         }
         menu.read_renderer(&self.gfx);
         let frame = match self.surface.get_current_texture() {
-            Ok(frame) => frame,
-            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(&self.gfx.device, &self.config);
                 return Ok(());
             }
-            Err(wgpu::SurfaceError::Timeout) => return Ok(()),
-            Err(err) => return Err(err.into()),
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Ok(());
+            }
+            wgpu::CurrentSurfaceTexture::Validation => anyhow::bail!("Ungültige Fensterausgabe"),
         };
         let encoder = play.draw(
             &mut self.gfx,
@@ -272,7 +276,7 @@ impl Screen {
         );
         self.gfx.queue.submit([encoder.finish()]);
         self.window.pre_present_notify();
-        frame.present();
+        self.gfx.queue.present(frame);
         Ok(())
     }
 }
@@ -455,7 +459,9 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => events.exit(),
-            WindowEvent::Focused(f) if self.smoke.is_none() => {
+            // Systemereignisse dürfen die simulierten Tasten nicht freigeben.
+            _ if self.smoke.is_some() && !matches!(event, WindowEvent::RedrawRequested) => {}
+            WindowEvent::Focused(f) => {
                 if !f {
                     self.play.keys.held.clear();
                     self.play.cancel_pointer();

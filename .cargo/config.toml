@@ -1,0 +1,4 @@
+# Nur für das optionale DLSS-Feature. Externe SDK-Pfade haben Vorrang.
+[env]
+DLSS_SDK = { value = "target/sdk/DLSS", relative = true }
+VULKAN_SDK = { value = "target/sdk/vulkan", relative = true }

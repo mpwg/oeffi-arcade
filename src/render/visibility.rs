@@ -25,7 +25,7 @@ impl Block {
 /// Dadurch bleiben lange Bordsteine auch am Bildrand sichtbar.
 pub(super) fn partition(mesh: &Mesh) -> (Vec<u32>, Vec<Block>) {
     let mut groups = BTreeMap::new();
-    for (i, face) in mesh.vertices.chunks_exact(3).enumerate() {
+    for (i, face) in mesh.vertices.as_chunks::<3>().0.iter().enumerate() {
         let p = face.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / (3. * 32.);
         groups
             .entry((p.x.floor() as i32, p.z.floor() as i32))
@@ -39,11 +39,11 @@ pub(super) fn partition(mesh: &Mesh) -> (Vec<u32>, Vec<Block>) {
         let mut min = Vec3::splat(f32::INFINITY);
         let mut max = -min;
         for i in faces {
-            for j in i * 3..i * 3 + 3 {
-                let p = Vec3::from(mesh.vertices[j].position);
+            for (offset, vertex) in mesh.vertices.as_chunks::<3>().0[i].iter().enumerate() {
+                let p = Vec3::from(vertex.position);
                 min = min.min(p);
                 max = max.max(p);
-                indices.push(j as u32);
+                indices.push((i * 3 + offset) as u32);
             }
         }
         blocks.push(Block {

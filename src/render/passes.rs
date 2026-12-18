@@ -1,0 +1,185 @@
+use super::*;
+
+pub(super) struct Passes {
+    pub cast: RenderPipeline,
+    pub scene: RenderPipeline,
+    pub moving: Option<RenderPipeline>,
+    pub mirror: Option<RenderPipeline>,
+    pub sky: RenderPipeline,
+    pub post: RenderPipeline,
+}
+
+impl Passes {
+    pub fn new(
+        device: &Device,
+        format: TextureFormat,
+        settings: Quality,
+        samples: u32,
+        temporal: bool,
+    ) -> Self {
+        let shader = device.create_shader_module(include_wgsl!("../city.wgsl"));
+        let layout = VertexBufferLayout {
+            array_stride: size_of::<Vertex>() as u64,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Uint32,3=>Float32x2],
+        };
+        let last = VertexBufferLayout {
+            array_stride: 12,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &vertex_attr_array![4=>Float32x3],
+        };
+        let pipeline = |vs: &str, fs: &str, sky: bool, main: bool| {
+            let mut targets = vec![];
+            if vs != "shadow_depth" {
+                targets.push(Some(ColorTargetState::from(HDR)));
+                if main && temporal {
+                    targets.push(Some(ColorTargetState::from(TextureFormat::Rg16Float)));
+                }
+            }
+            let mut buffers = vec![];
+            if !sky {
+                buffers.push(layout.clone());
+            }
+            if vs == "moving" {
+                buffers.push(last.clone());
+            }
+            device.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(vs),
+                layout: None,
+                vertex: VertexState {
+                    module: &shader,
+                    entry_point: Some(vs),
+                    compilation_options: Default::default(),
+                    buffers: &buffers,
+                },
+                fragment: Some(FragmentState {
+                    module: &shader,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    targets: &targets,
+                }),
+                primitive: Default::default(),
+                depth_stencil: Some(DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: !sky,
+                    depth_compare: CompareFunction::LessEqual,
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: MultisampleState {
+                    count: if main { samples } else { 1 },
+                    ..Default::default()
+                },
+                multiview: None,
+                cache: None,
+            })
+        };
+        let scene = pipeline(
+            "vertex",
+            if temporal { "pixel_temporal" } else { "pixel" },
+            false,
+            true,
+        );
+        let moving = temporal.then(|| pipeline("moving", "pixel_temporal", false, true));
+        let sky = pipeline(
+            "sky_vertex",
+            if temporal { "sky_temporal" } else { "sky" },
+            true,
+            true,
+        );
+        let mirror = settings
+            .reflect()
+            .then(|| pipeline("mirror", "mirror_pixel", false, false));
+        let cast = pipeline("shadow_depth", "cutout", false, false);
+        let post_shader = device.create_shader_module(include_wgsl!("../finish.wgsl"));
+        let post = device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("Farbwiedergabe"),
+            layout: None,
+            vertex: VertexState {
+                module: &post_shader,
+                entry_point: Some("fullscreen"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(FragmentState {
+                module: &post_shader,
+                entry_point: Some(if settings == Quality::Tablet {
+                    "portable"
+                } else {
+                    "cinema"
+                }),
+                compilation_options: Default::default(),
+                targets: &[Some(ColorTargetState::from(format))],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
+        Self {
+            cast,
+            scene,
+            moving,
+            mirror,
+            sky,
+            post,
+        }
+    }
+}
+
+pub(super) fn group(
+    device: &Device,
+    pipe: &RenderPipeline,
+    resources: &[BindingResource<'_>],
+) -> BindGroup {
+    let entries = resources
+        .iter()
+        .enumerate()
+        .map(|(i, r)| BindGroupEntry {
+            binding: i as u32,
+            resource: r.clone(),
+        })
+        .collect::<Vec<_>>();
+    device.create_bind_group(&BindGroupDescriptor {
+        label: None,
+        layout: &pipe.get_bind_group_layout(0),
+        entries: &entries,
+    })
+}
+
+pub(super) fn attachment<'a>(
+    view: &'a TextureView,
+    resolve: Option<&'a TextureView>,
+) -> Option<RenderPassColorAttachment<'a>> {
+    Some(RenderPassColorAttachment {
+        view,
+        resolve_target: resolve,
+        ops: Operations {
+            load: LoadOp::Clear(Color::TRANSPARENT),
+            store: if resolve.is_some() {
+                StoreOp::Discard
+            } else {
+                StoreOp::Store
+            },
+        },
+        depth_slice: None,
+    })
+}
+pub(super) fn depth(
+    view: &TextureView,
+    read: bool,
+) -> Option<RenderPassDepthStencilAttachment<'_>> {
+    Some(RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(Operations {
+            load: LoadOp::Clear(1.),
+            store: if read {
+                StoreOp::Store
+            } else {
+                StoreOp::Discard
+            },
+        }),
+        stencil_ops: None,
+    })
+}

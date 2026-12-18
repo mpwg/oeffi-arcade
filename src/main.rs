@@ -1,4 +1,6 @@
 mod architecture;
+#[cfg(test)]
+mod benchmark;
 mod controls;
 mod hud;
 mod render;
@@ -13,7 +15,7 @@ use oeffi_arcade::{
     route::Route,
     vehicle,
 };
-use render::{Renderer, View};
+use render::{Gpu, Quality, Renderer, View};
 use std::{sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
@@ -108,13 +110,6 @@ impl Play {
 
     fn draw(&self, gfx: &mut Renderer, output: &wgpu::TextureView) -> wgpu::CommandEncoder {
         let mut objects = Mesh::default();
-        oeffi_arcade::life::draw(
-            &mut objects,
-            &self.route,
-            &self.game,
-            self.time,
-            &self.traffic,
-        );
         vehicle::draw(
             &mut objects,
             &self.game.bus,
@@ -122,6 +117,13 @@ impl Play {
             self.keys.cockpit,
             self.brake,
             self.game.wheel_travel,
+        );
+        oeffi_arcade::life::draw(
+            &mut objects,
+            &self.route,
+            &self.game,
+            self.time,
+            &self.traffic,
         );
         let zone = self.game.zone(&self.route);
         let marking = (!self.game.finished).then(|| (zone, zone.in_position(&self.game.bus)));
@@ -146,15 +148,21 @@ struct Screen {
     focused: bool,
 }
 impl Screen {
-    fn new(events: &ActiveEventLoop, route: &Route) -> Result<Self> {
+    fn new(events: &ActiveEventLoop, route: &Route, options: Options) -> Result<Self> {
         let attrs = Window::default_attributes()
             .with_title("Öffi Arcade   ·   13A   Wien")
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         let window = Arc::new(events.create_window(attrs)?);
-        let instance = render::instance();
-        let surface = instance.create_surface(Arc::clone(&window))?;
+        let instance = Gpu::new(options.dlss);
+        let surface = instance.instance.create_surface(Arc::clone(&window))?;
         let size = window.inner_size();
-        let gfx = Renderer::new(&instance, Some(&surface), size.into(), &world::city(route))?;
+        let gfx = Renderer::for_route(
+            &instance,
+            Some(&surface),
+            size.into(),
+            route,
+            options.quality,
+        )?;
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: gfx.format,
@@ -206,7 +214,14 @@ impl Screen {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Options {
+    quality: Option<Quality>,
+    dlss: bool,
+}
+
 struct App {
+    options: Options,
     play: Play,
     screen: Option<Screen>,
     pad: Option<Pad>,
@@ -272,7 +287,7 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, events: &ActiveEventLoop) {
-        match Screen::new(events, &self.play.route) {
+        match Screen::new(events, &self.play.route, self.options) {
             Ok(screen) => {
                 screen.window.request_redraw();
                 self.screen = Some(screen);
@@ -349,7 +364,30 @@ impl ApplicationHandler for App {
 }
 
 fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    let mut quality = None;
+    let mut dlss = cfg!(all(
+        feature = "dlss",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ));
+    for a in &args {
+        match a.as_str() {
+            "--grafik=tablet" => quality = Some(Quality::Tablet),
+            "--grafik=mittel" => quality = Some(Quality::Mittel),
+            "--grafik=hoch" => quality = Some(Quality::Hoch),
+            "--ohne-dlss" => dlss = false,
+            s if s.starts_with("--grafik=") => {
+                anyhow::bail!("Grafikprofil unbekannt. Verwende tablet, mittel oder hoch.")
+            }
+            _ => {}
+        }
+    }
+    args.retain(|a| !a.starts_with("--grafik=") && a != "--ohne-dlss");
+    let options = Options {
+        quality,
+        dlss: dlss && !matches!(quality, Some(Quality::Tablet | Quality::Mittel)),
+    };
     if let [flag, mode, path] = args.as_slice()
         && flag == "--capture"
     {
@@ -362,8 +400,20 @@ fn main() -> Result<()> {
             play.game.bus.speed = 6.;
             play.keys.pad = true;
         }
-        let city = world::city(&play.route);
-        let mut gfx = Renderer::new(&render::instance(), None, [1280, 720], &city)?;
+        let mut gfx = Renderer::for_route(
+            &Gpu::new(options.dlss),
+            None,
+            [1280, 720],
+            &play.route,
+            quality,
+        )?;
+        if gfx.dlss_active() {
+            let image = gfx.canvas();
+            for _ in 0..12 {
+                let encoder = play.draw(&mut gfx, &image.create_view(&Default::default()));
+                gfx.queue.submit([encoder.finish()]);
+            }
+        }
         let image = gfx.canvas();
         let encoder = play.draw(&mut gfx, &image.create_view(&Default::default()));
         return gfx.save(encoder, &image, path);
@@ -378,6 +428,7 @@ fn main() -> Result<()> {
         .map_err(|e| eprintln!("Controller nicht verfügbar: {e}"))
         .ok();
     let mut app = App {
+        options,
         screen: None,
         play,
         pad,

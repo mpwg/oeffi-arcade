@@ -1,3 +1,16 @@
+mod passes;
+mod quality;
+mod targets;
+#[cfg(all(feature = "dlss", target_os = "linux", target_arch = "x86_64"))]
+mod upscale;
+#[cfg(not(all(feature = "dlss", target_os = "linux", target_arch = "x86_64")))]
+#[path = "render/portable.rs"]
+mod upscale;
+use passes::{Passes, attachment, depth, group};
+pub use quality::Quality;
+use targets::Targets;
+pub use upscale::Gpu;
+use upscale::Upscaler;
 mod visibility;
 use anyhow::{Context, Result};
 use glam::{Mat4, Vec3};
@@ -7,9 +20,9 @@ use oeffi_arcade::{
 };
 use wgpu::{util::DeviceExt, *};
 
-const MSAA: u32 = 4;
+const HDR: TextureFormat = TextureFormat::Rgba16Float;
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
-type SceneUniform = [[f32; 4]; 16];
+type SceneUniform = [[f32; 4]; 22];
 
 pub struct View {
     pub eye: Vec3,
@@ -56,22 +69,63 @@ pub struct Renderer {
     pub device: Device,
     pub queue: Queue,
     pub format: TextureFormat,
+    pub size: [u32; 2],
+    pub quality: Quality,
+    adapter: Adapter,
     uniform: Buffer,
-    scene: RenderPipeline,
-    sky: RenderPipeline,
-    cast: RenderPipeline,
-    camera: BindGroup,
-    light: BindGroup,
-    sun_map: TextureView,
-    color: TextureView,
-    depth: TextureView,
+    pipes: Passes,
+    targets: Targets,
+    sun: TextureView,
+    sky: BindGroup,
+    cast: BindGroup,
+    reflection: Option<BindGroup>,
     city: Batch,
     indices: Buffer,
     blocks: Vec<visibility::Block>,
     objects: Batch,
-    pub size: [u32; 2],
+    up: Upscaler,
+    previous: Option<(Mat4, Vec3, Vec3)>,
+    motion: Motion,
+    frame: u32,
 }
 
+#[derive(Default)]
+struct Motion {
+    buffer: Option<Buffer>,
+    previous: Vec<Vertex>,
+    positions: Vec<[f32; 3]>,
+}
+
+impl Motion {
+    fn upload(&mut self, device: &Device, queue: &Queue, objects: &Mesh, reset: bool) {
+        self.positions.clear();
+        // Stabile Eckpunktreihenfolge der beweglichen Objekte nutzen. Bei
+        // Türwechseln und wechselnden Fahrgastzahlen fragliche Zuordnungen verwerfen.
+        for (i, v) in objects.vertices.iter().enumerate() {
+            let old = self.previous.get(i).filter(|old| {
+                !reset
+                    && v.color == old.color
+                    && Vec3::from(v.position).distance_squared(Vec3::from(old.position)) < 3.
+            });
+            self.positions.push(old.unwrap_or(v).position);
+        }
+        let bytes = bytemuck::cast_slice(&self.positions);
+        if self
+            .buffer
+            .as_ref()
+            .is_none_or(|b| b.size() < bytes.len() as u64)
+        {
+            self.buffer = Some(device.create_buffer(&BufferDescriptor {
+                label: Some("Vorige Positionen"),
+                size: (bytes.len() as u64).next_power_of_two().max(16),
+                usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        queue.write_buffer(self.buffer.as_ref().unwrap(), 0, bytes);
+        self.previous.clone_from(&objects.vertices);
+    }
+}
 fn extent([width, height]: [u32; 2]) -> Extent3d {
     Extent3d {
         width,
@@ -98,31 +152,59 @@ fn texture(
     })
 }
 
-fn attachment(device: &Device, size: [u32; 2], format: TextureFormat) -> TextureView {
-    texture(device, size, format, MSAA, TextureUsages::empty()).create_view(&Default::default())
-}
-
-pub fn instance() -> Instance {
-    Instance::new(&InstanceDescriptor {
+fn descriptor() -> InstanceDescriptor {
+    InstanceDescriptor {
         backends: Backends::VULKAN,
         ..Default::default()
-    })
+    }
 }
+#[cfg(test)]
+pub fn instance() -> Gpu {
+    Gpu::new(false)
+}
+
 impl Renderer {
+    #[cfg(test)]
     pub fn new(
-        instance: &Instance,
+        gpu: &Gpu,
         surface: Option<&Surface<'_>>,
         size: [u32; 2],
         city: &Mesh,
     ) -> Result<Self> {
-        let adapter = pollster::block_on(instance.request_adapter(&RequestAdapterOptions {
+        Self::create(gpu, surface, size, Some(Quality::Hoch), |_| city)
+    }
+
+    pub fn for_route(
+        gpu: &Gpu,
+        surface: Option<&Surface<'_>>,
+        size: [u32; 2],
+        route: &oeffi_arcade::route::Route,
+        quality: Option<Quality>,
+    ) -> Result<Self> {
+        Self::create(gpu, surface, size, quality, |q| {
+            if q == Quality::Tablet {
+                crate::world::city_light(route)
+            } else {
+                crate::world::city(route)
+            }
+        })
+    }
+
+    fn create<T: std::borrow::Borrow<Mesh>>(
+        gpu: &Gpu,
+        surface: Option<&Surface<'_>>,
+        size: [u32; 2],
+        quality: Option<Quality>,
+        make_city: impl FnOnce(Quality) -> T,
+    ) -> Result<Self> {
+        let adapter = pollster::block_on(gpu.instance.request_adapter(&RequestAdapterOptions {
             compatible_surface: surface,
             power_preference: PowerPreference::HighPerformance,
             ..Default::default()
         }))
         .context("Kein passendes Vulkan-Gerät gefunden")?;
         let info = adapter.get_info();
-        println!("Öffi Arcade · {} · {:?}", info.name, info.backend);
+        let quality = quality.unwrap_or_else(|| Quality::automatic(info.device_type));
         let format = match surface {
             None => TextureFormat::Rgba8Unorm,
             Some(s) => s
@@ -132,136 +214,151 @@ impl Renderer {
                 .find(|f| matches!(f, TextureFormat::Bgra8Unorm | TextureFormat::Rgba8Unorm))
                 .context("Kein 8-Bit-Fensterformat")?,
         };
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&DeviceDescriptor::default()))?;
-        let shader = device.create_shader_module(include_wgsl!("city.wgsl"));
-        let layout = VertexBufferLayout {
-            array_stride: size_of::<Vertex>() as u64,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Uint32,3=>Float32x2],
-        };
-        let pipeline = |vs: &str, fs: Option<&str>, sky: bool| {
-            let targets = [Some(ColorTargetState::from(format))];
-            device.create_render_pipeline(&RenderPipelineDescriptor {
-                label: Some(vs),
-                layout: None,
-                vertex: VertexState {
-                    module: &shader,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers: if sky {
-                        &[]
-                    } else {
-                        std::slice::from_ref(&layout)
-                    },
-                },
-                fragment: fs.map(|name| FragmentState {
-                    module: &shader,
-                    entry_point: Some(name),
-                    compilation_options: Default::default(),
-                    targets: if vs == "shadow_depth" { &[] } else { &targets },
-                }),
-                primitive: Default::default(),
-                depth_stencil: Some(DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: !sky,
-                    depth_compare: CompareFunction::LessEqual,
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: MultisampleState {
-                    count: if vs != "shadow_depth" { MSAA } else { 1 },
-                    ..Default::default()
-                },
-                multiview: None,
-                cache: None,
-            })
-        };
-        let scene = pipeline("vertex", Some("pixel"), false);
-        let sky = pipeline("sky_vertex", Some("sky"), true);
-        let cast = pipeline("shadow_depth", Some("cutout"), false);
+        let (device, queue, mut up) = gpu.device(&adapter)?;
+        if quality == Quality::Hoch {
+            up.resize(&device, &queue, size);
+        }
         let uniform = device.create_buffer(&BufferDescriptor {
-            label: None,
+            label: Some("Kamera und Licht"),
             size: size_of::<SceneUniform>() as u64,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let sun_map = texture(
+        let sun = texture(
             &device,
-            [2048, 2048],
+            [quality.shadow(); 2],
             DEPTH,
             1,
             TextureUsages::TEXTURE_BINDING,
         )
         .create_view(&Default::default());
-        let sampler = device.create_sampler(&SamplerDescriptor {
-            compare: Some(CompareFunction::LessEqual),
-            min_filter: FilterMode::Linear,
-            mag_filter: FilterMode::Linear,
-            ..Default::default()
-        });
-        let u = BindGroupEntry {
-            binding: 0,
-            resource: uniform.as_entire_binding(),
-        };
-        let light = device.create_bind_group(&BindGroupDescriptor {
-            label: None,
-            layout: &cast.get_bind_group_layout(0),
-            entries: std::slice::from_ref(&u),
-        });
-        let camera = device.create_bind_group(&BindGroupDescriptor {
-            label: None,
-            layout: &scene.get_bind_group_layout(0),
-            entries: &[
-                u,
-                BindGroupEntry {
-                    binding: 1,
-                    resource: BindingResource::TextureView(&sun_map),
-                },
-                BindGroupEntry {
-                    binding: 2,
-                    resource: BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-        let color = attachment(&device, size, format);
-        let depth = attachment(&device, size, DEPTH);
-        let (indices, blocks) = visibility::partition(city);
+        let active = up.resolution().is_some();
+        let pipes = Passes::new(
+            &device,
+            format,
+            quality,
+            if active { 1 } else { quality.samples() },
+            active,
+        );
+        let targets = Targets::new(
+            &device,
+            &pipes,
+            &uniform,
+            &sun,
+            quality,
+            size,
+            up.resolution(),
+        );
+        let sky = group(&device, &pipes.sky, &[uniform.as_entire_binding()]);
+        let cast = group(&device, &pipes.cast, &[uniform.as_entire_binding()]);
+        let reflection = pipes
+            .mirror
+            .as_ref()
+            .map(|p| group(&device, p, &[uniform.as_entire_binding()]));
+        let storage = make_city(quality);
+        let mesh = storage.borrow();
+        let (indices, blocks) = visibility::partition(mesh);
         let indices = device.create_buffer_init(&util::BufferInitDescriptor {
             label: Some("Stadtblöcke"),
             contents: bytemuck::cast_slice(&indices),
             usage: BufferUsages::INDEX,
         });
-        let city = Batch::new(&device, city);
+        let city = Batch::new(&device, mesh);
         let objects = Batch::new(&device, &Mesh::default());
+        println!(
+            "Öffi Arcade · {} · {:?} · {quality:?} · {} × {} → {} × {} · {} · {} Dreiecke",
+            info.name,
+            info.backend,
+            targets.internal[0],
+            targets.internal[1],
+            size[0],
+            size[1],
+            if active { "DLSS Quality" } else { "Standard" },
+            city.count / 3
+        );
         Ok(Self {
             hud: crate::hud::Hud::new(&device, format),
             device,
             queue,
             format,
+            size,
+            quality,
+            adapter,
             uniform,
-            scene,
+            pipes,
+            targets,
+            sun,
             sky,
             cast,
-            camera,
-            light,
-            sun_map,
-            color,
-            depth,
+            reflection,
             city,
             indices,
             blocks,
             objects,
-            size,
+            up,
+            previous: None,
+            motion: Motion::default(),
+            frame: 0,
         })
     }
 
+    pub fn dlss_active(&self) -> bool {
+        self.up.resolution().is_some()
+    }
+
     pub fn resize(&mut self, size: [u32; 2]) {
-        if size != self.size {
-            self.color = attachment(&self.device, size, self.format);
-            self.depth = attachment(&self.device, size, DEPTH);
-            self.size = size;
+        self.size = size;
+        self.previous = None;
+        if self.quality == Quality::Hoch {
+            self.up.resize(&self.device, &self.queue, size);
         }
+        let active = self.dlss_active();
+        if self.pipes.moving.is_some() != active {
+            self.pipes = Passes::new(
+                &self.device,
+                self.format,
+                self.quality,
+                if active { 1 } else { self.quality.samples() },
+                active,
+            );
+            let bind = |pipe: &RenderPipeline| {
+                group(&self.device, pipe, &[self.uniform.as_entire_binding()])
+            };
+            self.cast = bind(&self.pipes.cast);
+            self.sky = bind(&self.pipes.sky);
+            self.reflection = self.pipes.mirror.as_ref().map(bind);
+        }
+        self.targets = Targets::new(
+            &self.device,
+            &self.pipes,
+            &self.uniform,
+            &self.sun,
+            self.quality,
+            size,
+            self.up.resolution(),
+        );
+    }
+
+    fn geometry(&self, pass: &mut RenderPass<'_>, vp: Mat4, main: bool) {
+        pass.set_vertex_buffer(0, self.city.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
+        for b in &self.blocks {
+            if b.visible(vp) {
+                pass.draw_indexed(b.range.clone(), 0, 0..1);
+            }
+        }
+        if main
+            && let (Some(p), Some(t), Some(m)) = (
+                &self.pipes.moving,
+                &self.targets.temporal,
+                &self.motion.buffer,
+            )
+        {
+            pass.set_pipeline(p);
+            pass.set_bind_group(0, &t.moving, &[]);
+            pass.set_vertex_buffer(1, m.slice(..));
+        }
+        self.objects.draw(pass);
     }
 
     pub fn draw(
@@ -273,17 +370,40 @@ impl Renderer {
     ) -> CommandEncoder {
         self.objects.update(&self.device, &self.queue, objects);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let [w, h] = self.size;
-        let vp = Mat4::perspective_rh(view.fov, w as f32 / h as f32, 0.07, 400.)
+        let [w, h] = self.targets.internal.map(|x| x as f32);
+        let jitter = self.up.jitter(self.frame, self.targets.internal);
+        self.frame = self.frame.wrapping_add(1);
+        let vp = Mat4::perspective_rh(view.fov, w / h, 0.12, 400.)
             * Mat4::look_at_rh(view.eye, view.target, Vec3::Y);
-        let sun = Vec3::new(-0.45, 0.87, -0.23).normalize();
-        let focus = view.target.with_y(0.);
-        let shadow = Mat4::orthographic_rh(-78., 78., -78., 78., 1., 250.)
+        let axis = (view.target - view.eye).normalize();
+        let reset = self
+            .previous
+            .is_none_or(|(_, eye, f)| eye.distance(view.eye) > 4. || f.dot(axis) < 0.85);
+        let last = if reset { vp } else { self.previous.unwrap().0 };
+        self.previous = Some((vp, view.eye, axis));
+        if self.targets.temporal.is_some() {
+            self.motion
+                .upload(&self.device, &self.queue, objects, reset);
+        }
+        let shift = Vec3::new(2. * jitter[0] / w, -2. * jitter[1] / h, 0.);
+        let render_vp = Mat4::from_translation(shift) * vp;
+        let sun = Vec3::new(-0.355, 0.61, 0.76).normalize();
+        let focus = view.target.with_y(0.) + Vec3::new(axis.x, 0., axis.z) * 13.;
+        let radius = if self.quality == Quality::Tablet {
+            39.
+        } else {
+            66.
+        };
+        let light = Mat4::orthographic_rh(-radius, radius, -radius, radius, 1., 250.)
             * Mat4::look_at_rh(focus + sun * 116., focus, Vec3::Y);
+        // Das Schattenraster bei langsamer Fahrt an festen Weltpixeln ausrichten.
+        let unit = 2. / self.quality.shadow() as f32;
+        let offset = (light.w_axis.truncate() / unit).round() * unit - light.w_axis.truncate();
+        let light = Mat4::from_translation(offset.with_z(0.)) * light;
         let mut matrix = SceneUniform::default();
-        matrix[0..4].copy_from_slice(&vp.to_cols_array_2d());
-        matrix[4..8].copy_from_slice(&vp.inverse().to_cols_array_2d());
-        matrix[8..12].copy_from_slice(&shadow.to_cols_array_2d());
+        matrix[0..4].copy_from_slice(&render_vp.to_cols_array_2d());
+        matrix[4..8].copy_from_slice(&render_vp.inverse().to_cols_array_2d());
+        matrix[8..12].copy_from_slice(&light.to_cols_array_2d());
         matrix[12] = view.eye.extend(1.).to_array();
         matrix[13] = sun.extend(0.).to_array();
         if let Some((zone, inside)) = marking {
@@ -295,59 +415,90 @@ impl Renderer {
                 0.,
             ];
         }
+        matrix[16..20].copy_from_slice(&last.to_cols_array_2d());
+        matrix[20] = [w, h, jitter[0], jitter[1]];
+        matrix[21] = [
+            f32::from(self.quality.reflect()),
+            f32::from(self.quality == Quality::Tablet),
+            unit / 2.,
+            0.,
+        ];
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&matrix));
-        let sun_vp = shadow;
-        for shadow in [true, false] {
-            let colors = [Some(RenderPassColorAttachment {
-                view: &self.color,
-                resolve_target: Some(output),
-                ops: Operations {
-                    load: LoadOp::Clear(Color::BLACK),
-                    store: StoreOp::Discard,
-                },
-                depth_slice: None,
-            })];
+        let t = &self.targets;
+        {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-                label: None,
-                color_attachments: if shadow { &[] } else { &colors },
-                depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
-                    view: if shadow { &self.sun_map } else { &self.depth },
-                    depth_ops: Some(Operations {
-                        load: LoadOp::Clear(1.),
-                        store: StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
+                label: Some("Sonne"),
+                depth_stencil_attachment: depth(&self.sun, true),
                 ..Default::default()
             });
-            pass.set_pipeline(if shadow { &self.cast } else { &self.scene });
-            pass.set_bind_group(0, if shadow { &self.light } else { &self.camera }, &[]);
-            pass.set_vertex_buffer(0, self.city.vertices.slice(..));
-            pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
-            for block in &self.blocks {
-                if block.visible(if shadow { sun_vp } else { vp }) {
-                    pass.draw_indexed(block.range.clone(), 0, 0..1);
-                }
-            }
-            self.objects.draw(&mut pass);
-            if !shadow {
-                pass.set_pipeline(&self.sky);
-                let sky_group = self.device.create_bind_group(&BindGroupDescriptor {
-                    label: None,
-                    layout: &self.sky.get_bind_group_layout(0),
-                    entries: &[BindGroupEntry {
-                        binding: 0,
-                        resource: self.uniform.as_entire_binding(),
-                    }],
-                });
-                pass.set_bind_group(0, &sky_group, &[]);
-                pass.draw(0..3, 0..1);
-            }
+            pass.set_pipeline(&self.pipes.cast);
+            pass.set_bind_group(0, &self.cast, &[]);
+            self.geometry(&mut pass, light, false);
+        }
+        if let (Some(pipe), Some(group)) = (&self.pipes.mirror, &self.reflection) {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Spiegelung"),
+                color_attachments: &[attachment(&t.mirror, None)],
+                depth_stencil_attachment: depth(&t.mirror_depth, false),
+                ..Default::default()
+            });
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, group, &[]);
+            self.geometry(
+                &mut pass,
+                vp * Mat4::from_scale(Vec3::new(1., -1., 1.)),
+                false,
+            );
+        }
+        {
+            let target = match &t.multi {
+                Some(m) => attachment(m, Some(&t.hdr)),
+                None => attachment(&t.hdr, None),
+            };
+            let colors = [
+                target,
+                t.temporal
+                    .as_ref()
+                    .and_then(|dl| attachment(&dl.velocity, None)),
+            ];
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Wien"),
+                color_attachments: &colors[..if t.temporal.is_some() { 2 } else { 1 }],
+                depth_stencil_attachment: depth(&t.depth, t.temporal.is_some()),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipes.scene);
+            pass.set_bind_group(0, &t.scene, &[]);
+            self.geometry(&mut pass, vp, true);
+            pass.set_pipeline(&self.pipes.sky);
+            pass.set_bind_group(0, &self.sky, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        let mut finish = &t.finish;
+        if let Some(dl) = &t.temporal
+            && self.up.apply(
+                &mut encoder,
+                &self.adapter,
+                [&t.hdr, &t.depth, &dl.velocity, &dl.output],
+                jitter,
+                reset,
+            )
+        {
+            finish = &dl.finish;
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Tonwerte"),
+                color_attachments: &[attachment(output, None)],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipes.post);
+            pass.set_bind_group(0, finish, &[]);
+            pass.draw(0..3, 0..1);
         }
         encoder
     }
-
     pub fn canvas(&self) -> Texture {
         texture(
             &self.device,
@@ -404,6 +555,55 @@ impl Renderer {
 mod tests {
     use super::*;
     #[test]
+    fn wet_street_reflects_the_scene_above_it_and_survives_resize() {
+        let mut scene = Mesh::default();
+        scene.quad(
+            Vec3::new(-8., 0., 6.),
+            Vec3::new(8., 0., 6.),
+            Vec3::new(8., 0., -8.),
+            Vec3::new(-8., 0., -8.),
+            oeffi_arcade::mesh::ASPHALT | 0x747477,
+        );
+        let mut renderer = Renderer::new(&instance(), None, [320, 180], &scene).unwrap();
+        renderer.resize([480, 270]);
+        let mut render = |objects: &Mesh| {
+            let image = renderer.canvas();
+            let view = View {
+                eye: Vec3::new(0., 2., 5.),
+                target: Vec3::new(0., 0.5, 0.),
+                fov: 0.96,
+            };
+            let enc = renderer.draw(&image.create_view(&Default::default()), view, objects, None);
+            let path =
+                std::env::temp_dir().join(format!("oeffi-wasser-{}.png", std::process::id()));
+            renderer.save(enc, &image, path.to_str().unwrap()).unwrap();
+            let mut reader =
+                png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
+                    .read_info()
+                    .unwrap();
+            let mut bytes = vec![0; reader.output_buffer_size().unwrap()];
+            reader.next_frame(&mut bytes).unwrap();
+            std::fs::remove_file(path).unwrap();
+            bytes
+        };
+        let mut m = Mesh::default();
+
+        let dry = render(&m);
+        m.cuboid(
+            Vec3::new(0., 1.5, -1.),
+            Vec3::new(3., 2.8, 0.2),
+            0.,
+            0x01ff1608,
+        );
+        let wet = render(&m);
+        let n = (190..248)
+            .flat_map(|y| (178..302).map(move |x| (y * 480 + x) * 4))
+            .filter(|&i| i16::from(wet[i]) - i16::from(dry[i]) > 12 && wet[i] > wet[i + 1])
+            .count();
+        assert!(n > 220, "Keine rote Reflexion auf dem Boden ({n})");
+    }
+
+    #[test]
     fn canopy_has_real_gaps_for_sky_and_sunlight() {
         let mut scene = Mesh::default();
         scene.leaf_card(
@@ -436,7 +636,9 @@ mod tests {
         reader.next_frame(&mut bytes).unwrap();
         std::fs::remove_file(path).unwrap();
         let leaf = bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|c| c[1] > c[2].saturating_add(12))
             .count();
         assert!((3500..20500).contains(&leaf), "{leaf} Laubpixel von 25600");

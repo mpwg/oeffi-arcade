@@ -2,6 +2,14 @@ use glam::{Vec2, Vec3};
 use oeffi_arcade::{mesh::*, route::Route};
 
 pub fn city(route: &Route) -> Mesh {
+    build(route, false)
+}
+
+pub fn city_light(route: &Route) -> Mesh {
+    build(route, true)
+}
+
+fn build(route: &Route, light: bool) -> Mesh {
     let mut m = Mesh::default();
     let ground = |x, z| Vec3::new(x, -0.025, z);
     m.quad(
@@ -24,10 +32,19 @@ pub fn city(route: &Route) -> Mesh {
             0xd3cabe,
         );
     }
+    let house_mesh = if light {
+        crate::architecture::build_light
+    } else {
+        crate::architecture::build
+    };
     for house in &route.buildings {
-        crate::architecture::build(&mut m, house, route);
+        house_mesh(&mut m, house, route);
     }
-    oeffi_arcade::street::dress(&mut m, route);
+    if light {
+        oeffi_arcade::street::dress_light(&mut m, route);
+    } else {
+        oeffi_arcade::street::dress(&mut m, route);
+    }
     for (i, &s) in route.at.iter().enumerate() {
         let (p, f) = route.frame(s);
         station(&mut m, p, f, i);

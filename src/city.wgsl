@@ -1,20 +1,24 @@
 struct Camera {
     vp:mat4x4f, inv:mat4x4f, light:mat4x4f, eye:vec4f, sun:vec4f,
-    stop:vec4f, zone:vec4f
+    stop:vec4f, zone:vec4f, prev:mat4x4f, screen:vec4f, options:vec4f
 }
 @group(0) @binding(0) var<uniform> cam:Camera;
 @group(0) @binding(1) var depth:texture_depth_2d;
 @group(0) @binding(2) var shadows:sampler_comparison;
+
+@group(0) @binding(3) var water:texture_2d<f32>;
+@group(0) @binding(4) var filtering:sampler;
 
 struct Pixel {
     @builtin(position) clip:vec4f,
     @location(0) pos:vec3f,
     @location(1) normal:vec3f,
     @location(2) @interpolate(flat) color:u32,
-    @location(3) uv:vec2f
+    @location(3) uv:vec2f,
+    @location(4) previous:vec4f
 }
 @vertex fn shadow_depth(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
-    return Pixel(cam.light*vec4f(p,1.),p,n,color,uv);
+    return Pixel(cam.light*vec4f(p,1.),p,n,color,uv,vec4f(0.));
 }
 @fragment fn cutout(i:Pixel) {
     if i.color>>24u==8u && leaf_mask(i.uv,i.pos)<0. {discard;}
@@ -23,7 +27,14 @@ struct Pixel {
     var o:Pixel;
     o.clip=cam.vp*vec4f(p,1.);
     o.pos=p; o.normal=normal; o.color=color; o.uv=uv;
+    o.previous=cam.prev*vec4f(p,1.);
     return o;
+}
+@vertex fn moving(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f,@location(4) old:vec3f)->Pixel {
+    return Pixel(cam.vp*vec4f(p,1.),p,n,color,uv,cam.prev*vec4f(old,1.));
+}
+@vertex fn mirror(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+    return Pixel(cam.vp*vec4f(p.x,-p.y,p.z,1.),p,n,color,uv,vec4f(0.));
 }
 fn hash(p:vec2f)->f32{
     var t=fract(vec3f(p.xyx)*vec3f(.1031,.1030,.0973));
@@ -38,7 +49,8 @@ fn noise(p:vec2f)->f32{
 // Überlappende Blattbüschel mit gezacktem Außenrand und Lichtlücken.
 fn leaf_mask(uv:vec2f,p:vec3f)->f32{
     let t=(uv-.5)*2.;
-    let detail=uv*10.+vec2f(p.x+p.z,p.y)*5.;
+    let basis=uv*10.+vec2f(p.x+p.z,p.y)*5.;
+    let detail=basis+.26*vec2f(sin(basis.y*1.72),cos(basis.x*1.33));
     let seed=hash(floor(detail));
     let local=fract(detail)-.5;
     let v=vec2f(seed-.5,.2);
@@ -49,10 +61,14 @@ fn leaf_mask(uv:vec2f,p:vec3f)->f32{
 }
 fn sky_color(dir:vec3f)->vec3f{
     let h=clamp(dir.y,0.,1.);
-    let ray=dir.xz/max(h+.09,.02)*2.8;
-    let cloud=smoothstep(.57,.84,noise(ray)*.62+noise(ray*2.7)*.28+noise(ray*6.)*.1);
-    let azure=mix(vec3f(.95,.92,.84),vec3f(.25,.55,.84),pow(h,.48));
-    return mix(azure,vec3f(1.,.975,.96),.78*cloud)+vec3f(1.,.82,.52)*pow(max(dot(dir,cam.sun.xyz),0.),15.)*.5;
+    let s=max(dot(dir,cam.sun.xyz),0.);
+    let rays=dir.xz/max(h+.085,.02)*vec2f(2.42,3.8);
+    let density=noise(rays)*.56+noise(rays*2.35)*.27+noise(rays*6.2)*.12+noise(rays*12.)*.05;
+    let cloud=smoothstep(.52,.77,density);
+    let blue=mix(vec3f(1.43,1.31,1.14),vec3f(.077,.29,.61),pow(h,.32));
+    let white=mix(vec3f(.56,.64,.78),vec3f(1.88,1.76,1.54),density);
+    let sun=vec3f(1.,.72,.38)*(pow(s,9.)*.8+pow(s,85.)*2.+pow(s,2200.)*9.+smoothstep(.99989,.99998,s)*42.);
+    return mix(blue,white,cloud)+sun*(1.-cloud*.7);
 }
 struct Sky { @builtin(position) pos:vec4f, @location(0) ray:vec3f }
 @vertex fn sky_vertex(@builtin(vertex_index) n:u32)->Sky{
@@ -61,22 +77,27 @@ struct Sky { @builtin(position) pos:vec4f, @location(0) ray:vec3f }
     return Sky(p,r.xyz-cam.eye.xyz*r.w);
 }
 @fragment fn sky(s:Sky)->@location(0) vec4f{
-    return vec4f(sky_color(normalize(s.ray)),1.);
+    return vec4f(sky_color(normalize(s.ray)),400.);
 }
 
 fn light_level(p:vec3f,n:vec3f)->f32{
-    let proj=cam.light*vec4f(p+n*.042,1.);
+    let proj=cam.light*vec4f(p+n*.058,1.);
     let q=proj.xy*vec2f(.5,-.5)+.5;
-    var visibility=0.;
-    for(var i=-1;i<=1;i++){
-        for(var j=-1;j<=1;j++){
-            visibility+=textureSampleCompareLevel(depth,shadows,q+vec2f(f32(i),f32(j))*.00038,proj.z-.00036);
-        }
-    }
     let extent=max(abs(proj.x),abs(proj.y));
-    return mix(visibility/9.,1.,smoothstep(.88,1.,extent));
+    let z=proj.z-.0004;
+    if extent>=1. {return .48;}
+    var visibility=textureSampleCompareLevel(depth,shadows,q,z);
+    if cam.options.y<.5 {
+        let v=cam.options.z*1.14;
+        for(var j=0;j<4;j++) {
+            let r=vec2f(select(-1.,1.,(j&1)==0),select(-1.,1.,(j&2)==0));
+            let offset=vec2f(r.x*.91+r.y*.42,r.y*.91-r.x*.42);
+            visibility+=textureSampleCompareLevel(depth,shadows,q+v*offset,z);
+        }
+        visibility*=.2;
+    }
+    return mix(visibility,.48,smoothstep(.78,1.,extent));
 }
-
 // Helle Putzfassaden mit profilierten Gewänden, Sprossen, Sims und Jalousien.
 fn house(uv:vec2f,p:vec3f,stone:vec3f,dir:vec3f)->vec3f{
     let tile=fract(uv);
@@ -113,7 +134,7 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
     let remaining=cam.zone.xy-q;
     let edge=min(remaining.x,remaining.y);
     if edge<0. || cam.zone.x==0. {return road;}
-    let paint=mix(vec3f(1.,.75,.12),vec3f(.15,.96,.58),cam.zone.z);
+    let paint=mix(vec3f(1.65,.58,.018),vec3f(.022,1.24,.205),cam.zone.z);
     let feather=clamp(distance_to_eye*.001,.015,.1);
     let band=1.-smoothstep(.15-feather,.15+feather,edge);
     let stripe=remaining.y<.85 && fract((q.x-q.y)*1.5)<.48;
@@ -129,66 +150,144 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
     return mix(road,paint,max(band,coverage));
 }
 
-@fragment fn pixel(i:Pixel)->@location(0) vec4f{
+fn glazing(r:vec3f, p:vec3f)->vec3f{
+    let uv=vec2f(atan2(r.x,r.z)*7.4+p.x*.041, r.y*9.5+p.y*.055);
+    let bay=abs(fract(uv)-.5);
+    let line=smoothstep(.28,.31,bay.x)+smoothstep(.29,.32,bay.y);
+    let reflection=mix(vec3f(.039,.069,.096),vec3f(.28,.29,.29),min(line,1.));
+    let top=smoothstep(.19,.21,r.y-.095*hash(vec2f(floor(uv.x/5.),0.)));
+    return mix(reflection,sky_color(r),top);
+}
+
+fn surface(i:Pixel)->vec4f {
     let mat=i.color>>24u;
-    var c=unpack4x8unorm(i.color).bgr;
+    let base=unpack4x8unorm(i.color).bgr;
+    var c=base;
     let p=i.pos;
     let dir=normalize(p-cam.eye.xyz);
     let d=distance(cam.eye.xyz,p);
     let n=select(i.normal,-i.normal,dot(dir,i.normal)>0.);
     let sun=cam.sun.xyz;
-    let direct=max(0.,dot(n,sun))*light_level(p,n);
+    let vis=light_level(p,n);
+    let direct=max(0.,dot(n,sun))*vis;
+    let facing=clamp(-dot(dir,n),0.,1.);
+    let fresnel=pow(1.-facing,4.);
+    let reflection=reflect(dir,n);
+    let half_vector=normalize(sun-dir);
+    let spec=max(dot(n,half_vector),0.);
     let grain=(hash(floor(i.clip.xy))-.5);
+    let light_color=vec3f(1.93,1.34,.79);
+    let ambient=mix(vec3f(.24,.182,.153),vec3f(.38,.47,.61),n.y*.5+.5);
+    let street=mix(vec3f(.76,.80,.85),vec3f(1.),smoothstep(0.,13.,p.y));
+    var light=ambient*street+light_color*direct;
+    var emit=vec3f(0.);
     if mat==2u {
-        c*=.93+noise(p.xz*1.3)*.1+noise(p.xz*6.)*.07+grain*.135;
-        let seam=fract((p.x+p.z*.34)*.153);
-        if seam<.002 {c*=.81;}
+        let grain3=noise(p.xz*35.);
+        let aggregate=noise(p.xz*6.7);
+        let wetness=noise(p.xz*.78)*.42+noise(p.xz*.24)*.46+aggregate*.12;
+        let film=smoothstep(.36,.7,wetness);
+        c*=.57+.20*aggregate+.20*(grain3-.5)-.16*film;
+        let seam=fract((p.x+p.z*.34)*.153+aggregate*.002);
+        if seam<.002 {c*=.59;}
+        if cam.options.x>.5 {
+            let uv=i.clip.xy/cam.screen.xy;
+            let distort=vec2f(grain3-.5,aggregate-.5)*vec2f(.003,.02)*(1.-film*.85);
+            let image=textureSampleLevel(water,filtering,uv+distort,0.);
+            let sky=sky_color(reflection);
+            let reflected= image.rgb+sky*(1.-image.a);
+            let amount=.039+fresnel*.42+film*film*.29;
+            emit+=reflected*amount;
+            emit+=light_color*pow(spec,128.)*vis*(.1+film*1.5);
+        } else {
+            emit+=vec3f(.19,.23,.3)*fresnel+pow(spec,32.)*direct*.34;
+        }
     }
     if mat==3u {
-        let paving=p.xz*vec2f(1.7,2.4);
-        let slab=paving+vec2f(floor(paving.y)*.5,0.);
-        c*=.85+.17*hash(floor(slab))+grain*.06;
-        if min(fract(slab.x),fract(slab.y))<.035 {c*=.72;}
+        let slab=p.xz*vec2f(1.56,2.77);
+        let row=vec2f(slab.x+floor(slab.y)*.5,slab.y);
+        let edge=abs(fract(row)-.5);
+        let joint=smoothstep(.476,.50,max(edge.x,edge.y));
+        c*=.675+.18*hash(floor(row))+.12*noise(p.xz*2.7)+grain*.04;
+        c*=1.-joint*.3;
+        emit+=vec3f(.073,.09,.116)*(fresnel+pow(spec,36.)*direct)*(1.-joint);
     }
     if mat==5u {
-        c=house(i.uv,p,c,dir)*(.965+noise(p.xz*.6+p.y*.4)*.06+grain*.04);
+        c=house(i.uv,p,c,dir)*(.95+noise(p.xz*.6+p.y*.4)*.068+grain*.022);
+        let tile=fract(i.uv);
+        let x=abs(tile.x-.5);
+        let y=tile.y;
+        let room=hash(floor(i.uv)+floor(p.xz/12.));
+        if x<.242 && x>.015 && abs(x-.22)>.012 && y>.196 && y<.79 && abs(y-.63)>.013 {
+            if room>.86 {
+                emit+=vec3f(.83,.415,.133)*(.46+.54*y);
+            } else {
+                emit+=glazing(reflection,p)*(.095+.44*fresnel);
+            }
+        }
     }
     if mat==13u {
         let q=abs(fract(i.uv)-.5);
         let seed=hash(floor(i.uv));
         if q.x<.418 && q.y<.33 {
             let frame=q.x>.39 || q.y>.302 || q.x<.013;
-            let glass=mix(vec3f(.13,.21,.25),vec3f(.46,.59,.69),smoothstep(-.05,.35,-dir.y));
-            c=select(glass*(.64+.5*seed),vec3f(.14,.16,.17),frame);
+            c=select(vec3f(.16,.233,.292)*(.64+.5*seed),vec3f(.14,.16,.17),frame);
+            if !frame { emit+=glazing(reflection,p)*(.175+.53*fresnel); }
         }
         if q.y>.48 {c*=.6;}
     }
-    if mat==8u {
-        if leaf_mask(i.uv,p)<0. {discard;}
-        c*=.81+noise(p.xz*4.2+p.y*3.)*.52;
-    }
-    if mat==6u {
+    if mat==8u || mat==6u {
+        if mat==8u && leaf_mask(i.uv,p)<0. {discard;}
         let uv=p.xz+p.y*vec2f(.36,.86);
-        let clump=noise(uv*2.);
-        let leaves=noise(uv*17.);
-        c*=.53+.47*clump+.42*leaves+grain*.19;
-        c+=vec3f(.12,.115,.038)*smoothstep(.66,.93,leaves);
+        let leaves=noise(uv*16.);
+        c*=.65+.35*noise(uv*2.)+.44*leaves;
+        light+=vec3f(.44,.45,.11)*(1.-facing*.7)*(.45+vis+max(0.,dot(sun,dir)));
+        if mat==8u {light+=vec3f(.28,.285,.10);}
     }
     if mat==7u {
-        c*=.72+.35*noise(p.xz*1.35)+grain*.19;
+        c*=.65+.48*noise(p.xz*1.35)+grain*.145;
     }
-    c*=vec3f(.69,.745,.83)+.075*n.y+direct*vec3f(.52,.435,.307);
-    if mat==4u{
-        let r=reflect(dir,n);
-        let fresnel=pow(1.-abs(dot(n,dir)),3.);
-        let windows=fract(vec2f(atan2(r.x,r.z)*8.,r.y*8.));
-        let bright=select(.13,.36,windows.x<.28 || windows.y<.33);
-        let reflection=mix(vec3f(bright*.89,bright,bright*1.1),sky_color(r),smoothstep(.09,.4,r.y));
-        c=mix(c,reflection,.28+.48*fresnel);
+    if mat==4u {
+        emit+=glazing(reflection,p)*(.24+.63*fresnel);
+        emit+=light_color*pow(spec,240.)*vis*3.;
+        c*=.73;
     }
-    if mat==1u { c=unpack4x8unorm(i.color).bgr*1.1; }
-    if mat==2u { c=stop_area(c,p.xz,d); }
-    let fog=1.-exp(-.000022*d*d);
-    c=mix(c,vec3f(.82,.845,.87),fog);
-    return vec4f(c+grain*.009,1.);
+    if mat==9u || mat==10u {
+        let metal=mat==10u;
+        let gloss=glazing(reflection,p);
+        emit+=gloss*(.032+fresnel*.46)*select(1.,2.,metal);
+        emit+=light_color*pow(spec,select(110.,210.,metal))*vis*2.2;
+        light+=vec3f(.12,.12,.10);
+    }
+    // Materialfarben sind als sRGB kodiert. Alle Summen ab hier sind linear.
+    var lit=c*c*light+emit;
+    if mat==1u {lit=base*base*(.87+1.9*max(base.r,base.g));}
+    if mat==2u {lit=stop_area(lit,p.xz,d);}
+    let haze=1.-exp(-.000039*d*d);
+    let forward_light=pow(max(0.,dot(dir,sun)),4.);
+    let air=vec3f(.59,.71,.88)+forward_light*vec3f(.69,.39,.165);
+    lit=mix(lit,air,haze);
+    return vec4f(lit,d);
+}
+
+@fragment fn pixel(i:Pixel)->@location(0) vec4f {return surface(i);}
+
+struct Temporal { @location(0) hdr:vec4f, @location(1) velocity:vec2f }
+fn velocity(clip:vec4f, previous:vec4f)->vec2f {
+    let before=(previous.xy/max(previous.w,.001)*vec2f(.5,-.5)+.5)*cam.screen.xy;
+    return clamp(before-clip.xy+cam.screen.zw,-cam.screen.xy,cam.screen.xy);
+}
+@fragment fn pixel_temporal(i:Pixel)->Temporal {
+    return Temporal(surface(i),velocity(i.clip,i.previous));
+}
+@fragment fn sky_temporal(i:Sky)->Temporal {
+    return Temporal(vec4f(sky_color(normalize(i.ray)),400.),velocity(i.pos,cam.prev*vec4f(i.ray,0.)));
+}
+@fragment fn mirror_pixel(i:Pixel)->@location(0) vec4f{
+    let mat=i.color>>24u;
+    if i.pos.y<=.03 || mat==2u || mat==3u || mat==7u {discard;}
+    if mat==8u && leaf_mask(i.uv,i.pos)<0. {discard;}
+    var c=unpack4x8unorm(i.color).bgr;
+    if mat==5u { c=house(i.uv,i.pos,c,vec3f(0.,-.1,1.)); }
+    let light=.42+.89*abs(dot(cam.sun.xyz,i.normal));
+    return vec4f(c*c*select(light,2.75,mat==1u),1.);
 }

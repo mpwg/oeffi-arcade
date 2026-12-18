@@ -1,0 +1,112 @@
+//! OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 cargo test --release --locked \
+//!     --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
+
+use crate::{
+    Play,
+    render::{Gpu, Quality, Renderer},
+    support::input_for,
+};
+use anyhow::{Context, Result, bail, ensure};
+use std::{env, time::Instant};
+
+const WARMUP: usize = 8;
+const SAMPLES: usize = 60;
+
+#[test]
+#[ignore = "misst die Bildzeiten einer Referenzfahrt mit Vulkan"]
+fn reference_drive() -> Result<()> {
+    let profile = env::var_os("OEFFI_BENCH").unwrap_or_else(|| "hoch".into());
+    let (quality, dlss) = match profile.to_str() {
+        Some("hoch") => (Quality::Hoch, false),
+        Some("mittel") => (Quality::Mittel, false),
+        Some("tablet") => (Quality::Tablet, false),
+        Some("dlss") => (Quality::Hoch, true),
+        _ => bail!("OEFFI_BENCH erwartet hoch, mittel, tablet oder dlss"),
+    };
+    let size = env::var_os("OEFFI_BENCH_SIZE").unwrap_or_else(|| "1280x720".into());
+    let (w, h) = size
+        .to_str()
+        .and_then(|s| s.split_once('x'))
+        .context("OEFFI_BENCH_SIZE erwartet Breite x Höhe, z. B. 1920x1080")?;
+    let size = [
+        w.parse().context("Ungültige Breite")?,
+        h.parse().context("Ungültige Höhe")?,
+    ];
+    ensure!(!size.contains(&0), "Breite und Höhe müssen positiv sein");
+
+    let mut play = Play::new(false, true);
+    let gpu = Gpu::new(dlss);
+    let mut gfx = Renderer::for_route(&gpu, None, size, &play.route, Some(quality))?;
+    ensure!(!dlss || gfx.dlss_active(), "DLSS ist nicht aktiv");
+    let image = gfx.canvas();
+    let view = image.create_view(&Default::default());
+    let [width, height] = gfx.size;
+    let dlss_status = if gfx.dlss_active() { "an" } else { "aus" };
+    println!("{quality:?} · DLSS {dlss_status} · {width}×{height} · ohne VSync, mit GPU-Wartezeit");
+
+    let [left, right] = play.route.bends;
+    let sections = [
+        ("Halt Neubaugasse", None),
+        ("Linkskurve Schadekgasse", Some(left)),
+        ("Rechtskurve Kaunitzgasse", Some(right)),
+    ];
+    let mut times = Vec::with_capacity(sections.len() * SAMPLES);
+    for (name, bend) in sections {
+        // Bei rund 3,8 m/s liegt der Scheitelpunkt etwa in der Mitte der Messung.
+        while match bend {
+            Some(s) => play.route.project(play.game.bus.pos).0 < s - 2.4,
+            None => play.game.next != 1 || play.game.boarding().is_none(),
+        } {
+            advance(&mut play);
+        }
+
+        let first = times.len();
+        for i in 0..WARMUP + SAMPLES {
+            advance(&mut play);
+            let start = Instant::now();
+            let encoder = play.draw(&mut gfx, &view);
+            gfx.queue.submit([encoder.finish()]);
+            gfx.device.poll(wgpu::PollType::wait_indefinitely())?;
+            let elapsed = start.elapsed();
+            if i >= WARMUP {
+                times.push(elapsed.as_secs_f64() * 1000.);
+            }
+        }
+        ensure!(!dlss || gfx.dlss_active(), "DLSS bei {name} ausgefallen");
+        report(name, &mut times[first..]);
+    }
+
+    while !play.game.finished {
+        advance(&mut play);
+    }
+    assert_eq!(play.game.done, [true; 3], "Halt verpasst");
+    report("Gesamt", &mut times);
+    Ok(())
+}
+
+fn advance(play: &mut Play) {
+    assert!(
+        !play.game.finished && play.time < 200.,
+        "Referenzfahrt bei {:.1} m abgebrochen",
+        play.game.travel
+    );
+    let dt = 1. / 60.;
+    let input = input_for(&play.game, &play.route);
+    play.time += dt;
+    play.brake = input.brake > 0.;
+    play.throttle = input.throttle;
+    play.traffic.step(&play.route, &play.game.bus, dt);
+    play.game
+        .step(&play.route, dt, input, &play.traffic.obstacles(&play.route));
+}
+
+fn report(name: &str, ms: &mut [f64]) {
+    ms.sort_unstable_by(f64::total_cmp);
+    let n = ms.len();
+    let median = (ms[(n - 1) / 2] + ms[n / 2]) / 2.;
+    let p95 = ms[(n * 95).div_ceil(100) - 1];
+    println!(
+        "{name} · {n} Bilder · Median {median:.2} ms · p95 {p95:.2} ms · Maximum {:.2} ms",
+        ms[n - 1]
+    );
+}

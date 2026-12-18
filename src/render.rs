@@ -159,7 +159,7 @@ impl Renderer {
                     module: &shader,
                     entry_point: Some(name),
                     compilation_options: Default::default(),
-                    targets: &targets,
+                    targets: if vs == "shadow_depth" { &[] } else { &targets },
                 }),
                 primitive: Default::default(),
                 depth_stencil: Some(DepthStencilState {
@@ -170,7 +170,7 @@ impl Renderer {
                     bias: Default::default(),
                 }),
                 multisample: MultisampleState {
-                    count: if fs.is_some() { MSAA } else { 1 },
+                    count: if vs != "shadow_depth" { MSAA } else { 1 },
                     ..Default::default()
                 },
                 multiview: None,
@@ -179,7 +179,7 @@ impl Renderer {
         };
         let scene = pipeline("vertex", Some("pixel"), false);
         let sky = pipeline("sky_vertex", Some("sky"), true);
-        let cast = pipeline("shadow_depth", None, false);
+        let cast = pipeline("shadow_depth", Some("cutout"), false);
         let uniform = device.create_buffer(&BufferDescriptor {
             label: None,
             size: size_of::<SceneUniform>() as u64,
@@ -403,6 +403,44 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn canopy_has_real_gaps_for_sky_and_sunlight() {
+        let mut scene = Mesh::default();
+        scene.leaf_card(
+            Vec3::new(-2., -2., 0.),
+            Vec3::new(2., -2., 0.),
+            Vec3::new(2., 2., 0.),
+            Vec3::new(-2., 2., 0.),
+            0x0848762a,
+        );
+        let mut renderer = Renderer::new(&instance(), None, [160, 160], &scene).unwrap();
+        let image = renderer.canvas();
+        let view = View {
+            eye: Vec3::Z * 4.,
+            target: Vec3::ZERO,
+            fov: 0.9273,
+        };
+        let enc = renderer.draw(
+            &image.create_view(&Default::default()),
+            view,
+            &Mesh::default(),
+            None,
+        );
+        let path = std::env::temp_dir().join(format!("oeffi-laub-{}.png", std::process::id()));
+        renderer.save(enc, &image, path.to_str().unwrap()).unwrap();
+        let mut reader =
+            png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
+                .read_info()
+                .unwrap();
+        let mut bytes = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut bytes).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let leaf = bytes
+            .chunks_exact(4)
+            .filter(|c| c[1] > c[2].saturating_add(12))
+            .count();
+        assert!((3500..20500).contains(&leaf), "{leaf} Laubpixel von 25600");
+    }
     #[test]
     fn modern_fronts_have_glazed_bays_and_plants_have_leaf_detail() {
         let mut scene = Mesh::default();

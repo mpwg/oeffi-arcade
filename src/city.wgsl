@@ -13,8 +13,11 @@ struct Pixel {
     @location(2) @interpolate(flat) color:u32,
     @location(3) uv:vec2f
 }
-@vertex fn shadow_depth(@location(0) p:vec3f)->@builtin(position) vec4f {
-    return cam.light*vec4f(p,1.);
+@vertex fn shadow_depth(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+    return Pixel(cam.light*vec4f(p,1.),p,n,color,uv);
+}
+@fragment fn cutout(i:Pixel) {
+    if i.color>>24u==8u && leaf_mask(i.uv,i.pos)<0. {discard;}
 }
 @vertex fn vertex(@location(0) p:vec3f,@location(1) normal:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
     var o:Pixel;
@@ -31,6 +34,18 @@ fn noise(p:vec2f)->f32{
     let b=floor(p);
     let u=smoothstep(vec2f(0.),vec2f(1.),fract(p));
     return mix(mix(hash(b),hash(b+vec2f(1.,0.)),u.x),mix(hash(b+vec2f(0.,1.)),hash(b+1.),u.x),u.y);
+}
+// Überlappende Blattbüschel mit gezacktem Außenrand und Lichtlücken.
+fn leaf_mask(uv:vec2f,p:vec3f)->f32{
+    let t=(uv-.5)*2.;
+    let detail=uv*10.+vec2f(p.x+p.z,p.y)*5.;
+    let seed=hash(floor(detail));
+    let local=fract(detail)-.5;
+    let v=vec2f(seed-.5,.2);
+    let axis=normalize(v);
+    let leaf=length(vec2f(dot(local,axis)*.8,dot(local,vec2f(-axis.y,axis.x))*1.36));
+    let edge=1.04-length(t)+.34*(noise(uv*7.)-.5)+.2*(seed-.5);
+    return min(edge,.34+seed*.25-leaf);
 }
 fn sky_color(dir:vec3f)->vec3f{
     let h=clamp(dir.y,0.,1.);
@@ -147,6 +162,10 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
             c=select(glass*(.64+.5*seed),vec3f(.14,.16,.17),frame);
         }
         if q.y>.48 {c*=.6;}
+    }
+    if mat==8u {
+        if leaf_mask(i.uv,p)<0. {discard;}
+        c*=.81+noise(p.xz*4.2+p.y*3.)*.52;
     }
     if mat==6u {
         let uv=p.xz+p.y*vec2f(.36,.86);

@@ -176,11 +176,7 @@ impl Signals {
                     super::Pose {
                         feet: xyz(pos, super::PAVEMENT),
                         facing: if crossing { forward } else { -forward },
-                        stride: if distance < a.distance(b) {
-                            (distance * 5.4).sin()
-                        } else {
-                            0.
-                        },
+                        stride: (distance < a.distance(b)).then_some(distance),
                     },
                     i + 1,
                     time,

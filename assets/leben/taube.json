@@ -1,0 +1,83 @@
+{
+  "parts": [
+    {
+      "mesh": "leben/taube/koerper.mesh"
+    },
+    {
+      "animation": {
+        "source": "flight",
+        "pivot": [
+          -0.054,
+          0.117,
+          -0.052
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "angle": -0.8,
+        "rate": 32.0
+      },
+      "children": [
+        {
+          "mesh": "leben/taube/fluegel-0.mesh",
+          "animation": {
+            "source": "flight",
+            "pivot": [
+              -0.054,
+              0.117,
+              -0.052
+            ],
+            "axis": [
+              0,
+              1,
+              0
+            ],
+            "angle": -1.35,
+            "rate": 0,
+            "phase": 1.5707963267948966
+          }
+        }
+      ]
+    },
+    {
+      "animation": {
+        "source": "flight",
+        "pivot": [
+          0.054,
+          0.117,
+          -0.052
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "angle": 0.8,
+        "rate": 32.0
+      },
+      "children": [
+        {
+          "mesh": "leben/taube/fluegel-1.mesh",
+          "animation": {
+            "source": "flight",
+            "pivot": [
+              0.054,
+              0.117,
+              -0.052
+            ],
+            "axis": [
+              0,
+              1,
+              0
+            ],
+            "angle": 1.35,
+            "rate": 0,
+            "phase": 1.5707963267948966
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "parts": [
+    {
+      "mesh": "leben/hund/koerper.mesh"
+    },
+    {
+      "mesh": "leben/hund/schwanz.mesh",
+      "animation": {
+        "source": "clock",
+        "pivot": [
+          0.49,
+          0.4,
+          -0.387
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "angle": 0.49,
+        "rate": 9.3
+      }
+    },
+    {
+      "mesh": "leben/hund/pfote-0.mesh",
+      "animation": {
+        "source": "stride",
+        "pivot": [
+          0.403,
+          0.302,
+          -0.449
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": -0.39,
+        "rate": 8.7
+      }
+    },
+    {
+      "mesh": "leben/hund/pfote-1.mesh",
+      "animation": {
+        "source": "stride",
+        "pivot": [
+          0.577,
+          0.302,
+          -0.449
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": 0.39,
+        "rate": 8.7
+      }
+    },
+    {
+      "mesh": "leben/hund/pfote-2.mesh",
+      "animation": {
+        "source": "stride",
+        "pivot": [
+          0.403,
+          0.302,
+          -0.793
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": 0.39,
+        "rate": 8.7
+      }
+    },
+    {
+      "mesh": "leben/hund/pfote-3.mesh",
+      "animation": {
+        "source": "stride",
+        "pivot": [
+          0.577,
+          0.302,
+          -0.793
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": -0.39,
+        "rate": 8.7
+      }
+    }
+  ],
+  "styles": [
+    {
+      "tints": [
+        [
+          11232303,
+          12021570
+        ],
+        [
+          15187586,
+          16112578
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          11232303,
+          3682094
+        ],
+        [
+          15187586,
+          13673597
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          11232303,
+          14001521
+        ],
+        [
+          15187586,
+          15520684
+        ]
+      ]
+    }
+  ]
+}

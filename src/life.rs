@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Wartende, Fahrgastwechsel und Straßenverkehr auf dem 13A.
 
+mod actors;
+mod rig;
 pub(crate) mod signals;
+use crate::{
+    drive::{Bus, DOORS, HALF_WIDTH},
+    game::Game,
+    mesh::{GLASS, LIT, Mesh, xyz},
+    route::Route,
+};
+use actors::passenger;
+use glam::{Vec2, Vec3};
 
 pub fn validate() -> anyhow::Result<()> {
+    actors::validate()?;
     signals::validate()
 }
 
@@ -16,17 +27,10 @@ fn transform(position: Vec3, facing: Vec2) -> glam::Mat4 {
     )
 }
 
-use crate::{
-    drive::{Bus, DOORS, HALF_WIDTH, HITCH},
-    game::Game,
-    mesh::{GLASS, LIT, Mesh, xyz},
-    route::Route,
-};
-use glam::{Vec2, Vec3};
-
 const PAVEMENT: f32 = -0.025;
 
 pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Traffic) {
+    actors::draw(mesh, &game.bus, time);
     game.signals.draw(mesh, &game.bus, time);
     for car in traffic.cars(route) {
         if car.center.distance_squared(game.bus.pos) < 150. * 150. {
@@ -38,7 +42,7 @@ pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Tr
         if game.bus.pos.distance_squared(position) > 125. * 125. {
             continue;
         }
-        let (p, f) = route.frame(route.at[stop]);
+        let (_, f) = route.frame(route.at[stop]);
         let progress = if game.done[stop] {
             1.
         } else if game.next == stop {
@@ -46,14 +50,8 @@ pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Tr
         } else {
             0.
         };
-        let offset = if route.names[stop] == "Haus des Meeres" {
-            [2.78, 3.2, 3.15, 3.66]
-        } else {
-            [2.78, 3.2, 2.71, 3.07]
-        };
-        for (i, s) in DOORS.into_iter().enumerate() {
-            let along = if i < 2 { s } else { s - HITCH };
-            let wait = p + along * f + f.perp() * offset[i];
+        let platform = actors::platform(&route.names[stop]);
+        for (i, wait) in platform.into_iter().enumerate() {
             let exiting = stop == end || (stop > 0 && i % 2 == 1);
             let delay = 0.045 * i as f32;
             let t = ((progress - delay) / (1. - delay)).clamp(0., 1.);
@@ -65,7 +63,7 @@ pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Tr
                 Pose {
                     feet: xyz(wait, PAVEMENT),
                     facing: -f.perp(),
-                    stride: 0.,
+                    stride: None,
                 }
             } else {
                 approach(&game.bus, i, wait, t)
@@ -81,7 +79,7 @@ pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Tr
 struct Pose {
     feet: Vec3,
     facing: Vec2,
-    stride: f32,
+    stride: Option<f32>,
 }
 
 /// Vom Gehsteig zunächst vor die tatsächliche Tür, dann gerade über die Stufe.
@@ -107,102 +105,7 @@ fn approach(bus: &Bus, i: usize, wait: Vec2, t: f32) -> Pose {
     Pose {
         feet: xyz(pos, y),
         facing,
-        stride: (travelled * 5.4).sin(),
-    }
-}
-
-fn passenger(m: &mut Mesh, pose: Pose, id: usize, time: f32) {
-    let variant = id % 4;
-    let coat = [0x2b5266, 0x9c4836, 0xc98e39, 0x52654d][variant];
-    let hair = [0x48322a, 0x312822, 0x9b663e, 0x797374][variant];
-    let skin = [0xd6a184, 0xab7254, 0xedb093, 0xcc967b][variant];
-    let pants = [0x343a42, 0x364762, 0x393435, 0x594535][variant];
-    let scale = [1.035, 0.97, 0.945, 1.01][variant];
-    let f = xyz(pose.facing, 0.);
-    let r = xyz(pose.facing.perp(), 0.);
-    let gait = pose.stride;
-    let at = |x, y, z| pose.feet + scale * (x * r + y * Vec3::Y + z * f);
-    let bob = -0.029 * gait.abs() + 0.004 * (time * 2. + id as f32).sin();
-
-    // Abgerundete Querschnitte mit jeweils acht Umfangspunkten.
-    let ring = |y, w, d| {
-        let a = 0.707 * w;
-        let b = 0.707 * d;
-        [
-            (w, 0.),
-            (a, b),
-            (0., d),
-            (-a, b),
-            (-w, 0.),
-            (-a, -b),
-            (0., -d),
-            (a, -b),
-        ]
-        .map(|(x, z)| at(x, y + bob, z))
-    };
-    let mut last = ring(0.82, 0.188, 0.136);
-    for (y, width, depth, color) in [
-        (1.08, 0.169, 0.127, coat),
-        (1.37, 0.204, 0.14, coat),
-        (1.44, 0.17, 0.117, coat),
-        (1.49, 0.068, 0.074, coat),
-        (1.53, 0.067, 0.073, skin),
-        (1.59, 0.092, 0.107, skin),
-        (1.68, 0.093, 0.11, skin),
-        (1.746, 0.078, 0.09, hair),
-        (1.77, 0.016, 0.024, hair),
-    ] {
-        let row = ring(y, width, depth);
-        for i in 0..8 {
-            let j = (i + 1) % 8;
-            let c = if y >= 1.59 && i >= 4 { hair } else { color };
-            m.quad(last[i], last[j], row[j], row[i], c);
-        }
-        last = row;
-    }
-    if variant == 1 {
-        m.cylinder(
-            at(0., 1.35 + bob, -0.115),
-            at(0., 1.65 + bob, -0.081),
-            0.083,
-            7,
-            hair,
-        );
-    }
-    let heading = pose.facing.x.atan2(-pose.facing.y);
-    for side in [-1., 1.] {
-        let swing = side * gait;
-        let hip = at(0.094 * side, 0.88 + bob, 0.);
-        let knee = at(0.094 * side, 0.5 + bob, 0.028 + 0.138 * swing);
-        let foot = at(0.10 * side, 0.071, 0.25 * swing);
-        m.cylinder(hip, knee, 0.087 * scale, 7, pants);
-        m.cylinder(knee, foot, 0.068 * scale, 7, pants);
-        m.cuboid(
-            foot + f * 0.045 - 0.02 * Vec3::Y,
-            Vec3::new(0.137, 0.10, 0.245),
-            heading,
-            0x252327,
-        );
-        let shoulder = at(0.175 * side, 1.39 + bob, 0.);
-        let elbow = at(0.226 * side, 1.12 + bob, -0.034 - swing * 0.091);
-        let wrist = at(0.222 * side, 0.91 + bob, 0.03 - swing * 0.2);
-        m.cylinder(shoulder, elbow, 0.076 * scale, 7, coat);
-        m.cylinder(elbow, wrist, 0.064 * scale, 7, coat);
-        m.cylinder(wrist, wrist - 0.093 * Vec3::Y, 0.045 * scale, 6, skin);
-    }
-    if variant == 0 || variant == 2 {
-        m.cuboid(
-            at(0., 1.23 + bob, -0.176),
-            Vec3::new(0.308, 0.368, 0.141),
-            heading,
-            0x302d34,
-        );
-        m.cuboid(
-            at(0., 1.16 + bob, -0.254),
-            Vec3::new(0.239, 0.135, 0.042),
-            heading,
-            0x4a4b51,
-        );
+        stride: Some(travelled),
     }
 }
 
@@ -584,8 +487,7 @@ mod tests {
                         let [x, _, z] = v.position;
                         Vec2::new(x, z).distance(p) < 154.
                     }));
-                    [1.62, -3.8, -9.4, -13.7]
-                        .map(|s| visible_at(&mesh, p + s * f + 3.2 * f.perp(), 0.94))
+                    actors::platform(&route.names[i]).map(|point| visible_at(&mesh, point, 0.6))
                 };
                 let waiting = on_platform(&game);
                 game.step(&route, 4., Input::default(), &[]);

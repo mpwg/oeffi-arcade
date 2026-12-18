@@ -12,3 +12,11 @@ Die Positionen sind in Metern im Koordinatensystem der [Spielkarte](../QUELLEN.m
 ## Eigene Modelle
 
 Die 3D-Modelle und ihre Bewegungsdaten wurden für Öffi Arcade erstellt und stehen unter GPL-3.0-or-later. `ampel.json` verweist auf Ampelmast, Lichtflächen und Haltelinie. Der Ursprung der Modelle liegt auf der Fahrbahn, vorne ist jeweils die negative Z-Achse.
+
+## Menschen und Tiere
+
+`wege.json` enthält vier geprüfte Warteplätze je Halt, Fußwege sowie Start- und Landepunkte für Tauben. Die Wege sind aus der freien Fläche zwischen den Gebäuden und den Bordsteinen der Spielkarte abgeleitet. Die Zugänge der U-Bahn-Station Neubaugasse haben eigene Gehwege. Die Verteilung der Figuren ist erfunden.
+
+`menschen.json`, `hund.json` und `taube.json` bilden jeweils eine Hierarchie aus Modellteilen. `variants` bestimmt die sichtbaren Zubehörteile, `styles` die Größenskalierung und die Farbersetzungen. Die Animation im Elternteil wirkt auch auf dessen Kinder. Die Rotationsachse ist ein Einheitsvektor, die Winkel sind im Bogenmaß angegeben. `clock` folgt der Spielzeit, `stride` der zurückgelegten Wegstrecke, `flight` der Flügelschlagphase in der Luft und `roll` der Raddrehung. Änderungen an diesen Dateien benötigen keine Neukompilierung.
+
+Mit `uv run tools/test_leben.py` lassen sich die Gehwege, Warteplätze und Ampelstandorte auf der vollständigen Karte prüfen.

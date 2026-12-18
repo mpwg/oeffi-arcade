@@ -4,10 +4,10 @@ Die Mitwirkenden an Öffi Arcade stellen den eigenen Spielcode, die Tests, Shade
 
 | Dateien unter `assets/` | Herkunft, Änderungen und Einsatz | Lizenz |
 | --- | --- | --- |
-| `paket.json`, `architektur.json` | Öffi Arcade, eigene Paketbeschreibung, Farben, Maße und fiktive Ladenbezeichnungen | GPL-3.0-or-later |
+| `paket.json`, `architektur.json` | Öffi Arcade, eigene Paketbeschreibung, Farben, Maße und Vorlagen unbeschrifteter Fronten | GPL-3.0-or-later |
 | `strasse/` | Öffi Arcade, [eigene Ausstattung und Straßenmodelle](strasse/README.md), vier selbst gestaltete, asymmetrisch geformte und farblich abgestufte Baumkronen in jeweils zwei Detailstufen. [Geodaten der Stadt Wien und OSM-Standorte](QUELLEN.md) an die Spielkarte angepasst | GPL-3.0-or-later für eigene Modelle, CC BY 4.0 für die Wiener Daten und ODbL 1.0 für die OSM-Daten |
-| `haus/` | Öffi Arcade, [eigene Fassadenbauteile und Auslagen](ARCHITEKTUR.md) als 3D-Modelle aus dem Projekt exportiert | GPL-3.0-or-later |
-| Gebäudeanker in `haus/viertel.json` | Datenquelle: Stadt Wien – data.wien.gv.at, Adresspunkte aus der [Gebäudeinformation](QUELLEN.md) in Spielkoordinaten, Bahnhofspunkt aus dem Baukörper abgeleitet | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de) |
+| `haus/` | Öffi Arcade, [eigene Fassadenbauteile und Auslagen](ARCHITEKTUR.md) mit [Ladenstandorten, Sonderfassaden und Buchstaben](haus/LIZENZEN.md) | Eigene Modelle GPL-3.0-or-later, Ladenverzeichnis ODbL 1.0, Wiener Geometrie CC BY 4.0, `buchstaben.json` Ubuntu Font Licence 1.0 |
+| Gebäudeanker in `haus/viertel.json` | Datenquelle: Stadt Wien – data.wien.gv.at, Adresspunkte aus der [Gebäudeinformation](QUELLEN.md) in Spielkoordinaten, Bahnhofspunkt und weitere Fassadenanker aus dem Baukörpermodell abgeleitet | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de) |
 | `bus/` | Öffi Arcade, [Bus und Cockpit](bus/README.md) aus den bisherigen eigenen Modellen exportiert, geglättete Flächen, bewegliche Teile und eigene Dachdetails mit Gebrauchsspuren | GPL-3.0-or-later |
 | `leben/` | [Standorte, Verkehrsabläufe und Modelle](leben/QUELLEN.md) sowie [Begegnungen, Figuren, Kleidung und Gepäck](leben/LIZENZEN.md). Angepasste Kreuzungs- und Wegdaten sowie eigene 3D-Modelle | ODbL 1.0 für OSM-Daten, CC BY 4.0 für Wiener Geodaten, GPL-3.0-or-later für die eigenen Modelle und Animationen |
 | `13a-gruen.json`, `gruen.json`, Gebäude, Straßenflächen und Baumstandorte in `13a.json` und `wien.json` | Datenquelle: Stadt Wien – data.wien.gv.at. Ausschnitte, Projektion und Vereinfachung gemäß [Quellen und Import](QUELLEN.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de) |
@@ -17,7 +17,7 @@ Die NVIDIA-Bibliothek und das DLSS-SDK sind keine Bestandteile dieses Pakets. F�
 
 ## Eingebettete Schriften der Bedienoberfläche
 
-Über egui gelangen die vier Schriftdateien aus [epaint_default_fonts 0.33.3](https://docs.rs/epaint_default_fonts/0.33.3/src/epaint_default_fonts/lib.rs.html) unverändert in die ausführbare Datei. Die Urheberangaben stammen aus den Schriftdateien und den Lizenztexten des Pakets. Die vier Texte unter `lizenzen/` sind unveränderte Kopien und gehören bei der Weitergabe zum Spielpaket.
+Über egui gelangen die vier Schriftdateien aus [epaint_default_fonts 0.38.1](https://docs.rs/epaint_default_fonts/0.38.1/src/epaint_default_fonts/lib.rs.html) unverändert in die ausführbare Datei. Die Urheberangaben stammen aus den Schriftdateien und den Lizenztexten des Pakets. Die vier Texte unter `lizenzen/` sind unveränderte Kopien und gehören bei der Weitergabe zum Spielpaket.
 
 | Schriftdatei | Urheber und Verwendung | Mitgelieferte Lizenz |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Die NVIDIA-Bibliothek und das DLSS-SDK sind keine Bestandteile dieses Pakets. F�
 | [NotoEmoji-Regular.ttf](https://fonts.google.com/noto/specimen/Noto+Emoji) | Copyright 2013 Google Inc. All Rights Reserved. Gestaltung durch das Monotype Design Team. Ersatzschrift für fehlende Emoji-Zeichen | [SIL Open Font License 1.1](lizenzen/OFL.txt) |
 | [emoji-icon-font.ttf](https://github.com/jslegers/emoji-icon-font) | Copyright (c) 2014 John Slegers. Weitere Ersatzschrift für Symbole | [MIT](lizenzen/emoji-icon-font-mit-license.txt) |
 
-Die Beschriftung der 3D-Modelle verwendet eigene Zeichen aus `haus/schrift.json` und den Busmodellen.
+Die 3D-Modelle verwenden eigene Zeichen aus `haus/schrift.json` und den Busmodellen. Die Ladenfronten verwenden die aus Ubuntu Light abgeleitete [Ubuntu derivative Auslage](haus/LIZENZEN.md).
 
 ## Texturen und Vorlagen
 

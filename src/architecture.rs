@@ -5,6 +5,7 @@ use oeffi_arcade::{
     route::{Building, Route},
 };
 
+mod frontage;
 mod shop;
 mod streetscape;
 mod style;
@@ -24,8 +25,10 @@ pub fn load(path: &Path) -> anyhow::Result<()> {
     })?;
     let data = style::parse(&source)
         .with_context(|| format!("Ungültige Architekturdatei „{}“", path.display()))?;
-    shop::validate(&data)?;
+    shop::validate(&data)
+        .with_context(|| format!("Ungültige Ladengestaltung in „{}“", path.display()))?;
     streetscape::validate()?;
+    frontage::register()?;
     STYLE
         .set(data)
         .map_err(|_| anyhow::anyhow!("Nur eine Architekturdatei pro Start möglich"))
@@ -85,6 +88,7 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
         .map(|(&a, &b)| (a - mid).perp_dot(b - mid))
         .sum::<f32>()
         .signum();
+    let register = frontage::register().expect("Ladenfronten");
     let mut coords = Vec::with_capacity(l.len() * 2);
     for (&a, &b) in l.iter().zip(l.iter().cycle().skip(1)) {
         coords.extend([f64::from(a.x), f64::from(a.y)]);
@@ -97,10 +101,12 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
         let from_street = route.frame(s).0 - center;
         let span = (b - a) / w;
         let outward = -winding * span.perp();
-        let detailed = w > 3.7
-            && from_street.length() < 24.
-            && outward.dot(from_street) > 1.2
-            && route.clear_view(center + from_street, center + outward * 0.15) >= 1.;
+        let units = register.find(a, b, winding);
+        let detailed = units.is_some()
+            || w > 3.7
+                && from_street.length() < 24.
+                && outward.dot(from_street) > 1.2
+                && route.clear_view(center + from_street, center + outward * 0.15) >= 1.;
         let bays = (w / if modern {
             facade.modern_bay_m
         } else {
@@ -135,23 +141,35 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
                 out: xyz(outward, 0.),
                 width: w,
             };
-            if residential {
+            let clear = !light
+                && [a, b, center]
+                    .iter()
+                    .map(|&p| {
+                        let (s, _) = route.project(p);
+                        p.distance(route.frame(s).0)
+                    })
+                    .all(|d| d > 4.65);
+            if let Some(units) = units {
+                f.units(
+                    m,
+                    units,
+                    shop::Floor {
+                        height: first,
+                        seed: id,
+                        wall,
+                        light,
+                        clear,
+                    },
+                );
+            } else if residential {
                 f.housing(m, first, id, wall);
             } else if light {
                 f.shop_light(m, first, id, wall);
+            } else {
+                f.shop(m, first, id, wall, clear);
             }
             if light {
                 continue;
-            }
-            let clearance = [a, b, center]
-                .iter()
-                .map(|&p| {
-                    let (s, _) = route.project(p);
-                    p.distance(route.frame(s).0)
-                })
-                .fold(f32::INFINITY, f32::min);
-            if !residential {
-                f.shop(m, first, id, wall, clearance > 4.65);
             }
             // Die UV-Achsen und die plastischen Bauteile teilen sich die Geschosshöhe.
             let step = (h + 0.1 - first) / (floors - 1.);

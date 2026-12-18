@@ -115,21 +115,13 @@ pub(super) struct Display {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Shop {
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub lettering: Option<String>,
     pub color: Rgb,
-    pub display: Goods,
+    pub display: String,
     pub awning: bool,
-}
-
-#[derive(Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum Goods {
-    Books,
-    Cakes,
-    Prints,
-    Flowers,
-    Products,
-    Bottles,
 }
 
 #[derive(Deserialize)]
@@ -245,11 +237,7 @@ pub(super) fn parse(source: &str) -> anyhow::Result<Architecture> {
     );
     for shop in &data.shops.0 {
         ensure!(
-            !shop.name.trim().is_empty()
-                && shop
-                    .name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || " .-:".contains(c)),
+            shop.name.is_empty() || !shop.name.trim().is_empty(),
             "Unlesbare Beschriftung {:?}",
             shop.name
         );

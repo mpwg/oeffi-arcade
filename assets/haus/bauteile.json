@@ -21,9 +21,28 @@
     "flowers": "haus/flowers.mesh",
     "products": "haus/products.mesh",
     "bottles": "haus/bottles.mesh",
-    "prints": "haus/prints.mesh"
+    "prints": "haus/prints.mesh",
+    "cafe": "haus/kaffee.mesh",
+    "bread": "haus/gebaeck.mesh",
+    "watches": "haus/uhren.mesh",
+    "fashion": "haus/mode.mesh"
   },
-  "window_patterns": [[0], [1, 0, 1], [2, 0, 1, 0]],
+  "window_patterns": [
+    [
+      0
+    ],
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      1,
+      0
+    ]
+  ],
   "windows": [
     "haus/fenster-0.mesh",
     "haus/fenster-1.mesh",
@@ -83,5 +102,47 @@
     0.11
   ],
   "wall_slot": 43981,
-  "accent_slot": 43982
+  "accent_slot": 43982,
+  "sign_slot": 77,
+  "rooms": [
+    null,
+    null,
+    "haus/offen.mesh",
+    null,
+    "haus/rollo-0.mesh",
+    null,
+    "haus/vorhang.mesh",
+    null,
+    "haus/rollo-1.mesh",
+    null,
+    null
+  ],
+  "reveals": [
+    "haus/auslage-licht-0.mesh",
+    "haus/auslage-licht-1.mesh",
+    "haus/auslage-licht-2.mesh",
+    "haus/auslage-licht-3.mesh"
+  ],
+  "lettering": {
+    "ivory": {
+      "color": 33549002,
+      "lean": 0,
+      "tracking": 62
+    },
+    "gold": {
+      "color": 30974819,
+      "lean": 0.145,
+      "tracking": 37
+    },
+    "ink": {
+      "color": 2697257,
+      "lean": 0,
+      "tracking": 78
+    },
+    "neon": {
+      "color": 25685980,
+      "lean": 0.19,
+      "tracking": 48
+    }
+  }
 }

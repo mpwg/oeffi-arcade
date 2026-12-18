@@ -51,12 +51,12 @@
     "cornice": "#e2dacb",
     "molding": "#b2a999",
     "sill": "#b2a99e",
-    "glass": ["#584036", "#30292b", "#373c40", "#44342d"],
+    "glass": ["#ba8361", "#784631", "#455560", "#875b3b"],
     "transom_light": "#f1c07a",
     "ivory": "#f3e7d4",
     "lettering": ["#ffe6be", "#ffc28a", "#d7f0eb"],
     "canvas": "#f1ddba",
-    "light_glass": "#433933",
+    "light_glass": "#9b7557",
     "light_transom": "#f2bc73"
   },
   "display": {
@@ -77,17 +77,17 @@
     "pendant_height_m": 1.64
   },
   "shops": [
-    {"name": "BUCHHANDLUNG", "color": "#184541", "display": "books", "awning": false},
-    {"name": "KONDITOREI", "color": "#833336", "display": "cakes", "awning": true},
-    {"name": "ATELIER", "color": "#353c49", "display": "prints", "awning": false},
-    {"name": "BLUMEN", "color": "#546a45", "display": "flowers", "awning": true},
-    {"name": "KAFFEEHAUS", "color": "#462e27", "display": "cakes", "awning": true},
-    {"name": "KINO", "color": "#941832", "display": "prints", "awning": false},
-    {"name": "BACKSTUBE", "color": "#904c20", "display": "cakes", "awning": true},
-    {"name": "GALERIE", "color": "#414147", "display": "prints", "awning": false},
-    {"name": "OPTIK", "color": "#225366", "display": "products", "awning": false},
-    {"name": "APOTHEKE", "color": "#147457", "display": "bottles", "awning": false},
-    {"name": "MUSIK", "color": "#262933", "display": "products", "awning": false},
-    {"name": "MODEN", "color": "#754339", "display": "products", "awning": false}
+    {"color": "#184541", "display": "books", "awning": false},
+    {"color": "#833336", "display": "cakes", "awning": true},
+    {"color": "#353c49", "display": "prints", "awning": false},
+    {"color": "#546a45", "display": "flowers", "awning": true},
+    {"color": "#462e27", "display": "cafe", "awning": true},
+    {"color": "#941832", "display": "prints", "awning": false},
+    {"color": "#904c20", "display": "bread", "awning": true},
+    {"color": "#414147", "display": "prints", "awning": false},
+    {"color": "#225366", "display": "products", "awning": false},
+    {"color": "#147457", "display": "bottles", "awning": false},
+    {"color": "#262933", "display": "products", "awning": false},
+    {"color": "#754339", "display": "fashion", "awning": false}
   ]
 }

@@ -260,6 +260,51 @@
       "yaw": -151,
       "wall": 5,
       "model": "haus/hauptbahnhof.mesh"
+    },
+    {
+      "name": "Apollo Kino",
+      "anchor": [
+        359.741,
+        435.808
+      ],
+      "origin": [
+        360.255,
+        0,
+        434.95
+      ],
+      "yaw": 149.06742,
+      "wall": 1,
+      "model": "haus/apollo.mesh"
+    },
+    {
+      "name": "Filmcasino",
+      "anchor": [
+        798.125,
+        1013.138
+      ],
+      "origin": [
+        798.695,
+        0,
+        1013.96
+      ],
+      "yaw": 34.76312,
+      "wall": 2,
+      "model": "haus/filmcasino.mesh"
+    },
+    {
+      "name": "Café Ritter",
+      "anchor": [
+        107.457,
+        375.849
+      ],
+      "origin": [
+        106.615,
+        0,
+        375.31
+      ],
+      "yaw": -122.61356,
+      "wall": 5,
+      "model": "haus/ritter.mesh"
     }
   ]
 }

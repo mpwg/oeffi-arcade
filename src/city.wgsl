@@ -112,11 +112,33 @@ fn house(uv:vec2f,p:vec3f,stone:vec3f,dir:vec3f)->vec3f{
     if mat==5u {
         c=house(i.uv,p,c,dir)*(.965+noise(p.xz*.6+p.y*.4)*.06+grain*.04);
     }
+    if mat==13u {
+        let q=abs(fract(i.uv)-.5);
+        let seed=hash(floor(i.uv));
+        if q.x<.418 && q.y<.33 {
+            let frame=q.x>.39 || q.y>.302 || q.x<.013;
+            let glass=mix(vec3f(.13,.21,.25),vec3f(.46,.59,.69),smoothstep(-.05,.35,-dir.y));
+            c=select(glass*(.64+.5*seed),vec3f(.14,.16,.17),frame);
+        }
+        if q.y>.48 {c*=.6;}
+    }
+    if mat==6u {
+        let uv=p.xz+p.y*vec2f(.36,.86);
+        let clump=noise(uv*2.);
+        let leaves=noise(uv*17.);
+        c*=.53+.47*clump+.42*leaves+grain*.19;
+        c+=vec3f(.12,.115,.038)*smoothstep(.66,.93,leaves);
+    }
+    if mat==7u {
+        c*=.72+.35*noise(p.xz*1.35)+grain*.19;
+    }
     c*=vec3f(.69,.745,.83)+.075*n.y+direct*vec3f(.52,.435,.307);
     if mat==4u{
         let r=reflect(dir,n);
         let fresnel=pow(1.-abs(dot(n,dir)),3.);
-        let reflection=mix(vec3f(.08,.106,.12),sky_color(r),smoothstep(.015,.33,r.y));
+        let windows=fract(vec2f(atan2(r.x,r.z)*8.,r.y*8.));
+        let bright=select(.13,.36,windows.x<.28 || windows.y<.33);
+        let reflection=mix(vec3f(bright*.89,bright,bright*1.1),sky_color(r),smoothstep(.09,.4,r.y));
         c=mix(c,reflection,.28+.48*fresnel);
     }
     if mat==1u { c=unpack4x8unorm(i.color).bgr*1.1; }

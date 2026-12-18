@@ -38,6 +38,9 @@ pub struct Game {
     pub door: f32,
     pub next: usize,
     pub score: u32,
+    pub halt_points: u32,
+    pub bend_points: u32,
+    pub combo_points: u32,
     pub combo: u32,
     pub finished: bool,
     pub contact: Option<Contact>,
@@ -62,6 +65,9 @@ impl Game {
             door: 0.,
             next: if practice { 2 } else { 0 },
             score: 0,
+            halt_points: 0,
+            bend_points: 0,
+            combo_points: 0,
             combo: 0,
             finished: false,
             contact: None,
@@ -228,6 +234,7 @@ impl Game {
                 self.bends[i] = Bend::Clean;
             } else if d >= 23. && self.bus.speed > 0. {
                 if self.bends[i] == Bend::Clean {
+                    self.bend_points += 150;
                     self.award("Saubere Kurve", 150);
                 }
                 self.bends[i] = Bend::Passed;
@@ -262,7 +269,9 @@ impl Game {
             self.done[self.next] = true;
             if self.next > 0 {
                 let error = self.bus.pos.distance(route.stops[self.next]);
-                self.award("Halt", 200 - (error * 25.).round().min(125.) as u32);
+                let points = 200 - (error * 25.).round().min(125.) as u32;
+                self.halt_points += points;
+                self.award("Halt", points);
             }
             if self.next == 2 {
                 self.finished = true;
@@ -281,7 +290,9 @@ impl Game {
 
     fn award(&mut self, label: &str, points: u32) {
         self.combo += 1;
-        let gained = points + 25 * (self.combo - 1);
+        let bonus = 25 * (self.combo - 1);
+        self.combo_points += bonus;
+        let gained = points + bonus;
         self.score += gained;
         self.notify(format!("{label}  +{gained}"));
     }

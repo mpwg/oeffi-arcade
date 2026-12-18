@@ -88,6 +88,13 @@ fn drive(auto: bool) {
     );
     assert!(game.score > 0);
     assert_eq!(game.combo, 4);
+    assert_eq!(game.bend_points, 300);
+    assert_eq!(game.combo_points, 150);
+    assert_eq!(
+        game.score,
+        game.bend_points + game.halt_points + game.combo_points
+    );
+    assert!(game.halt_points > 360);
 }
 
 #[test]

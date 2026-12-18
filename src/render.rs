@@ -38,6 +38,9 @@ impl Batch {
         }
     }
     fn draw(&self, pass: &mut RenderPass<'_>) {
+        if self.count == 0 {
+            return;
+        }
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.draw(0..self.count, 0..1);
     }
@@ -357,5 +360,63 @@ impl Renderer {
         png.set_color(png::ColorType::Rgba);
         png.write_header()?.write_image_data(&rgba)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn modern_fronts_have_glazed_bays_and_plants_have_leaf_detail() {
+        let mut scene = Mesh::default();
+        scene.facade(
+            Vec3::new(-4., -2., 0.),
+            Vec3::new(0., -2., 0.),
+            4.,
+            2.,
+            2.,
+            0x08dfceb9,
+        );
+        let wall = |x, y| Vec3::new(x, y, 0.);
+        scene.quad(
+            wall(0., -2.),
+            wall(4., -2.),
+            wall(4., 2.),
+            wall(0., 2.),
+            0x06528337,
+        );
+        let mut renderer = Renderer::new(&instance(), None, [320, 160], &scene).unwrap();
+        let image = renderer.canvas();
+        let view = View {
+            eye: Vec3::Z * 4.,
+            target: Vec3::ZERO,
+            fov: 0.9273,
+        };
+        let enc = renderer.draw(
+            &image.create_view(&Default::default()),
+            view,
+            &Mesh::default(),
+        );
+        let path = std::env::temp_dir().join(format!("oeffi-wand-{}.png", std::process::id()));
+        renderer.save(enc, &image, path.to_str().unwrap()).unwrap();
+        let mut reader =
+            png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
+                .read_info()
+                .unwrap();
+        let mut bytes = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut bytes).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let range = |cols: std::ops::Range<usize>| {
+            let colors = cols.map(|x| bytes[4 * (320 * 36 + x) + 1]);
+            colors.clone().max().unwrap() - colors.min().unwrap()
+        };
+        assert!(
+            range(4..156) > 60,
+            "Moderne Fassade ohne erkennbare Fenster"
+        );
+        assert!(
+            range(170..310) > 20,
+            "Laub hat eine durchgehend flache Farbe"
+        );
     }
 }

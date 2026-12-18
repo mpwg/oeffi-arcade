@@ -263,31 +263,36 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
         );
         if results_visible(play) {
             left(p, x, y + 55., "Haus des Meeres erreicht", 32., WHITE);
-            left(p, x, y + 125., format!("{} Punkte", g.score), 43., GOLD);
-            left(
-                p,
-                x,
-                y + 192.,
-                format!("{} von {} Halten bedient", served(play).0, served(play).1),
-                21.,
-                WHITE,
-            );
-            left(
-                p,
-                x,
-                y + 228.,
-                format!("Letzte Kombo   ×{}", g.combo),
-                20.,
-                SOFT,
-            );
-            left(
-                p,
-                x,
-                y + 315.,
-                "R   Neue Runde       1   Kurve üben       Esc   Menü",
-                18.,
-                WHITE,
-            );
+            left(p, x, y + 110., format!("{} Punkte", g.score), 38., GOLD);
+            let (n, total) = served(play);
+            for (i, (label, points)) in [
+                (
+                    format!("Haltegenauigkeit   ·   {n}/{total} bedient"),
+                    g.halt_points,
+                ),
+                ("Saubere Kurven".to_owned(), g.bend_points),
+                ("Kombobonus".to_owned(), g.combo_points),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let row = y + 175. + i as f32 * 36.;
+                left(p, x, row, label, 19., SOFT);
+                text(
+                    p,
+                    pos2(card.right() - 35., row),
+                    Align2::RIGHT_CENTER,
+                    points,
+                    19.,
+                    WHITE,
+                );
+            }
+            let keys = if play.keys.pad {
+                "Zurück   Neustart       Steuerkreuz   Fahrt wählen"
+            } else {
+                "R   Neustart      1   Kurve      2   Ganze Fahrt      Esc   Menü"
+            };
+            left(p, x, y + 319., keys, 17., WHITE);
         } else {
             left(p, x, y + 43., "Fahrt pausiert", 30., WHITE);
             let rows = if play.keys.pad {

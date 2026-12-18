@@ -123,12 +123,14 @@ cargo run --release --locked -- --kurve
 cargo run --release --locked -- --manuell
 ```
 
-Die Optionen für Kurvenprobe und manuelle Türen lassen sich kombinieren. Zum Spielen außerhalb des Projektordners kopierst du den Standardbuild mit dem vollständigen Paket und den Lizenzangaben in einen gemeinsamen Ordner.
+Die Optionen für Kurvenprobe und manuelle Türen lassen sich kombinieren. Zum Spielen außerhalb des Projektordners kopierst du den Standardbuild mit dem vollständigen Paket, dem zugehörigen Quelltext und den Lizenzangaben in einen gemeinsamen Ordner.
 
 ```sh
 cargo build --release --locked
-mkdir -p target/paket
-cp -r target/release/oeffi-arcade assets LICENSE README.md target/paket/
+mkdir -p target/paket/.cargo target/paket/tools
+cp -r target/release/oeffi-arcade assets LICENSE README.md VERGLEICH.md vergleich.html Cargo.toml Cargo.lock src tests target/paket/
+cp .cargo/config.toml target/paket/.cargo/
+cp tools/*.py target/paket/tools/
 ./target/paket/oeffi-arcade
 ```
 
@@ -168,6 +170,8 @@ cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.4.0 target/rel
 ```
 
 ### Bildzeiten vergleichen
+
+Die [Vergleichsfahrt auf der gesamten Linie](VERGLEICH.md) enthält Messwerte für alle drei Profile und erklärt, wie du die [lokale Bildergalerie](vergleich.html) mit Aufnahmen aus beiden Kameras füllst.
 
 Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
 

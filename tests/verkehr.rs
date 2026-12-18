@@ -82,3 +82,26 @@ fn priority_avoids_most_stops_without_release_conflicts() {
     assert!((1..=5).contains(&holds), "Ampelhalte: {holds}");
     assert!(longest < 6 * 60, "Längster Ampelhalt: {longest} Ticks");
 }
+
+#[test]
+fn selecting_reverse_cannot_disable_red_while_still_rolling_forward() {
+    let r = Route::full();
+    let mut game = Game::new(&r, false, true);
+    game.next = 2;
+    let (p, f) = r.frame(LINE - FRONT_OVERHANG - 2.);
+    game.bus = Bus::new(p, f.x.atan2(-f.y));
+    game.bus.speed = 3.5;
+    let mut reverse = Input {
+        reverse: true,
+        ..Input::default()
+    };
+    for _ in 0..60 {
+        game.step(&r, DT, reverse, &[]);
+        assert!(r.project(game.bus.pos).0 + FRONT_OVERHANG < LINE);
+    }
+    assert!(game.waiting_at_signal());
+    assert_eq!(game.bus.speed, 0.);
+    reverse.throttle = 1.;
+    game.step(&r, DT, reverse, &[]);
+    assert!(game.bus.speed < 0.);
+}

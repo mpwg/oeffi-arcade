@@ -208,14 +208,16 @@ impl Game {
             self.contact = None;
         }
         let old = self.bus;
-        let brake = if input.reverse || old.speed < 0. {
+        // Die Restbewegung zählt auch unmittelbar nach dem Gangwechsel.
+        let reversing = old.speed < 0. || (old.speed == 0. && input.reverse);
+        let brake = if reversing {
             input.brake
         } else {
             self.signals.brake(&old, input.brake)
         };
         self.bus
             .step(dt, input.throttle, brake, input.steer, input.reverse);
-        if !input.reverse && self.signals.crossed(&self.bus) {
+        if !reversing && self.signals.crossed(&self.bus) {
             self.bus = Bus { speed: 0., ..old };
             self.blocked_for = 0.;
             return false;

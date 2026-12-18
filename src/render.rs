@@ -65,6 +65,13 @@ impl Batch {
     }
 }
 
+struct City {
+    vertices: Buffer,
+    count: u32,
+    indices: Buffer,
+    blocks: Vec<visibility::Block>,
+}
+
 pub struct Renderer {
     pub hud: crate::hud::Hud,
     pub device: Device,
@@ -77,9 +84,8 @@ pub struct Renderer {
     pipes: Passes,
     targets: Targets,
     sun: TextureView,
-    city: Batch,
-    indices: Buffer,
-    blocks: Vec<visibility::Block>,
+    city: City,
+    alternate_city: Option<City>,
     objects: Batch,
     up: Upscaler,
     dlss_requested: bool,
@@ -170,14 +176,20 @@ fn city_mesh(route: &Route, quality: Quality) -> Mesh {
     }
 }
 
-fn city_buffers(device: &Device, mesh: &Mesh) -> (Batch, Buffer, Vec<visibility::Block>) {
+fn city_buffers(device: &Device, mesh: &Mesh) -> City {
     let (indices, blocks) = visibility::partition(mesh);
     let indices = device.create_buffer_init(&util::BufferInitDescriptor {
         label: Some("Stadtblöcke"),
         contents: bytemuck::cast_slice(&indices),
         usage: BufferUsages::INDEX,
     });
-    (Batch::new(device, mesh), indices, blocks)
+    let Batch { vertices, count } = Batch::new(device, mesh);
+    City {
+        vertices,
+        count,
+        indices,
+        blocks,
+    }
 }
 
 fn shadow_map(device: &Device, quality: Quality) -> TextureView {
@@ -272,7 +284,7 @@ impl Renderer {
             size,
             resolution.unwrap_or_else(|| quality.internal(size)),
         );
-        let (city, indices, blocks) = city_buffers(&device, make_city(quality).borrow());
+        let city = city_buffers(&device, make_city(quality).borrow());
         let objects = Batch::new(&device, &Mesh::default());
         println!(
             "Öffi Arcade · {} · {:?} · {quality:?} · {} × {} → {} × {} · {} · {} Dreiecke",
@@ -298,8 +310,7 @@ impl Renderer {
             targets,
             sun,
             city,
-            indices,
-            blocks,
+            alternate_city: None,
             objects,
             up,
             dlss_requested,
@@ -324,8 +335,17 @@ impl Renderer {
 
     pub fn apply_graphics(&mut self, route: &Route, quality: Quality, dlss: bool) {
         if (quality == Quality::Tablet) != (self.quality == Quality::Tablet) {
-            (self.city, self.indices, self.blocks) =
-                city_buffers(&self.device, &city_mesh(route, quality));
+            // Ein Renderer gehört zu einer Strecke. Hoch und Mittel teilen
+            // sich die Geometrie, nur Tablet hat eigene Stadtblöcke.
+            if let Some(alternate) = &mut self.alternate_city {
+                std::mem::swap(&mut self.city, alternate);
+            } else {
+                let next = city_buffers(&self.device, &city_mesh(route, quality));
+                let old = std::mem::replace(&mut self.city, next);
+                if Quality::automatic(self.adapter.get_info().device_type) == Quality::Hoch {
+                    self.alternate_city = Some(old);
+                }
+            }
         }
         self.configure(self.size, quality, dlss);
     }
@@ -386,8 +406,8 @@ impl Renderer {
 
     fn geometry(&self, pass: &mut RenderPass<'_>, vp: Mat4, main: bool) {
         pass.set_vertex_buffer(0, self.city.vertices.slice(..));
-        pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
-        for b in &self.blocks {
+        pass.set_index_buffer(self.city.indices.slice(..), IndexFormat::Uint32);
+        for b in &self.city.blocks {
             if b.visible(vp) {
                 pass.draw_indexed(b.range.clone(), 0, 0..1);
             }
@@ -632,6 +652,7 @@ mod tests {
             read_frame(gfx, encoder, &image, "profilwechsel")
         };
         let full = gfx.city.count;
+        let detailed_vertices = gfx.city.vertices.clone();
         let initial = draw(&mut gfx);
         gfx.apply_graphics(&play.route, Quality::Mittel, false);
         assert_eq!(gfx.internal_size(), [704, 396]);
@@ -652,6 +673,12 @@ mod tests {
         assert_eq!(gfx.internal_size(), [800, 450]);
         assert_eq!(gfx.city.count, full);
         assert_eq!(gfx.sun.texture().width(), 2048);
+        if Quality::automatic(gfx.adapter.get_info().device_type) == Quality::Hoch {
+            assert_eq!(
+                gfx.city.vertices, detailed_vertices,
+                "Beim Zurückwechseln am PC soll der vorhandene Stadtpuffer wiederverwendet werden"
+            );
+        }
         assert!(
             draw(&mut gfx) == initial,
             "Profil Hoch nicht wiederhergestellt"

@@ -1,0 +1,265 @@
+{
+  "podium": "haus/sockel.mesh",
+  "bay_width": 3.2,
+  "height": 4,
+  "sections": {
+    "Alser Straße, Skodagasse": {
+      "housing": 25,
+      "walls": [
+        2,
+        5,
+        4,
+        8
+      ],
+      "modern_above": 38
+    },
+    "Laudongasse": {
+      "housing": 51,
+      "walls": [
+        0,
+        2,
+        7,
+        3
+      ],
+      "modern_above": 38
+    },
+    "Lederergasse": {
+      "housing": 43,
+      "walls": [
+        7,
+        4,
+        6,
+        8,
+        2
+      ],
+      "modern_above": 38
+    },
+    "Strozzigasse": {
+      "housing": 32,
+      "walls": [
+        5,
+        4,
+        0,
+        2
+      ],
+      "modern_above": 38
+    },
+    "Neubaugasse, Burggasse": {
+      "housing": 14,
+      "walls": [
+        4,
+        2,
+        6,
+        3
+      ],
+      "modern_above": 38
+    },
+    "Siebensterngasse": {
+      "housing": 4,
+      "walls": [
+        0,
+        7,
+        4,
+        8
+      ],
+      "modern_above": 38
+    },
+    "Neubaugasse": {
+      "housing": 2,
+      "walls": [
+        1,
+        8,
+        0,
+        4
+      ],
+      "modern_above": 38
+    },
+    "Haus des Meeres": {
+      "housing": 19,
+      "walls": [
+        4,
+        7,
+        1,
+        6
+      ],
+      "modern_above": 38
+    },
+    "Esterházygasse": {
+      "housing": 53,
+      "walls": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "modern_above": 38
+    },
+    "Pilgramgasse": {
+      "housing": 18,
+      "walls": [
+        4,
+        2,
+        5,
+        7
+      ],
+      "modern_above": 38
+    },
+    "Margaretenplatz/Schönbrunner Straße": {
+      "housing": 22,
+      "walls": [
+        1,
+        4,
+        6,
+        5
+      ],
+      "modern_above": 38
+    },
+    "Ziegelofengasse": {
+      "housing": 44,
+      "walls": [
+        0,
+        3,
+        8,
+        4
+      ],
+      "modern_above": 38
+    },
+    "Leibenfrostgasse": {
+      "housing": 66,
+      "walls": [
+        2,
+        5,
+        3,
+        7
+      ],
+      "modern_above": 38
+    },
+    "Johann-Strauß-Gasse": {
+      "housing": 54,
+      "walls": [
+        0,
+        8,
+        1,
+        7
+      ],
+      "modern_above": 38
+    },
+    "Rainergasse": {
+      "housing": 67,
+      "walls": [
+        4,
+        6,
+        2,
+        0
+      ],
+      "modern_above": 38
+    },
+    "Belvederegasse": {
+      "housing": 48,
+      "walls": [
+        7,
+        0,
+        4,
+        5
+      ],
+      "modern_above": 38
+    },
+    "Kolschitzkygasse": {
+      "housing": 29,
+      "walls": [
+        2,
+        5,
+        0,
+        3
+      ],
+      "modern_above": 38
+    },
+    "Hauptbahnhof": {
+      "housing": 0,
+      "walls": [
+        5,
+        2,
+        4,
+        7
+      ],
+      "modern_above": 22
+    }
+  },
+  "details": [
+    {
+      "name": "Neubaugasse 36",
+      "anchor": [
+        11.37,
+        14.79
+      ],
+      "origin": [
+        8.8,
+        0,
+        13.795
+      ],
+      "yaw": -87.72,
+      "wall": 0,
+      "model": "haus/neubaugasse-36.mesh"
+    },
+    {
+      "name": "Neubaugasse 38",
+      "anchor": [
+        10.23,
+        -11.87
+      ],
+      "origin": [
+        7.84,
+        0,
+        -9.455
+      ],
+      "yaw": -87.39,
+      "wall": 2,
+      "model": "haus/neubaugasse-38.mesh"
+    },
+    {
+      "name": "Mariahilfer Straße 68",
+      "anchor": [
+        75.78,
+        317.64
+      ],
+      "origin": [
+        73.56,
+        0,
+        318.69
+      ],
+      "yaw": -62.93,
+      "wall": 4,
+      "model": "haus/mariahilfer-68.mesh"
+    },
+    {
+      "name": "Schadekgasse 2",
+      "anchor": [
+        369.13,
+        373.84
+      ],
+      "origin": [
+        358.37,
+        0,
+        376.335
+      ],
+      "yaw": 0,
+      "wall": 1,
+      "model": "haus/schadekgasse-2.mesh"
+    },
+    {
+      "name": "Hauptbahnhof",
+      "anchor": [
+        1997,
+        1685.42
+      ],
+      "origin": [
+        1977.1,
+        0,
+        1706.1
+      ],
+      "yaw": -151,
+      "wall": 5,
+      "model": "haus/hauptbahnhof.mesh"
+    }
+  ]
+}

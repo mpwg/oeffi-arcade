@@ -21,13 +21,13 @@ struct Shop {
 #[derive(Deserialize)]
 pub(super) struct Parts {
     shops: Vec<Shop>,
-    panel: Model,
+    pub(super) panel: Model,
     awning: Model,
     flowers: Model,
     displays: BTreeMap<Goods, Model>,
     windows: [Model; 3],
-    height: f32,
-    portal_width: f32,
+    pub(super) height: f32,
+    pub(super) portal_width: f32,
     awning_width: f32,
     bay_width: f32,
     pier_width: f32,
@@ -115,7 +115,7 @@ pub(super) fn palette(data: &Architecture) -> Result<Vec<Vec<u32>>> {
 }
 
 impl Front<'_> {
-    fn tint(&self, seed: usize, wall: u32) -> impl Fn(u32) -> u32 {
+    pub(super) fn tint(&self, seed: usize, wall: u32) -> impl Fn(u32) -> u32 {
         let data = parts();
         move |color| {
             let code = color & 0xffffff;
@@ -137,7 +137,7 @@ impl Front<'_> {
         }
     }
 
-    fn transform(&self, x: f32, y: f32, width: f32, height: f32) -> Mat4 {
+    pub(super) fn transform(&self, x: f32, y: f32, width: f32, height: f32) -> Mat4 {
         Mat4::from_cols(
             (self.right * width).extend(0.),
             (Vec3::Y * height).extend(0.),

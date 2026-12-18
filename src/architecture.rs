@@ -6,6 +6,7 @@ use oeffi_arcade::{
 };
 
 mod shop;
+mod streetscape;
 mod style;
 use anyhow::Context;
 use std::{path::Path, sync::OnceLock};
@@ -24,6 +25,7 @@ pub fn load(path: &Path) -> anyhow::Result<()> {
     let data = style::parse(&source)
         .with_context(|| format!("Ungültige Architekturdatei „{}“", path.display()))?;
     shop::validate(&data)?;
+    streetscape::validate()?;
     STYLE
         .set(data)
         .map_err(|_| anyhow::anyhow!("Nur eine Architekturdatei pro Start möglich"))
@@ -61,8 +63,19 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
     let mid = l.iter().copied().sum::<Vec2>() / l.len() as f32;
     let id = ((mid.x + mid.y * 3.).abs() * 5.) as usize;
     let facade = &style.facade;
-    let wall = facade.walls.color(id);
-    let modern = house.modern_style();
+    let plan = streetscape::get();
+    let area = plan.section(route, mid);
+    let mut wall = facade
+        .walls
+        .color(area.map_or(id, |a| a.walls[id % a.walls.len()]));
+    let modern = house.modern_style() || area.is_some_and(|s| h > s.modern_above);
+    let detail = plan.details.iter().find(|d| d.matches(house));
+    if let Some(item) = detail {
+        wall = facade.walls.color(item.wall);
+        item.place(m);
+    }
+    let residential =
+        detail.is_none() && area.is_some_and(|s| ((id * 71) % 100) < s.housing as usize);
     let floors = f32::from(house.storeys());
     // Die Umlaufrichtung des Grundrisses entscheidet, auf welcher Seite
     // der Wand die Straße liegen kann. So bleiben Hofseiten geschlossen.
@@ -122,8 +135,12 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
                 out: xyz(outward, 0.),
                 width: w,
             };
-            if light {
+            if residential {
+                f.housing(m, first, id, wall);
+            } else if light {
                 f.shop_light(m, first, id, wall);
+            }
+            if light {
                 continue;
             }
             let clearance = [a, b, center]
@@ -133,7 +150,9 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
                     p.distance(route.frame(s).0)
                 })
                 .fold(f32::INFINITY, f32::min);
-            f.shop(m, first, id, wall, clearance > 4.65);
+            if !residential {
+                f.shop(m, first, id, wall, clearance > 4.65);
+            }
             // Die UV-Achsen und die plastischen Bauteile teilen sich die Geschosshöhe.
             let step = (h + 0.1 - first) / (floors - 1.);
             for k in 0..house.storeys() - 1 {
@@ -375,5 +394,19 @@ mod tests {
         let (small, big) = (light.vertices.len(), full.vertices.len());
         eprintln!("Fassaden einschließlich Dächer: {small} bzw. {big} Eckpunkte");
         assert!(small * 2 < big);
+    }
+}
+
+#[test]
+fn station_profiles_and_projections_cover_the_full_line() {
+    let line = Route::full();
+    let plan = streetscape::get();
+    assert_eq!(plan.sections.len(), line.names.len());
+    for name in &line.names {
+        assert!(plan.sections.contains_key(name), "{name}");
+    }
+    for model in &plan.details {
+        let matches = line.buildings.iter().filter(|b| model.matches(b)).count();
+        assert_eq!(matches, 1, "{}", model.name);
     }
 }

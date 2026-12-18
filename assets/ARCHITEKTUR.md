@@ -44,3 +44,9 @@ Der folgende Aufruf speichert die Ansicht als PNG, ohne ein Spielfenster zu öff
 Das Spiel liest die angegebene Datei einmal beim Start. Starte es nach dem Speichern erneut, um weitere Änderungen zu sehen. Bei fehlenden oder ungültigen Dateien meldet es den Pfad und die Ursache.
 
 Ohne `--architektur` verwendet das Spiel die Datei `architektur.json` aus dem aktiven Asset-Paket. Eine gleichnamige Datei im Arbeitsverzeichnis bleibt unberücksichtigt. Änderungen am Paket sind ab dem nächsten Start sichtbar.
+
+## Die Straßenabschnitte unterscheiden
+
+[haus/viertel.json](haus/viertel.json) enthält für jeden Halt eine Auswahl von Wandfarben, den Anteil der Wohnsockel und die Höhe, ab der ein hoher Baukörper auch bei unbekanntem Baujahr eine moderne Fensterteilung erhält. Bei einem Gebäude entscheidet der räumlich nächste Halt. Die im Import festgestellte moderne Bauweise hat Vorrang. Die Verteilung der Haus- und Geschäftstypen ist gestalterisch gewählt.
+
+Unter `details` steht ein Punkt innerhalb des zugeordneten Baukörpers (`anchor`) sowie der Ursprung des zusätzlichen Modells (`origin` in Metern) und seine Drehung um Y (`yaw` in Grad). Der Test zur Straßenansicht prüft die eindeutige Zuordnung auf der Vollkarte. Die betreuten Motive sind die vorspringenden Fensterachsen in der Neubaugasse 36 und 38, die runden Erker und das Dach der Mariahilfer Straße 68, die Gliederung der Schadekgasse 2 und ein Bahnhofszugang mit gefaltetem Dach. Letzterer ist ein freier Entwurf für den Platz neben dem Ziel. Alle Ergänzungen verwenden eigene vereinfachte Geometrie. Bildquellen und Lücken stehen im [Verzeichnis der Streckenbilder](STRECKENBILDER.md).

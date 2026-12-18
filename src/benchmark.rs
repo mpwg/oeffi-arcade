@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 cargo test --release --locked \
 //!     --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
+//!
+//! OEFFI_STATION_CAPTURES=/tmp/oeffi-halte cargo test --release --locked \
+//!     --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
 
 use crate::{
     Play,
@@ -111,6 +114,72 @@ fn reference_drive() -> Result<()> {
     assert_eq!(play.game.done, [true; 18], "Halt verpasst");
     report("Gesamt", &mut times);
     report("mit Simulation", &mut total);
+    Ok(())
+}
+
+#[test]
+#[ignore = "fotografiert Anfahrt und Fahrgastwechsel an allen 18 Halten mit Vulkan"]
+fn station_captures() -> Result<()> {
+    let dir = env::var_os("OEFFI_STATION_CAPTURES")
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from)
+        .context("OEFFI_STATION_CAPTURES muss ein Zielverzeichnis angeben")?;
+    std::fs::create_dir_all(&dir)?;
+
+    let mut play = Play::line(false, true);
+    assert_eq!(play.route.at.len(), 18);
+    // Jede Ansicht ist ein Einzelbild ohne temporale Rekonstruktion.
+    let gpu = Gpu::new(false);
+    let mut gfx = Renderer::for_route(&gpu, None, [1280, 720], &play.route, Some(Quality::Hoch))?;
+    ensure!(
+        !gfx.dlss_active(),
+        "Die Haltestellenfotos benötigen ausgeschaltetes DLSS"
+    );
+    let image = gfx.canvas();
+    let view = image.create_view(&Default::default());
+    let mut capture = |play: &mut Play, phase: &str| -> Result<()> {
+        let stop = play.game.next;
+        println!(
+            "{:02} · {} · {phase} · {:.2} m",
+            stop + 1,
+            play.route.names[stop],
+            play.route.project(play.game.bus.pos).0
+        );
+        for (cockpit, camera) in [(true, "cockpit"), (false, "aussen")] {
+            play.keys.cockpit = cockpit;
+            let path = dir.join(format!("{:02}-{phase}-{camera}.png", stop + 1));
+            let encoder = play.draw(&mut gfx, &view);
+            gfx.save(
+                encoder,
+                &image,
+                path.to_str().context("Ungültiger Aufnahmepfad")?,
+            )?;
+        }
+        Ok(())
+    };
+
+    for stop in 0..play.route.at.len() {
+        // Am ersten Halt beginnt die Fahrt bereits in der Haltezone.
+        let target = play.route.at[stop] - 25.;
+        while play.route.project(play.game.bus.pos).0 < target {
+            advance(&mut play);
+        }
+        assert_eq!(play.game.next, stop);
+        assert!(play.game.boarding().is_none());
+        capture(&mut play, "anfahrt")?;
+
+        // Auch am Hauptbahnhof vor dem Schließen der Türen aufnehmen.
+        while play.game.next == stop && play.game.boarding().is_none_or(|t| t < 0.5) {
+            advance(&mut play);
+        }
+        assert_eq!(play.game.next, stop, "Halt {} verpasst", stop + 1);
+        assert_eq!(play.game.door, 1.);
+        capture(&mut play, "halt")?;
+    }
+    while !play.game.finished {
+        advance(&mut play);
+    }
+    assert_eq!(play.game.done, [true; 18]);
     Ok(())
 }
 

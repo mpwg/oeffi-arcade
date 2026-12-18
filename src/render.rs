@@ -26,7 +26,7 @@ use wgpu::{util::DeviceExt, *};
 
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
-type SceneUniform = [[f32; 4]; 22];
+type SceneUniform = [[f32; 4]; 31];
 
 pub struct View {
     pub eye: Vec3,
@@ -89,6 +89,7 @@ pub struct Renderer {
     targets: Targets,
     sun: TextureView,
     materials: TextureView,
+    lighting: materials::Light,
     city: City,
     alternate_city: Option<City>,
     objects: Batch,
@@ -292,6 +293,7 @@ impl Renderer {
         let sun = shadow_map(&device, effects.shadow);
         let resolution = up.resolution();
         let active = resolution.is_some();
+        let lighting = materials::Light::load()?;
         let materials = materials::upload(&device, &queue)?;
         let pipes = Passes::new(
             &device, format, quality, effects, &uniform, active, &materials,
@@ -332,6 +334,7 @@ impl Renderer {
             targets,
             sun,
             materials,
+            lighting,
             city,
             alternate_city: None,
             objects,
@@ -510,7 +513,7 @@ impl Renderer {
         }
         let shift = Vec3::new(2. * jitter[0] / w, -2. * jitter[1] / h, 0.);
         let render_vp = Mat4::from_translation(shift) * relative;
-        let sun = Vec3::new(0.189, 0.54, 0.85).normalize();
+        let sun = self.lighting.sun;
         let focus = view.target.with_y(0.) + Vec3::new(axis.x, 0., axis.z) * 13.;
         let radius = if self.effects.shadow <= 768 { 39. } else { 66. };
         let light = Mat4::orthographic_rh(-radius, radius, -radius, radius, 1., 250.)
@@ -546,6 +549,7 @@ impl Renderer {
             },
             self.effects.distance as f32,
         ];
+        matrix[22..].copy_from_slice(&self.lighting.uniforms());
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&matrix));
         let t = &self.targets;

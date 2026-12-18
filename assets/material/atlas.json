@@ -6,5 +6,6 @@
   {"file":"material/schadekgasse.jpg", "uv":[[1713,1316],[1832,1284],[1821,1498],[1709,1537]], "rect":[0.2,0.14,0.8,0.88]},
   {"file":"material/schadekgasse.jpg", "uv":[[1498,1354],[1641,1314],[1632,1551],[1500,1594]], "rect":[0.15,0.115,0.85,0.886]},
   {"file":"material/glas.png"},
-  {"file":"material/laub.png"}
+  {"file":"material/laub.png"},
+  {"file":"material/halt.png"}
 ]

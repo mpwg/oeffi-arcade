@@ -9,6 +9,7 @@ use std::{io::Cursor, sync::OnceLock};
 use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
 
 const SIZE: usize = 1024;
+const LAYERS: usize = 9;
 type Pixel = [u8; 4];
 
 #[derive(Deserialize)]
@@ -125,7 +126,7 @@ fn mipmaps(mut pixels: Vec<Pixel>, output: &mut Vec<Pixel>) {
 }
 
 fn load() -> Result<Vec<Pixel>> {
-    let layers: [Layer; 8] = assets::load_json("material/atlas.json")?;
+    let layers: [Layer; LAYERS] = assets::load_json("material/atlas.json")?;
     let mut last: Option<(String, Photo)> = None;
     let mut atlas = Vec::with_capacity(SIZE * SIZE * layers.len() * 4 / 3);
     for layer in layers {
@@ -160,7 +161,7 @@ pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
             size: Extent3d {
                 width: SIZE as u32,
                 height: SIZE as u32,
-                depth_or_array_layers: 8,
+                depth_or_array_layers: LAYERS as u32,
             },
             mip_level_count: SIZE.ilog2() + 1,
             sample_count: 1,
@@ -173,4 +174,50 @@ pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
         bytemuck::cast_slice(data),
     );
     Ok(texture.create_view(&Default::default()))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Light {
+    pub sun: Vec3,
+    direct: Vec3,
+    ground: Vec3,
+    sky: Vec3,
+    asphalt: Vec3,
+    granite: Vec3,
+    paving: Vec3,
+    approaching: Vec3,
+    boarding: Vec3,
+    puddles: Vec2,
+    reflections: Vec3,
+    haze: f32,
+}
+impl Light {
+    pub fn load() -> Result<Self> {
+        let mut data: Self = assets::load_json("material/licht.json")?;
+        ensure!(
+            data.sun.y > 0.
+                && data.sun.cross(Vec3::Y).length() > 0.01
+                && data.puddles.x < data.puddles.y
+                && data.haze >= 0.,
+            "Ungültige Sonne oder Oberfläche in material/licht.json"
+        );
+        data.sun = data.sun.normalize();
+        Ok(data)
+    }
+
+    pub fn uniforms(&self) -> [[f32; 4]; 9] {
+        [
+            self.direct.extend(self.haze),
+            self.ground.extend(0.),
+            self.sky.extend(0.),
+            self.asphalt.extend(self.puddles.x),
+            self.granite.extend(self.puddles.y),
+            self.paving.extend(0.),
+            self.approaching.extend(0.),
+            self.boarding.extend(0.),
+            self.reflections.extend(0.),
+        ]
+        .map(|v| v.to_array())
+    }
 }

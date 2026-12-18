@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 struct Camera {
     vp:mat4x4f, inv:mat4x4f, light:mat4x4f, eye:vec4f, sun:vec4f,
-    stop:vec4f, zone:vec4f, prev:mat4x4f, screen:vec4f, options:vec4f
+    stop:vec4f, zone:vec4f, prev:mat4x4f, screen:vec4f, options:vec4f,
+    daylight:vec4f, ground:vec4f, sky:vec4f, asphalt:vec4f, granite:vec4f,
+    paving:vec4f, approaching:vec4f, boarding:vec4f, reflections:vec4f
 }
 @group(0) @binding(0) var<uniform> cam:Camera;
 @group(0) @binding(1) var atlas:texture_2d_array<f32>;
@@ -99,7 +101,8 @@ fn facade(uv:vec2f,base:vec3f,mat:u32,lod:f32)->vec4f {
     let bay=textureSampleLevel(atlas,tiles,vec2f(uv.x,-uv.y),layer,lod);
     let wall=textureSampleLevel(atlas,tiles,uv*.88,2,lod);
     let stone=base*(vec3f(.22)+wall.rgb*vec3f(1.05,1.10,1.19));
-    let frame=bay.rgb*mix(vec3f(.95),base,.3);
+    let gray=dot(bay.rgb,vec3f(.28,.61,.11));
+    let frame=mix(bay.rgb,gray*base,.44)*vec3f(.99,1.,1.02);
     let glazing=bay.a*(1.-smoothstep(.42,.71,bay.g));
     return vec4f(mix(stone,frame,bay.a),glazing);
 }
@@ -113,7 +116,7 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
     let remaining=cam.zone.xy-q;
     let edge=min(remaining.x,remaining.y);
     if edge<0. || cam.zone.x==0. {return road;}
-    let paint=mix(vec3f(1.65,.58,.018),vec3f(.022,1.24,.205),cam.zone.z);
+    let paint=mix(cam.approaching.rgb,cam.boarding.rgb,cam.zone.z);
     let feather=clamp(distance_to_eye*.001,.015,.1);
     let band=1.-smoothstep(.15-feather,.15+feather,edge);
     let stripe=remaining.y<.85 && fract((q.x-q.y)*1.5)<.48;
@@ -121,11 +124,10 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
     var coverage=select(.19,.78,stripe || tick);
     // In Fahrtrichtung strecken, damit das H aus flachem Blickwinkel lesbar bleibt.
     let mark=q*vec2f(1.,.51);
-    let circle=abs(length(mark)-1.21);
-    let leg=max(abs(mark.x-.47)-.13,mark.y-.73);
-    let bar=max(mark.x-.47,mark.y-.116);
-    let symbol=min(circle-.078,min(leg,bar));
-    coverage=max(coverage,1.-smoothstep(-feather,feather,symbol));
+    if max(mark.x,mark.y)<1.45 {
+        let mip=clamp(log2(max(.01,distance_to_eye)*.68),0.,8.);
+        coverage=max(coverage,textureSampleLevel(atlas,tiles,mark/2.9+.5,8,mip).a);
+    }
     return mix(road,paint,max(band,coverage));
 }
 
@@ -158,8 +160,8 @@ fn surface(i:Pixel)->vec4f {
     let half_vector=normalize(sun-dir);
     let spec=max(dot(n,half_vector),0.);
     let grain=(hash(floor(i.clip.xy))-.5);
-    let light_color=vec3f(1.72,1.38,.995);
-    let ambient=mix(vec3f(.24,.182,.153),vec3f(.405,.50,.655),n.y*.5+.5);
+    let light_color=cam.daylight.rgb;
+    let ambient=mix(cam.ground.rgb,cam.sky.rgb,n.y*.5+.5);
     let street=mix(vec3f(.76,.80,.85),vec3f(1.),smoothstep(0.,13.,p.y));
     var light=ambient*street+light_color*direct;
     var emit=vec3f(0.);
@@ -169,17 +171,21 @@ fn surface(i:Pixel)->vec4f {
         let grain3=noise(p.xz*35.);
         let aggregate=noise(p.xz*6.7);
         let wetness=noise(p.xz*.78)*.42+noise(p.xz*.24)*.46+aggregate*.12;
-        let film=smoothstep(.57,.74,wetness);
+        let film=smoothstep(cam.asphalt.w,cam.granite.w,wetness);
         let st=select(p.xz/4.7,vec2f(p.x-.216*p.z,p.z+.216*p.x)/vec2f(3.55,1.95),granite);
         let sample=textureSampleLevel(atlas,tiles,st,select(0,1,granite),lod);
-        c=select(sample.rgb*vec3f(.88,.9,.95),sample.rgb*vec3f(1.08,1.19,1.32),granite);
+        c=sample.rgb*select(cam.asphalt.rgb,cam.granite.rgb,granite);
+        if !granite {
+            let other=textureSampleLevel(atlas,tiles,p.zx/vec2f(3.2,5.3),0,lod);
+            c=mix(c,other.rgb*cam.asphalt.rgb,smoothstep(.19,.81,noise(p.xz*.19)));
+        }
         c*=.93+.18*aggregate-.13*film;
         if cam.options.x>.5 {
             let uv=i.clip.xy/cam.screen.xy;
             let distort=vec2f(grain3-.5,aggregate-.5)*vec2f(.005,.025)*(1.-film*.85);
             let image=textureSampleLevel(water,filtering,uv+distort,0.);
             let reflected=image.rgb+sky_color(reflection)*(1.-image.a);
-            let amount=.009+fresnel*.066+film*film*.13;
+            let amount=dot(cam.reflections.rgb,vec3f(1.,fresnel,film*film));
             emit+=reflected*amount*select(1.,.53,granite);
             emit+=light_color*pow(spec,128.)*vis*(.033+film*.85);
         } else {
@@ -188,7 +194,7 @@ fn surface(i:Pixel)->vec4f {
     }
     if mat==3u || mat==15u {
         let slab=textureSampleLevel(atlas,tiles,p.xz/vec2f(2.6,1.75),1,lod);
-        c*=slab.rgb*vec3f(1.73,1.86,2.1)*(.93+.15*noise(p.xz*1.1));
+        c*=slab.rgb*cam.paving.rgb*(.93+.15*noise(p.xz*1.1));
         emit+=vec3f(.018,.021,.027)*(fresnel+pow(spec,36.)*direct);
     }
     if mat==5u || mat==13u {
@@ -208,7 +214,7 @@ fn surface(i:Pixel)->vec4f {
         let leaves=noise(uv*16.);
         c*=.65+.35*noise(uv*2.)+.44*leaves;
         light+=vec3f(.44,.45,.11)*(1.-facing*.7)*(.45+vis+max(0.,dot(sun,dir)));
-        if mat==8u {light+=vec3f(.28,.285,.10);}
+        if mat==8u {light+=vec3f(.20,.20,.10); c*=textureSampleLevel(atlas,tiles,i.uv,7,1.).rgb*1.1;}
     }
     if mat==7u {
         c*=.65+.48*noise(p.xz*1.35)+grain*.145;
@@ -229,7 +235,7 @@ fn surface(i:Pixel)->vec4f {
     var lit=c*c*light+emit;
     if mat==1u {lit=base*base*(.87+1.9*max(base.r,base.g));}
     if drivable {lit=stop_area(lit,p.xz,d);}
-    let haze=1.-exp(-.000012*d*d);
+    let haze=1.-exp(-cam.daylight.w*d*d);
     let forward_light=pow(max(0.,dot(dir,sun)),4.);
     let air=vec3f(.46,.59,.77)+forward_light*vec3f(.69,.39,.165);
     lit=mix(lit,air,haze);

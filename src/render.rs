@@ -80,6 +80,8 @@ impl Batch {
 
 struct City {
     vertices: Vec<Buffer>,
+    #[cfg(target_os = "android")]
+    indices: Vec<Buffer>,
     count: u32,
     page_size: u32,
     blocks: Vec<visibility::Block>,
@@ -225,17 +227,29 @@ fn ray_vertices(mesh: &Mesh) -> Vec<[u32; 4]> {
 }
 
 fn city_buffers(device: &Device, _queue: &Queue, mesh: &Mesh, _rays: bool) -> City {
-    let (indices, blocks) = visibility::partition(mesh);
-    // Jedes Dreieck der Stadt wird genau einmal referenziert. Direkt in
-    // Blockreihenfolge hochladen spart den zweiten Puffer mit den Indizes.
-    // Seitengrenzen liegen immer zwischen zwei vollständigen Dreiecken.
+    let (order, blocks) = visibility::partition(mesh);
+    // Die Bereiche der Stadtblöcke beziehen sich auf die ursprüngliche
+    // Dreiecksfolge, auch wenn auf Android mehrere Ecken einen Vertex teilen.
     let budget = device.limits().max_buffer_size.min(32 * 1024 * 1024);
     let page_size = (budget / size_of::<[Vertex; 3]>() as u64) as u32 * 3;
+    #[cfg(target_os = "android")]
+    let page_size = page_size.min(visibility::INDEX_PAGE_SIZE);
+    #[cfg(target_os = "android")]
+    let (mut indices, mut local) = (Vec::new(), Vec::new());
     let mut vertices = Vec::new();
-    let mut ordered = Vec::with_capacity(indices.len().min(page_size as usize));
-    for page in indices.chunks(page_size as usize) {
+    let mut ordered = Vec::with_capacity(order.len().min(page_size as usize));
+    for page in order.chunks(page_size as usize) {
         ordered.clear();
         ordered.extend(page.iter().map(|&index| mesh.vertices[index as usize]));
+        #[cfg(target_os = "android")]
+        {
+            visibility::index_page(&mut ordered, &mut local);
+            indices.push(device.create_buffer_init(&util::BufferInitDescriptor {
+                label: Some("Stadtblöcke · Indizes"),
+                contents: bytemuck::cast_slice(&local),
+                usage: BufferUsages::INDEX,
+            }));
+        }
         vertices.push(device.create_buffer_init(&util::BufferInitDescriptor {
             label: Some("Stadtblöcke"),
             contents: bytemuck::cast_slice(&ordered),
@@ -243,9 +257,11 @@ fn city_buffers(device: &Device, _queue: &Queue, mesh: &Mesh, _rays: bool) -> Ci
         }));
     }
     drop(ordered);
-    drop(indices);
+    drop(order);
     City {
         vertices,
+        #[cfg(target_os = "android")]
+        indices,
         count: mesh.vertices.len() as u32,
         page_size,
         blocks,
@@ -606,8 +622,13 @@ impl Renderer {
             for (page, range) in visibility::pages(span, self.city.page_size) {
                 if current != Some(page) {
                     pass.set_vertex_buffer(0, self.city.vertices[page].slice(..));
+                    #[cfg(target_os = "android")]
+                    pass.set_index_buffer(self.city.indices[page].slice(..), IndexFormat::Uint16);
                     current = Some(page);
                 }
+                #[cfg(target_os = "android")]
+                pass.draw_indexed(range, 0, 0..1);
+                #[cfg(not(target_os = "android"))]
                 pass.draw(range, 0..1);
             }
         }

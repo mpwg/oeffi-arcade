@@ -36,11 +36,22 @@ Ein temporärer Messbuild protokollierte Wandzeiten sowie GPU-Zeitstempel in jed
 | Skalierung auf GPU, Median in ms | 1,18 | 1,19 |
 | HUD auf GPU, Median in ms | 1,95 | 1,78 |
 
-CPU und GPU arbeiten parallel. Wartezeiten in Submit und Present dürfen nicht zur GPU-Zeit addiert werden. 4× anisotrope Filterung für den ganzen Atlas erhöhte den GPU-Median des 3D-Passes auf 16,96 bzw. 13,97 ms. Die Laudongasse fiel von 52,48 auf 48,45 FPS, mit 44 statt einer Überschreitung und zeitweise nur 56 m Nahmodellen. Der Parkstreifen fiel von 52,82 auf 50,78 FPS. Deshalb bleibt die trilineare Filterung vorerst aktiv.
+CPU und GPU arbeiten parallel. Wartezeiten in Submit und Present dürfen nicht zur GPU-Zeit addiert werden. 4× anisotrope Filterung für den ganzen Atlas erhöhte den GPU-Median des 3D-Passes auf 16,96 bzw. 13,97 ms. Die Laudongasse fiel von 52,48 auf 48,45 FPS, mit 44 statt einer Überschreitung und zeitweise nur 56 m Nahmodellen. Der Parkstreifen fiel von 52,82 auf 50,78 FPS. Auch 2× Filterung verkürzte den Radius bereits an der Laudongasse auf 56 m. Die höhere Reichweite der detaillierten Modelle gab den Ausschlag für trilineare Filterung.
+
+| Variante | GPU 3D in ms, Laudongasse / Parkstreifen | FPS, Laudongasse / Parkstreifen | Nahmodellradius Laudongasse in m |
+| --- | ---: | ---: | ---: |
+| Trilinear | 15,06 / 12,77 | 52,48 / 52,82 | 88–111 |
+| 2× anisotrop | 15,61 / 13,14 | 50,63 / 51,93 | 56–110 |
+| 4× anisotrop | 16,96 / 13,97 | 48,45 / 50,78 | 56–109 |
+| Skalierung und HUD in einem Pass, trilinear | 14,99 / 12,55 | 52,49 / 53,89 | 56–110 |
+
+Der gemeinsame Pass brauchte im Median 3,22 bzw. 3,09 ms. Die beiden getrennten Durchgänge lagen zusammen bei rund 3,13 bzw. 2,97 ms (Summe der Einzelmediane). Das Zusammenlegen brachte keine belastbare Ersparnis. Die Messungen erfassen die automatische Detailwahl mit. Die Varianten zeichneten daher nicht immer gleich viele Dreiecke. Für ein isoliertes GPU-Profil in Zukunft zusätzlich den Detailradius fixieren. Die Profilinstrumentierung und Versuchsvarianten sind nicht im normalen APK enthalten.
+
+Der statische Geometrietest mit beiden Modellstufen belegte einschließlich Indizes 257.005.880 Byte statt 65.466.040 Byte für die einfache Stadt. Pro Bild wird je Objekt nur eine Stufe gezeichnet. Dieser Speicheraufwand ist bei einer Übertragung auf weitere Geräte zu prüfen.
 
 ## Frühere Messungen mit einfacher Stadt
 
-Die damalige Empfehlung war **Tablet, 100 % 3D-Auflösung, 400 m, Schatten und Spiegelungen aus, Kantenglättung auf Profil**. Damit sind [1280 × 800 und 4× MSAA](#scharfe-kanten-bei-400-m) aktiv. Die ältere [durchgehende Vergleichsfahrt](#durchgehende-vergleichsfahrt-bis-streckenmeter-745) erreichte mit 864 × 540 ohne MSAA im Mittel 59,57 FPS. Die früheren Kurztests allein erfassten den [Engpass bei den Fahrzeugen](#profiling-im-dichten-verkehr) nicht.
+Vor dem dynamischen LOD war die Empfehlung **Tablet, 100 % 3D-Auflösung, 400 m, Schatten und Spiegelungen aus, Kantenglättung auf Profil**. Damit sind [1280 × 800 und 4× MSAA](#scharfe-kanten-bei-400-m) aktiv. Die ältere [durchgehende Vergleichsfahrt](#durchgehende-vergleichsfahrt-bis-streckenmeter-745) erreichte mit 864 × 540 ohne MSAA im Mittel 59,57 FPS. Die früheren Kurztests allein erfassten den [Engpass bei den Fahrzeugen](#profiling-im-dichten-verkehr) nicht.
 
 ## Ausgangslage am Redmi Pad SE
 

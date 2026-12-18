@@ -9,16 +9,22 @@ pub struct Drive {
     start: Option<Instant>,
     previous: Option<Instant>,
     frames: Vec<f64>,
-    simulation: f64,
+    moving: f64,
+    changes: usize,
     runs: u32,
 }
 
 impl Drive {
     pub fn advance(&mut self, play: &mut Play, dt: f32) {
-        self.simulation += f64::from(dt);
-        while self.simulation >= 1. / 60. && !play.game.finished {
-            play.step(support::input_for(&play.game, &play.route), 1. / 60.);
-            self.simulation -= 1. / 60.;
+        if play.game.finished {
+            return;
+        }
+        let before = play.game.bus.pos;
+        let eye = play.viewpoint().eye;
+        play.step(support::input_for(&play.game, &play.route), dt);
+        if play.game.bus.speed.abs() > 1. && !self.frames.is_empty() {
+            self.moving += f64::from(dt);
+            self.changes += usize::from(before != play.game.bus.pos && eye != play.viewpoint().eye);
         }
     }
 
@@ -48,6 +54,14 @@ impl Drive {
             1000. * n as f64 / elapsed,
             self.frames[(99 * n).div_ceil(100) - 1]
         );
+        println!(
+            "Bewegung {:.2} s · {:.2} Positionswechsel/s · {:.3} % unter 16,67 ms",
+            self.moving,
+            self.changes as f64 / self.moving.max(0.001),
+            100. * self.frames.partition_point(|&ms| ms < 16.67) as f64 / n as f64
+        );
+        self.moving = 0.;
+        self.changes = 0;
         self.frames.clear();
         self.start = None;
         self.runs == 3

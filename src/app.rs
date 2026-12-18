@@ -834,6 +834,9 @@ fn main() -> Result<()> {
         .iter()
         .any(|a| a == "--messfahrt")
         .then(measurement::Drive::default);
+    if drive.is_some() {
+        play.keys.cockpit = args.iter().any(|a| a == "--kamera=cockpit");
+    }
     if smoke.is_none() && drive.is_none() {
         play.start_session();
     }

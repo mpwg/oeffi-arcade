@@ -77,6 +77,8 @@ def build(work, package):
         "CFBundleShortVersionString": package["version"],
         "CFBundleVersion": "1",
         "NSHighResolutionCapable": True,
+        "LSApplicationCategoryType": "public.app-category.games",
+        "LSSupportsGameMode": True,
     }))
     run("codesign", "--force", "--sign", "-", app)
     run("codesign", "--verify", "--deep", "--strict", app)

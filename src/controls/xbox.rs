@@ -5,6 +5,78 @@ use crate::{
     world,
 };
 
+fn check_menu_buttons(
+    pad: &mut Pad,
+    device: &sdl3::joystick::Joystick,
+    other: &sdl3::joystick::Joystick,
+) -> anyhow::Result<()> {
+    use KeyCode::*;
+    let button = |b: Button, down| device.set_virtual_button(b.to_ll().0 as u32, down);
+    let mut keys = Controls::default();
+    button(Button::LeftShoulder, true)?;
+    assert_eq!(pad.update(&mut keys, 0.), [F3]);
+    button(Button::LeftShoulder, false)?;
+    // Beim Öffnen und Schließen des Menüs darf das Steuerkreuz die Fahrt nicht neu starten.
+    button(Button::Start, true)?;
+    button(Button::DPadLeft, true)?;
+    assert_eq!(pad.update(&mut keys, 0.), [KeyP, ArrowLeft]);
+    button(Button::Start, false)?;
+    button(Button::DPadLeft, false)?;
+    keys.paused = true;
+    assert!(pad.update(&mut keys, 0.).is_empty());
+    for (b, expected) in [
+        (Button::DPadLeft, Some(ArrowLeft)),
+        (Button::DPadRight, Some(ArrowRight)),
+        (Button::DPadUp, Some(ArrowUp)),
+        (Button::DPadDown, Some(ArrowDown)),
+        (Button::South, Some(Enter)),
+        (Button::RightShoulder, Some(Tab)),
+        (Button::North, Some(KeyC)),
+        (Button::Start, Some(KeyP)),
+        (Button::West, None),
+        (Button::Back, None),
+        (Button::LeftShoulder, None),
+    ] {
+        button(b, true)?;
+        assert_eq!(pad.update(&mut keys, 0.), expected.as_slice(), "{b:?}");
+        button(b, false)?;
+        assert!(pad.update(&mut keys, 0.).is_empty());
+    }
+    button(Button::Start, true)?;
+    button(Button::DPadRight, true)?;
+    button(Button::Back, true)?;
+    assert_eq!(pad.update(&mut keys, 0.), [KeyP]);
+    button(Button::Start, false)?;
+    button(Button::DPadRight, false)?;
+    button(Button::Back, false)?;
+    assert!(pad.update(&mut keys, 0.).is_empty());
+
+    // Nach dem Verlassen des Menüs erst bei erneutem Drücken von B hupen.
+    button(Button::East, true)?;
+    assert_eq!(pad.update(&mut keys, 0.), [Escape]);
+    assert!(!keys.horn);
+    keys.paused = false;
+    assert!(pad.update(&mut keys, 0.).is_empty());
+    assert!(!keys.horn);
+    // Auch nach einem Gerätewechsel bleibt das noch gehaltene B eine Menütaste.
+    other.set_virtual_button(Button::North.to_ll().0 as u32, true)?;
+    assert_eq!(pad.update(&mut keys, 0.), [KeyC]);
+    other.set_virtual_button(Button::North.to_ll().0 as u32, false)?;
+    button(Button::North, true)?;
+    assert_eq!(pad.update(&mut keys, 0.), [KeyC]);
+    assert!(!keys.horn);
+    button(Button::North, false)?;
+    button(Button::East, false)?;
+    assert!(pad.update(&mut keys, 0.).is_empty());
+    button(Button::East, true)?;
+    assert!(pad.update(&mut keys, 0.).is_empty());
+    assert!(keys.horn);
+    button(Button::East, false)?;
+    assert!(pad.update(&mut keys, 0.).is_empty());
+    assert!(!keys.horn);
+    Ok(())
+}
+
 #[test]
 fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     use sdl3::joystick::{JoystickType, VirtualJoystickDescription};
@@ -39,7 +111,7 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
                 Button::DPadRight,
             ])
     };
-    let _other = joysticks.attach_virtual_joystick(desc().name("Zweites Gamepad"))?;
+    let other = joysticks.attach_virtual_joystick(desc().name("Zweites Gamepad"))?;
     let mut pad = Pad::open(&sdl)?;
     let xbox = joysticks.attach_virtual_joystick(desc().name("Xbox-Testgerät"))?;
     let device = joysticks.open(xbox.id())?;
@@ -51,6 +123,7 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     axis(Axis::TriggerRight, i16::MIN)?;
     play.frame(Some(&mut pad), dt);
     assert!(play.keys.pad, "Xbox-Hinweise direkt nach dem Verbinden");
+    check_menu_buttons(&mut pad, &device, &joysticks.open(other.id())?)?;
     button(Button::DPadLeft, true)?;
     axis(Axis::TriggerRight, i16::MAX)?;
     play.frame(Some(&mut pad), dt);

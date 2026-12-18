@@ -131,17 +131,24 @@ impl Controls {
     pub fn turn(&mut self, d: Vec2) {
         self.look = (self.look + d).clamp(Vec2::new(-2.2, -0.65), Vec2::new(2.2, 0.65));
     }
-    fn controller_button(button: Button) -> Option<KeyCode> {
+    fn controller_button(button: Button, paused: bool) -> Option<KeyCode> {
         use KeyCode::*;
-        Some(match button {
-            Button::South => Space,
-            Button::North => KeyC,
-            Button::West => KeyQ,
-            Button::Start => KeyP,
-            Button::Back => KeyR,
-            Button::RightShoulder => KeyT,
-            Button::DPadLeft => Digit1,
-            Button::DPadRight => Digit2,
+        Some(match (button, paused) {
+            (Button::North, _) => KeyC,
+            (Button::South, true) => Enter,
+            (Button::East, true) => Escape,
+            (Button::RightShoulder, true) => Tab,
+            (Button::DPadUp, true) => ArrowUp,
+            (Button::DPadDown, true) => ArrowDown,
+            (Button::DPadLeft, true) => ArrowLeft,
+            (Button::DPadRight, true) => ArrowRight,
+            (Button::South, false) => Space,
+            (Button::West, false) => KeyQ,
+            (Button::Back, false) => KeyR,
+            (Button::LeftShoulder, false) => F3,
+            (Button::RightShoulder, false) => KeyT,
+            (Button::DPadLeft, false) => Digit1,
+            (Button::DPadRight, false) => Digit2,
             _ => return None,
         })
     }
@@ -161,6 +168,7 @@ pub struct Pad {
     pump: sdl3::EventPump,
     devices: HashMap<JoystickId, Gamepad>,
     active: Option<JoystickId>,
+    horn_source: Option<JoystickId>,
 }
 
 impl Pad {
@@ -172,6 +180,7 @@ impl Pad {
             pump,
             devices: HashMap::new(),
             active: None,
+            horn_source: None,
         };
         pad.connect();
         Ok(pad)
@@ -193,6 +202,8 @@ impl Pad {
     }
     pub fn update(&mut self, c: &mut Controls, dt: f32) -> Vec<KeyCode> {
         let mut actions = Vec::new();
+        let mut buttons = Vec::new();
+        let mut paused = c.paused;
         use sdl3::event::Event;
         let mut refresh = false;
         for event in self.pump.poll_iter() {
@@ -210,11 +221,31 @@ impl Pad {
                 Event::GamepadButtonDown { which, button, .. } => {
                     self.active = Some(which);
                     c.pad = true;
-                    if let Some(key) = Controls::controller_button(button) {
-                        actions.push(key);
+                    // SDL meldet gleichzeitig gedrückte Tasten teils vor Start.
+                    if button == Button::Start {
+                        paused = !paused;
+                        actions.push(KeyCode::KeyP);
+                    } else {
+                        buttons.push((which, button));
                     }
                 }
                 _ => {}
+            }
+        }
+        for (which, button) in buttons {
+            // Nur ein im Fahrbetrieb gedrücktes B darf die Hupe auslösen.
+            if button == Button::East {
+                self.horn_source = (!paused).then_some(which);
+            }
+            // Ein letzter Tastendruck im Menü darf beim Fortsetzen die Fahrt nicht neu starten.
+            if c.paused
+                && !paused
+                && matches!(button, Button::Back | Button::DPadLeft | Button::DPadRight)
+            {
+                continue;
+            }
+            if let Some(key) = Controls::controller_button(button, paused) {
+                actions.push(key);
             }
         }
         if refresh {
@@ -244,7 +275,7 @@ impl Pad {
             } else if c.pad {
                 c.look *= (-dt * 6.).exp();
             }
-            c.horn = pad.button(Button::East);
+            c.horn = self.horn_source == self.active && pad.button(Button::East);
             if c.stick.throttle > 0. || c.stick.brake > 0. || c.stick.steer != 0. || d != Vec2::ZERO
             {
                 c.pad = true;
@@ -408,8 +439,14 @@ mod tests {
     }
     #[test]
     fn controller_has_deadzone_and_analog_pedals() {
-        assert_eq!(Controls::controller_button(Button::South), Some(Space));
-        assert_eq!(Controls::controller_button(Button::North), Some(KeyC));
+        assert_eq!(
+            Controls::controller_button(Button::South, false),
+            Some(Space)
+        );
+        assert_eq!(
+            Controls::controller_button(Button::North, false),
+            Some(KeyC)
+        );
         assert_eq!(Controls::axis(Axis::LeftX, 1200), 0.);
         assert!(Controls::axis(Axis::LeftX, -32767) < -0.99);
         assert!((0.4..0.6).contains(&Controls::axis(Axis::TriggerRight, 16384)));

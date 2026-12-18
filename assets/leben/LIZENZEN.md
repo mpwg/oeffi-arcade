@@ -1,0 +1,23 @@
+# Menschen und kleine Begegnungen beim 13A
+
+## Eigene Figuren und Animationen
+
+Die Mitwirkenden an Öffi Arcade haben die nachstehenden Modelle und Bewegungen auf Basis der [eigenen bisherigen Figuren](QUELLEN.md) erstellt. Sie stehen unter [GPL-3.0-or-later](../../LICENSE). Sämtliche Personen, Reiseziele und Begegnungen sind erfunden.
+
+| Datei | Entstehung und Einsatz |
+| --- | --- |
+| `menschen.json` | 24 Kombinationen von Körpergröße, Kleidung, Haut- und Haarfarbe. Die Gesten für Winken, Blickkontakt, Lesen, Telefon, Vorbeugen und Gespräche bewegen Kopf, Oberkörper, Arme und Hände an ihren Gelenken. |
+| `mensch/shirt*.mesh`, `kurzarm-*.mesh`, `unterarm-*.mesh`, `bein-*.mesh`, `oberschenkel-*.mesh` im selben Ordner | Überarbeitete eigene Jacke ohne Verschluss, kurze Ärmel, getrennte Unterarme mit beweglichen Ellbogen eine schmalere Hüftpartie und eine eigene Farbzuweisung für lange und kurze Hosen. |
+| `mensch/kappe*.mesh`, `sonnenhut*.mesh` | Selbst modellierte Schirmkappe mit Aufnäher und Sommerhut mit Band. |
+| `mensch/tasche*.mesh`, `umhaengetasche*.mesh`, `koffer*.mesh`, `telefon.mesh`, `buch.mesh` | Selbst modellierte Einkaufstasche, Umhängetasche, Rollkoffer mit Gepäckanhänger, Telefon und aufgeschlagenes Taschenbuch. |
+
+Die Teile mit `-fern.mesh` sind auf wenige Dreiecke reduzierte Fassungen für größere Entfernungen. Der Austausch der Modelle und Gelenkbewegungen erfolgt über `menschen.json`.
+
+## Ortsbezug und Wegdaten
+
+Für `wege.json` und `alltag.json` gelten die [Quellen und Lizenzen der Spielkarte](QUELLEN.md#lage-und-fahrtrichtung). Die von OpenStreetMap abgeleiteten Ortsdaten stehen unter [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright). Hinzu kommen die in der Spielkarte aufbereiteten Flächen und Gebäude der Stadt Wien – data.wien.gv.at, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de).
+
+- `wege.json` ergänzt neben bestehenden Gehwegen parallel versetzte Wege für Begleitpersonen, Blickziele an Fassaden und weitere Wege am Hauptbahnhof. Die Zuordnung zu Schaufenstern und der Reiseanlass sind gestalterische Annahmen.
+- `alltag.json` enthält vom Warteplatz ausgehende Wege, die Auswahl möglicher Szenen je Halt und eine frei platzierte Person vor dem [offenen Bücherschrank](https://www.openstreetmap.org/node/9471548018). Die Ziele wurden an die begehbaren Flächen im Spiel angepasst.
+
+Die Positionen sind in Metern im lokalen Koordinatensystem angegeben. Die räumlichen Prüfungen in `tools/test_leben.py` vergleichen die Wege mit Straßenflächen und Gebäudeumrissen der Vollkarte.

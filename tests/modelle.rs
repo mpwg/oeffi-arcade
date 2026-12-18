@@ -64,6 +64,20 @@ fn offline_package_reports_missing_route_and_model_before_drawing() {
             .unwrap()
     };
     fs::remove_file(package.join("13a.json")).unwrap();
+    // Bei einem alten Paket zur eigentlichen Ursache führen, bevor
+    // einzelne Dateien des neuen Formats gesucht werden.
+    fs::write(package.join("paket.json"), br#"{"format":1}"#).unwrap();
+    let legacy = run();
+    let error = String::from_utf8_lossy(&legacy.stderr);
+    assert!(
+        !legacy.status.success() && error.contains("paket.json") && !error.contains("13a.json"),
+        "{error}"
+    );
+    fs::copy(
+        assets::root().join("paket.json"),
+        package.join("paket.json"),
+    )
+    .unwrap();
     let first = run();
     assert!(String::from_utf8_lossy(&first.stderr).contains("13a.json"));
     fs::copy(assets::root().join("13a.json"), package.join("13a.json")).unwrap();

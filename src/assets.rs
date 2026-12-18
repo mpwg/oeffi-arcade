@@ -48,8 +48,8 @@ pub fn validate() -> Result<()> {
     }
     let package: Package = load_json("paket.json")?;
     ensure!(
-        package.format == 1,
-        "Unbekanntes Format {} in „{}“",
+        package.format == 2,
+        "Unpassendes Format {} in „{}“. Öffi Arcade benötigt das vollständige Modellpaket im Format 2.",
         package.format,
         root().join("paket.json").display()
     );

@@ -1,0 +1,114 @@
+{
+  "reader": {"position": [1084.66, 1289.66], "toward": [1084.02, 1288.84]},
+  "platforms": {
+    "Alser Straße, Skodagasse": {
+      "id": 1,
+      "paths": [[-35.16, -1499.37], [-33.99, -1499.97], [-28.99, -1502.5], [-20.86, -1506.8]],
+      "activities": ["watch", "wave", "phone"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Laudongasse": {
+      "id": 2,
+      "paths": [[-53.68, -1334.11], [-53.99, -1335.4], [-55.29, -1340.85], [-57.41, -1349.79]],
+      "activities": ["phone", "watch", "hurry"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Lederergasse": {
+      "id": 3,
+      "paths": [[-20.88, -931.36], [-21.29, -932.89], [-21.74, -938.5], [-22.03, -947.72]],
+      "activities": ["wave", "hurry", "phone"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Strozzigasse": {
+      "id": 4,
+      "paths": [[15.3, -582.51], [14.8, -583.76], [13.88, -589.29], [12.22, -598.33]],
+      "activities": ["hurry", "phone", "watch"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Neubaugasse, Burggasse": {
+      "id": 5,
+      "paths": [[-12.82, -277.64], [-13.06, -278.96], [-12.81, -284.56], [-12.3, -293.75]],
+      "activities": ["watch", "wave", "phone"],
+      "meet": [null, 1, 3, null]
+    },
+    "Siebensterngasse": {
+      "id": 6,
+      "paths": [[-4.94, -0.29], [-5.32, -1.58], [-5.36, -7.2], [-6.22, -16.36]],
+      "activities": ["phone", "watch", "hurry"],
+      "meet": [1, 3, null]
+    },
+    "Neubaugasse": {
+      "id": 7,
+      "paths": [[62.58, 322.57], [61.76, 321.5], [59.44, 316.4], [55.49, 308.09]],
+      "activities": ["hurry", "phone", "wave"],
+      "meet": [1, 3, null]
+    },
+    "Haus des Meeres": {
+      "id": 8,
+      "paths": [[367.08, 455.18], [366.83, 453.86], [367.1, 448.26], [367.38, 439.06]],
+      "activities": ["hurry", "phone", "watch"],
+      "meet": [null, 1, 3, null]
+    },
+    "Esterházygasse": {
+      "id": 9,
+      "paths": [[277.07, 733.73], [277.43, 732.46], [278.03, 726.65], [281.66, 718.19]],
+      "activities": ["watch", "wave", "phone"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Pilgramgasse": {
+      "id": 10,
+      "paths": [[404.39, 947.66], [403.09, 947.48], [397.62, 946.24], [388.03, 943.94]],
+      "activities": ["phone", "watch", "hurry"],
+      "meet": [null, 1, 3, null]
+    },
+    "Margaretenplatz/Schönbrunner Straße": {
+      "id": 11,
+      "paths": [[564.38, 1057.84], [563.14, 1057.37], [558.03, 1055.06], [554.79, 1053.7]],
+      "activities": ["wave", "hurry", "phone"],
+      "meet": [null, 1, 3, null]
+    },
+    "Ziegelofengasse": {
+      "id": 12,
+      "paths": [[829.2, 1063.27], [828.16, 1062.39], [824.78, 1057.93], [819.1, 1050.69]],
+      "activities": ["hurry", "phone", "watch"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Leibenfrostgasse": {
+      "id": 13,
+      "paths": [[984.41, 1269.72], [983.34, 1268.88], [979.86, 1264.49], [977.57, 1261.84]],
+      "activities": ["watch", "wave", "phone"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Johann-Strauß-Gasse": {
+      "id": 14,
+      "paths": [[1227.49, 1291.24], [1226.45, 1290.41], [1222.51, 1286.43], [1215.94, 1279.99]],
+      "activities": ["phone", "watch", "hurry"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Rainergasse": {
+      "id": 15,
+      "paths": [[1404.06, 1425.85], [1403.21, 1426.91], [1398.83, 1430.4], [1392.29, 1436.96]],
+      "activities": ["wave", "hurry", "phone"],
+      "meet": [null, 1, 3, null]
+    },
+    "Belvederegasse": {
+      "id": 16,
+      "paths": [[1678.92, 1273.56], [1677.71, 1274.08], [1672.66, 1276.53], [1664.38, 1280.57]],
+      "activities": ["hurry", "phone", "watch"],
+      "meet": [null, null, 1, null, 3]
+    },
+    "Kolschitzkygasse": {
+      "id": 17,
+      "paths": [[1784.44, 1496.33], [1783.7, 1495.2], [1781.78, 1489.94], [1779.75, 1486.95]],
+      "activities": ["watch", "wave", "phone"],
+      "meet": [1, 3, null]
+    },
+    "Hauptbahnhof": {
+      "id": 18,
+      "paths": [[1970.12, 1701.63], [1968.81, 1702.02], [1963.79, 1704.51], [1955.64, 1708.78]],
+      "activities": ["phone", "watch", "hurry"],
+      "meet": [1, 3, 1],
+      "rail": true
+    }
+  }
+}

@@ -64,6 +64,38 @@ class StreetLifeTest(unittest.TestCase):
                 f"Keine Fußgänger zwischen {a} und {b}",
             )
 
+    def test_arrivals_and_departures_use_the_pavement(self):
+        stops = read("leben/wege.json")["platforms"]
+        life = read("leben/alltag.json")
+        self.assertEqual(stops.keys(), life["platforms"].keys())
+        self.pavement(sh.Point(life["reader"]["position"]))
+        for name, stage in life["platforms"].items():
+            lines = []
+            for wait, goal in zip(stops[name], stage["paths"], strict=True):
+                walk = sh.LineString([wait, goal])
+                self.pavement(walk)
+                self.assertGreater(walk.length, 1)
+                self.assertTrue(all(walk.distance(p) > 0.75 for p in lines), name)
+                lines.append(walk)
+
+    def test_walking_pairs_and_window_shoppers(self):
+        companions = windows = 0
+        for path in read("leben/wege.json")["paths"]:
+            ends = np.array(path["ends"])
+            if "companion" in path:
+                self.assertFalse(path["dog"])
+                offset = np.array(path["companion"])
+                self.assertGreater(np.linalg.norm(offset), 0.8)
+                self.pavement(sh.LineString(ends + offset), 0.39)
+                companions += 1
+            if "window" in path:
+                self.assertLess(np.linalg.norm(path["window"] - ends[1]), 4.3)
+                distance = self.walls.query(sh.Point(path["window"]), predicate="dwithin", distance=0.01)
+                self.assertGreater(len(distance), 0)
+                windows += 1
+        self.assertGreater(companions, 100)
+        self.assertGreater(windows, 100)
+
     def test_leashed_dogs_have_room_to_turn_on_both_ends(self):
         # Beim Richtungswechsel beschreibt die Schnauze einen größeren
         # Bogen als die Körperbreite auf dem geraden Abschnitt.

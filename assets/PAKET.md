@@ -1,6 +1,6 @@
 # Modelle und Karte austauschen
 
-Das Spiel, die Bildaufnahme und die Referenzfahrt laden dasselbe lokale Paket. In [paket.json](paket.json) steht die Formatversion `1`. Zuerst gilt der Ordner aus `OEFFI_ASSETS`, dann der Ordner `assets` neben dem Programm. Fehlen beide, verwendet ein lokal gebautes Spiel den Asset-Ordner des Projekts. Das gewählte Paket bleibt bis zum Neustart aktiv. Fehlende Dateien werden im gewählten Ordner gemeldet. Modellpfade sind relativ zum Paketstamm, ohne übergeordnete Verzeichnisse.
+Das Spiel, die Bildaufnahme und die Referenzfahrt laden dasselbe lokale Paket. In [paket.json](paket.json) steht die Formatversion `2`. Das Paket für Wien im Juni enthält nun auch die Abläufe an den Haltestellen. Ältere Pakete sind unvollständig. Bitte Spiel und Modellpaket gemeinsam aktualisieren. Zuerst gilt der Ordner aus `OEFFI_ASSETS`, dann der Ordner `assets` neben dem Programm. Fehlen beide, verwendet ein lokal gebautes Spiel den Asset-Ordner des Projekts. Das gewählte Paket bleibt bis zum Neustart aktiv. Fehlende Dateien werden im gewählten Ordner gemeldet. Modellpfade sind relativ zum Paketstamm, ohne übergeordnete Verzeichnisse.
 
 ## Eine Bank ohne Neubau ersetzen
 
@@ -24,7 +24,7 @@ Die Bank bei der Siebensterngasse ändert sich, die Kamera bleibt gleich. Mit `O
 | [Gelenkbus](bus/README.md) | `bus/modell.json` verbindet die Meshes mit Achsen, Gelenk, Türöffnungen und Fahrerplatz. Die Anschlussmaße müssen zum Fahrmodell passen. |
 | [Gebäude](ARCHITEKTUR.md) | `architektur.json`, `haus/bauteile.json`, `farben.json`, `schrift.json` und `viertel.json` bestimmen Vorlagen, Bauteile, Farbzuordnung, Beschriftung, Quartiere und einzelne Häuser. |
 | [Straße](strasse/README.md) | `strasse/szene.json` ordnet Modelle zu. Standorte, zusätzliche Schutzwege und Straßeneinbauten sind getrennt davon gespeichert. |
-| [Verkehr und Figuren](leben/QUELLEN.md) | `leben/knoten.json` und `leben/verkehr.json` regeln Kreuzungen und Spuren. Die übrigen Dateien beschreiben Gehwege, Modelle, Aussehen und Animation. Die Fahrt lässt sich allein mit den drei Streckendateien und den beiden Verkehrsdaten prüfen. |
+| [Verkehr und Figuren](leben/QUELLEN.md) | `leben/knoten.json` und `leben/verkehr.json` regeln Kreuzungen und Spuren. `leben/alltag.json` legt Begegnungen und Ziele an den Halten fest. Die übrigen Dateien beschreiben Gehwege, Modelle, Aussehen und Animation. Die Fahrt lässt sich allein mit den drei Streckendateien und den beiden Verkehrsdaten prüfen. |
 | [Materialien](LIZENZEN.md) | `material/atlas.json` bestimmt die neun Farb- und Maskenschichten. Die ersten drei Einträge können mit `normal` und `arm` je zwei zusätzliche RGB-JPEGs für Neigung, Umgebungsverdeckung und Rauheit angeben. Ohne das Paar bleibt die Oberfläche eben. Das Spiel erzeugt daraus drei linear gefilterte Schichten. `relief` in der Lichtdatei steuert ihre Stärke zwischen 0 und 1 für Asphalt, Granit und Putz. Die vier Eckpunkte unter `uv` bezeichnen Pixelpositionen im Originalfoto im Uhrzeigersinn ab links oben. `rect` legt das Zielrechteck im Bereich 0 bis 1 fest. Beim Laden entstehen Texturen mit 1024 × 1024 Pixeln und kleinere Stufen für die Ferne. `material/licht.json` legt Licht und Materialwerte fest. |
 
 ## Binärformat der Modelle

@@ -3,6 +3,8 @@
 
 mod actors;
 mod rig;
+mod stories;
+pub use stories::Stories;
 mod traffic;
 use traffic::Car;
 pub use traffic::Traffic;
@@ -18,6 +20,7 @@ use glam::{Vec2, Vec3};
 
 pub fn validate() -> anyhow::Result<()> {
     actors::validate()?;
+    stories::validate()?;
     traffic::validate()?;
     signals::validate()
 }
@@ -33,50 +36,16 @@ fn transform(position: Vec3, facing: Vec2) -> glam::Mat4 {
 
 const PAVEMENT: f32 = -0.025;
 
-pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Traffic) {
-    actors::draw(mesh, &game.bus, time);
-    game.signals.draw(mesh, &game.bus, time);
-    for car in traffic.cars(route) {
-        if car.center.distance_squared(game.bus.pos) < 150. * 150. {
-            car.draw(mesh, game.bus.pos);
-        }
-    }
-    let end = game.terminus(route);
-    for (stop, &position) in route.stops[..=end].iter().enumerate() {
-        if game.bus.pos.distance_squared(position) > 125. * 125. {
-            continue;
-        }
-        let (_, f) = route.frame(route.at[stop]);
-        let progress = if game.done[stop] {
-            1.
-        } else if game.next == stop {
-            game.boarding().unwrap_or(0.)
-        } else {
-            0.
-        };
-        let platform = actors::platform(&route.names[stop]);
-        for (i, wait) in platform.into_iter().enumerate() {
-            let exiting = stop == end || (stop > 0 && i % 2 == 1);
-            let delay = 0.045 * i as f32;
-            let t = ((progress - delay) / (1. - delay)).clamp(0., 1.);
-            let t = if exiting { 1. - t } else { t };
-            if t == 1. {
-                continue;
+impl Stories {
+    pub fn draw(&self, mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Traffic) {
+        actors::draw(mesh, &game.bus, time, self.seed);
+        game.signals.draw(mesh, &game.bus, time);
+        for car in traffic.cars(route) {
+            if car.center.distance_squared(game.bus.pos) < 150. * 150. {
+                car.draw(mesh, game.bus.pos);
             }
-            let mut pose = if t == 0. {
-                Pose {
-                    feet: xyz(wait, PAVEMENT),
-                    facing: -f.perp(),
-                    stride: None,
-                }
-            } else {
-                approach(&game.bus, i, wait, t)
-            };
-            if exiting {
-                pose.facing = -pose.facing;
-            }
-            passenger(mesh, pose, i + stop, time, &game.bus);
         }
+        self.platforms(mesh, route, game, time);
     }
 }
 
@@ -117,6 +86,10 @@ fn approach(bus: &Bus, i: usize, wait: Vec2, t: f32) -> Pose {
 mod tests {
     use super::*;
     use crate::game::Input;
+
+    fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Traffic) {
+        Stories::new(route, game, 0).draw(mesh, route, game, time, traffic);
+    }
 
     fn visible_at(mesh: &Mesh, pos: Vec2, radius: f32) -> bool {
         mesh.vertices.iter().any(|v| {

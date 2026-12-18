@@ -3,7 +3,8 @@
 
 use super::{
     PAVEMENT, Pose,
-    rig::{Motion, Rig},
+    rig::{Carry, Gesture, Motion, Rig},
+    stories::{ease, sample},
     transform,
 };
 use crate::{
@@ -20,6 +21,10 @@ use std::{collections::HashMap, sync::OnceLock};
 struct Path {
     ends: [Vec2; 2],
     dog: bool,
+    companion: Option<Vec2>,
+    window: Option<Vec2>,
+    #[serde(default)]
+    rail: bool,
 }
 
 #[derive(Deserialize)]
@@ -41,6 +46,11 @@ impl Actors {
         let paths: Paths = assets::load_json("leben/wege.json")?;
         for p in &paths.paths {
             anyhow::ensure!(p.ends[0].distance(p.ends[1]) > 3., "Fußweg zu kurz");
+            anyhow::ensure!(
+                p.companion.is_none_or(|v| !p.dog && v.length() > 0.75)
+                    && p.window.is_none_or(|v| v.distance(p.ends[1]) > 0.5),
+                "Ungültiges Fußwegziel"
+            );
         }
         for [start, end] in &paths.roosts {
             anyhow::ensure!(start.distance(*end) > 1., "Flugweg zu kurz");
@@ -67,6 +77,7 @@ pub(super) fn validate() -> Result<()> {
         names: Vec<String>,
     }
     let a = actors()?;
+    anyhow::ensure!(a.people.styles() > 0, "Farbvarianten fehlen");
     for name in assets::load_json::<Stops>("13a.json")?.names {
         anyhow::ensure!(
             a.paths.platforms.contains_key(&name),
@@ -80,6 +91,32 @@ pub(super) fn platform(name: &str) -> [Vec2; 4] {
     actors().expect("Gehwege").paths.platforms[name]
 }
 
+pub(super) fn styles() -> usize {
+    actors().expect("Menschen").people.styles()
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Person {
+    pub style: usize,
+    pub carry: Carry,
+}
+
+impl Person {
+    pub(super) fn draw(self, mesh: &mut Mesh, pose: Pose, gesture: Gesture, time: f32, bus: &Bus) {
+        actors().expect("Menschen").people.draw(
+            mesh,
+            transform(pose.feet, pose.facing),
+            self.style,
+            Motion {
+                range: pose.feet.xz().distance(bus.pos),
+                gesture,
+                carry: self.carry,
+                ..pose.motion(time + self.style as f32)
+            },
+        );
+    }
+}
+
 impl Pose {
     fn motion(&self, clock: f32) -> Motion {
         Motion {
@@ -90,29 +127,74 @@ impl Pose {
     }
 }
 
+struct Walk {
+    pose: Pose,
+    gesture: Gesture,
+    companion: Option<Vec2>,
+}
+
 impl Path {
-    fn pose(&self, id: usize, time: f32) -> Pose {
+    fn walk(&self, id: usize, time: f32) -> Walk {
         let [a, b] = self.ends;
         let f = (b - a).normalize();
-        // An jedem Ende genug Platz, um mit dem Hund umzukehren.
+        let companion = self.companion.filter(|_| id % 5 < 3);
+        let window = self.window.filter(|_| !id.is_multiple_of(4));
+        // Mit Hund auch beim Richtungswechsel auf dem Gehsteig bleiben.
         let margin = if self.dog { 1.24 } else { 0. };
         let run = a.distance(b) - 2. * margin;
-        let speed = 1.02 + 0.08 * (id % 7) as f32;
+        let speed = if !self.dog && !self.rail && companion.is_none() && id.is_multiple_of(7) {
+            2.28
+        } else {
+            0.95 + 0.078 * (id % 8) as f32
+        };
         let pause = 1.3 + 0.31 * (id % 5) as f32;
+        let linger = if window.is_some() || companion.is_some() {
+            3.8
+        } else {
+            0.
+        };
         let duration = run / speed + pause;
-        let phase = (time + id as f32 * 3.71) % (duration * 2.);
-        let back = phase >= duration;
-        let t = phase % duration;
+        let phase = (time + (id % 800) as f32 * 3.71) % (duration * 2. + linger);
+        let back = phase >= duration + linger;
+        let t = if back {
+            phase - duration - linger
+        } else {
+            phase
+        };
         let distance = (t * speed).min(run);
         let forward = if back { -f } else { f };
         let start = if back { b } else { a };
-        let turn = ((t - run / speed) / pause).clamp(0., 1.);
-        let facing =
-            Vec2::from_angle(std::f32::consts::PI * turn * turn * (3. - 2. * turn)).rotate(forward);
-        Pose {
-            feet: xyz(start + forward * (margin + distance), PAVEMENT),
-            facing,
-            stride: (distance < run).then_some(distance),
+        let stopped = t - run / speed;
+        let mut pose = Pose::standing(start + forward * (margin + distance), forward);
+        let mut gesture = Gesture::default();
+        if distance < run {
+            pose.stride = Some(distance);
+            gesture.lean = if speed > 2. { 0.8 } else { 0. };
+            if let Some(side) = companion {
+                let talk = ease((time * 1.17 + (id % 23) as f32).sin() * 1.7);
+                gesture.glance = forward.perp_dot(side) * 0.82 * talk;
+                gesture.talk = talk * 0.68;
+            }
+        } else if !back && linger > 0. {
+            // Im Schaufenster etwas entdecken oder beim Gespräch anhalten.
+            let toward = window.map(|p| p - b).or(companion).unwrap().normalize();
+            pose.turn_to(toward, ease(stopped / 0.8));
+            pose.turn_to(-forward, ease((stopped - linger) / pause));
+            let amount = ease(stopped / 0.9) * (1. - ease((stopped - linger) / pause));
+            if window.is_some() {
+                gesture.lean = amount * 0.83;
+                gesture.glance = (time * 1.82).sin() * amount * 0.45;
+            } else {
+                gesture.talk = amount;
+            }
+        } else {
+            pose.facing =
+                Vec2::from_angle(std::f32::consts::PI * ease(stopped / pause)).rotate(forward);
+        }
+        Walk {
+            pose,
+            gesture,
+            companion,
         }
     }
 }
@@ -127,20 +209,48 @@ fn bird([origin, end]: [Vec2; 2], bus: Vec2) -> Pose {
     }
 }
 
-pub(super) fn draw(mesh: &mut Mesh, bus: &Bus, time: f32) {
+pub(super) fn draw(mesh: &mut Mesh, bus: &Bus, time: f32, seed: u64) {
     let a = actors().expect("Straßenleben");
     for (id, path) in a.paths.paths.iter().enumerate() {
         if path.ends[0].distance_squared(bus.pos) > 110. * 110. {
             continue;
         }
-        let pose = path.pose(id, time);
+        let key = sample(seed, 1000 + id as u64);
+        let Walk {
+            pose,
+            gesture,
+            companion,
+        } = path.walk(key, time);
         let transform = transform(pose.feet, pose.facing);
-        let mut motion = pose.motion(time + id as f32);
+        let style = (key / 17) % a.people.styles();
+        let mut motion = pose.motion(time + style as f32);
         motion.leash = path.dog;
+        motion.gesture = gesture;
         motion.range = pose.feet.xz().distance(bus.pos);
-        a.people.draw(mesh, transform, id, motion);
+        if path.rail {
+            motion.carry = Carry::Case;
+        } else if !path.dog && key % 11 == 1 && !key.is_multiple_of(7) {
+            motion.carry = Carry::Bag;
+        }
+        a.people.draw(mesh, transform, style, motion);
         if path.dog {
             a.dog.draw(mesh, transform, id, motion);
+        } else if let Some(offset) = companion {
+            let mut friend = Pose::standing(pose.feet.xz() + offset, pose.facing);
+            let mut response = gesture;
+            if let Some(distance) = pose.stride {
+                friend.stride = Some(distance + 0.44);
+                response.glance = -gesture.glance;
+                response.talk = 0.58 - gesture.talk * 0.74;
+            } else if gesture.talk > 0. {
+                friend.turn_to(-offset.normalize(), gesture.talk);
+                response.talk = 0.46 * gesture.talk;
+            }
+            Person {
+                style: (style + 7) % a.people.styles(),
+                ..Person::default()
+            }
+            .draw(mesh, friend, response, time, bus);
         }
     }
     for (id, &path) in a.paths.roosts.iter().enumerate() {
@@ -159,15 +269,11 @@ pub(super) fn draw(mesh: &mut Mesh, bus: &Bus, time: f32) {
 }
 
 pub(super) fn passenger(mesh: &mut Mesh, pose: Pose, id: usize, time: f32, bus: &Bus) {
-    actors().expect("Fahrgäste").people.draw(
-        mesh,
-        transform(pose.feet, pose.facing),
-        id,
-        Motion {
-            range: pose.feet.xz().distance(bus.pos),
-            ..pose.motion(time + id as f32)
-        },
-    );
+    Person {
+        style: id,
+        ..Person::default()
+    }
+    .draw(mesh, pose, Gesture::default(), time, bus);
 }
 
 #[cfg(test)]
@@ -184,7 +290,7 @@ mod tests {
             game.bus = Bus::new(p, f.x.atan2(-f.y));
             let sample = |t| {
                 let mut m = Mesh::default();
-                draw(&mut m, &game.bus, t);
+                draw(&mut m, &game.bus, t, 0);
                 m.vertices
                     .into_iter()
                     .map(|v| v.position)
@@ -199,11 +305,42 @@ mod tests {
     }
 
     #[test]
+    fn friends_turn_towards_each_other_and_shoppers_face_the_window() {
+        let a = actors().unwrap();
+        let path = a
+            .paths
+            .paths
+            .iter()
+            .find(|p| p.companion.is_some() && p.window.is_some())
+            .unwrap();
+        let goal = |id| {
+            (0..1000)
+                .map(|t| path.walk(id, t as f32 * 0.1))
+                .find(|w| {
+                    w.pose.stride.is_none()
+                        && w.pose.feet.xz().distance(path.ends[1]) < 0.01
+                        && (w.gesture.lean > 0.82 || w.gesture.talk > 0.99)
+                })
+                .unwrap()
+        };
+        let pair = goal(0);
+        assert!(pair.pose.facing.dot(path.companion.unwrap().normalize()) > 0.99);
+        let shopper = goal(3);
+        assert!(
+            shopper
+                .pose
+                .facing
+                .dot((path.window.unwrap() - path.ends[1]).normalize())
+                > 0.99
+        );
+    }
+
+    #[test]
     fn dogs_stay_with_their_owners_and_pigeons_flap_clear_of_the_bus() {
         let scene = actors().unwrap();
         let dog = scene.paths.paths.iter().find(|p| p.dog).unwrap();
         for t in (0..100).map(|i| i as f32 * 0.4) {
-            let pose = dog.pose(12, t);
+            let pose = dog.walk(12, t).pose;
             let mut mesh = Mesh::default();
             scene.dog.draw(
                 &mut mesh,

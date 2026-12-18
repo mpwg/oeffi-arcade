@@ -15,6 +15,7 @@ use controls::{Controls, Pad};
 use glam::Vec2;
 use oeffi_arcade::{
     game::Game,
+    life::Stories,
     mesh::{forward, xyz},
     route::Route,
     vehicle,
@@ -34,6 +35,7 @@ struct Play {
     route: Route,
     game: Game,
     traffic: oeffi_arcade::life::Traffic,
+    stories: Stories,
     keys: Controls,
     menu: menu::Menu,
     time: f32,
@@ -53,6 +55,7 @@ impl Play {
     fn on_route(route: Route, practice: bool, auto: bool) -> Self {
         let game = Game::new(&route, practice, auto);
         Self {
+            stories: Stories::new(&route, &game, 0),
             route,
             game,
             traffic: Default::default(),
@@ -85,6 +88,7 @@ impl Play {
         self.traffic.step(&self.route, &self.game.bus, dt);
         let traffic = self.traffic.obstacles(&self.route);
         self.game.step(&self.route, dt, input, &traffic);
+        self.stories.step(&self.route, &self.game, self.time);
         self.brake |= self.game.assisted_braking();
     }
     fn key(&mut self, key: KeyCode) {
@@ -98,6 +102,7 @@ impl Play {
         ) {
             self.time = 0.;
             self.traffic = Default::default();
+            self.stories.restart(&self.route, &self.game);
             self.brake = false;
         }
     }
@@ -140,7 +145,7 @@ impl Play {
             self.brake,
             self.game.wheel_travel,
         );
-        oeffi_arcade::life::draw(
+        self.stories.draw(
             &mut objects,
             &self.route,
             &self.game,
@@ -728,6 +733,13 @@ fn main() -> Result<()> {
         .any(|a| a == "--messfahrt")
         .then(measurement::Drive::default);
     if smoke.is_none() && drive.is_none() {
+        // Nur interaktive Fahrten variieren. Referenzfahrten und Aufnahmen
+        // verwenden unabhängig von Hardware und Grafikprofil immer Fahrt 0.
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64;
+        play.stories = Stories::new(&play.route, &play.game, seed);
         play.menu.settings = Settings::load();
     }
     let settings = &mut play.menu.settings;
@@ -792,6 +804,29 @@ mod tests {
         assert!(p.game.done[1] && p.game.halt_points > 0);
         assert_eq!(p.game.bus.speed, 0.);
         assert!(!p.keys.reversing());
+    }
+
+    #[test]
+    fn street_scenes_are_repeatable_until_a_new_trip_starts() {
+        fn scene(p: &Play) -> Vec<u8> {
+            let mut mesh = oeffi_arcade::mesh::Mesh::default();
+            p.stories
+                .draw(&mut mesh, &p.route, &p.game, p.time, &p.traffic);
+            bytemuck::cast_slice(&mesh.vertices).to_vec()
+        }
+        let mut p = Play::line(false, true);
+        let first = scene(&p);
+        assert!(first == scene(&Play::line(false, true)));
+        p.tick(0.1);
+        let before = scene(&p);
+        p.key(KeyCode::KeyC);
+        p.key(KeyCode::KeyP);
+        p.tick(2.);
+        assert!(before == scene(&p));
+        p.key(KeyCode::KeyP);
+        p.key(KeyCode::KeyR);
+        assert_eq!(p.time, 0.);
+        assert!(first != scene(&p));
     }
 
     #[test]

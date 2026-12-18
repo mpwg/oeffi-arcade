@@ -11,6 +11,27 @@ pub(super) struct Motion {
     pub distance: Option<f32>,
     pub flight: f32,
     pub leash: bool,
+    pub carry: Carry,
+    pub gesture: Gesture,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Carry {
+    #[default]
+    None,
+    Bag,
+    Case,
+    Book,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Gesture {
+    pub greet: f32,
+    pub phone: f32,
+    pub glance: f32,
+    pub lean: f32,
+    pub talk: f32,
 }
 
 #[derive(Deserialize)]
@@ -20,6 +41,12 @@ enum Source {
     Stride,
     Flight,
     Roll,
+    Greet,
+    Phone,
+    Glance,
+    Lean,
+    Talk,
+    Read,
 }
 
 #[derive(Deserialize)]
@@ -42,14 +69,30 @@ struct Animation {
 impl Animation {
     fn matrix(&self, motion: Motion) -> Mat4 {
         let oscillate = |value: f32| (self.phase + self.rate * value).sin();
+        let weight = |value: f32| {
+            if value == 0. || self.rate == 0. {
+                value
+            } else {
+                value * oscillate(motion.clock)
+            }
+        };
         let wave = match self.source {
             Source::Clock => oscillate(motion.clock),
             Source::Flight => oscillate(motion.clock) * motion.flight,
             Source::Roll => motion.distance.unwrap_or_default() * self.rate,
-            Source::Stride if motion.leash && self.leash => 0.,
+            Source::Stride if self.leash && (motion.leash || motion.carry != Carry::None) => 0.,
             Source::Stride => motion.distance.map_or(0., oscillate),
+            Source::Greet => weight(motion.gesture.greet),
+            Source::Phone => weight(motion.gesture.phone),
+            Source::Glance => weight(motion.gesture.glance),
+            Source::Lean => weight(motion.gesture.lean),
+            Source::Talk => weight(motion.gesture.talk),
+            Source::Read => weight(f32::from(motion.carry == Carry::Book)),
         };
         let wave = if self.positive { wave.max(0.) } else { wave };
+        if wave == 0. {
+            return Mat4::IDENTITY;
+        }
         Mat4::from_translation(self.pivot + self.shift * wave)
             * Mat4::from_axis_angle(self.axis, self.angle * wave)
             * Mat4::from_translation(-self.pivot)
@@ -71,6 +114,11 @@ struct Part {
     #[serde(default)]
     driving: bool,
     animation: Option<Animation>,
+    #[serde(default)]
+    gestures: Vec<Animation>,
+    carry: Option<Carry>,
+    #[serde(default)]
+    phone: bool,
     #[serde(default)]
     variants: Vec<usize>,
     #[serde(default)]
@@ -108,16 +156,22 @@ impl Part {
         motion: Motion,
         tints: &[[u32; 2]],
     ) {
-        if self.driving && motion.distance.is_none() {
+        if self.driving && motion.distance.is_none()
+            || self.carry.is_some_and(|carry| motion.carry != carry)
+            || self.phone && motion.gesture.phone <= 0.05
+        {
             return;
         }
         if !self.variants.is_empty() && !self.variants.contains(&id) {
             return;
         }
-        let transform = match &self.animation {
+        let mut transform = match &self.animation {
             Some(anim) => transform * anim.matrix(motion),
             None => transform,
         };
+        for gesture in &self.gestures {
+            transform *= gesture.matrix(motion);
+        }
         let visible = match &self.distant {
             Some(part) if motion.range > part.at => Some(&part.mesh),
             _ => self.mesh.as_ref(),
@@ -137,6 +191,10 @@ impl Part {
 }
 
 impl Rig {
+    pub(super) fn styles(&self) -> usize {
+        self.styles.len()
+    }
+
     pub(super) fn draw(&self, mesh: &mut Mesh, transform: Mat4, id: usize, motion: Motion) {
         let id = id % self.styles.len().max(1);
         let style = self.styles.get(id);

@@ -1,0 +1,78 @@
+use glam::{Mat4, Vec3};
+use oeffi_arcade::mesh::Mesh;
+use std::{collections::BTreeMap, ops::Range};
+pub(super) struct Block {
+    pub range: Range<u32>,
+    center: Vec3,
+    radius: Vec3,
+}
+impl Block {
+    pub fn visible(&self, vp: Mat4) -> bool {
+        let w = vp.row(3);
+        let x = vp.row(0);
+        let y = vp.row(1);
+        let z = vp.row(2);
+        // Vulkan verwendet für die Tiefe das Intervall [0, w].
+        [w + x, w - x, w + y, w - y, z, w - z]
+            .into_iter()
+            .all(|plane| {
+                plane.dot(self.center.extend(1.)) + plane.truncate().abs().dot(self.radius) >= 0.
+            })
+    }
+}
+
+/// Ganze Dreiecke zuordnen und ihre tatsächliche Ausdehnung behalten.
+/// Dadurch bleiben lange Bordsteine auch am Bildrand sichtbar.
+pub(super) fn partition(mesh: &Mesh) -> (Vec<u32>, Vec<Block>) {
+    let mut groups = BTreeMap::new();
+    for (i, face) in mesh.vertices.chunks_exact(3).enumerate() {
+        let p = face.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / (3. * 32.);
+        groups
+            .entry((p.x.floor() as i32, p.z.floor() as i32))
+            .or_insert_with(Vec::new)
+            .push(i);
+    }
+    let mut indices = Vec::with_capacity(mesh.vertices.len());
+    let mut blocks = Vec::with_capacity(groups.len());
+    for faces in groups.into_values() {
+        let start = indices.len() as u32;
+        let mut min = Vec3::splat(f32::INFINITY);
+        let mut max = -min;
+        for i in faces {
+            for j in i * 3..i * 3 + 3 {
+                let p = Vec3::from(mesh.vertices[j].position);
+                min = min.min(p);
+                max = max.max(p);
+                indices.push(j as u32);
+            }
+        }
+        blocks.push(Block {
+            range: start..indices.len() as u32,
+            center: (max + min) * 0.5,
+            radius: (max - min) * 0.5,
+        });
+    }
+    (indices, blocks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn visibility_keeps_crossing_triangles_but_skips_blocks_behind_the_camera() {
+        let mut mesh = Mesh::default();
+        for z in [40., -5., -185.] {
+            mesh.tri(
+                Vec3::new(-8., 0., z),
+                Vec3::new(8., 0., z),
+                Vec3::new(0., 8., z),
+                0,
+            );
+        }
+        let (_, blocks) = partition(&mesh);
+        let vp = Mat4::perspective_rh(1.0, 1., 0.1, 150.);
+        let visible: Vec<_> = blocks.iter().filter(|b| b.visible(vp)).collect();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].range.len(), 3);
+    }
+}

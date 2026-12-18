@@ -49,16 +49,22 @@ impl Mesh {
     /// The facade shader repeats a window bay over one UV unit.
     pub fn facade(&mut self, a: Vec3, b: Vec3, h: f32, bays: f32, floors: f32, color: u32) {
         let v = Vec3::Y * h;
+        self.mapped_quad(a, b, b + v, a + v, color | STUCCO);
+        let n = self.vertices.len();
+        for vert in &mut self.vertices[n - 6..] {
+            vert.uv[0] *= bays;
+            vert.uv[1] *= floors;
+        }
+    }
+
+    pub fn leaf_card(&mut self, a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: u32) {
+        self.mapped_quad(a, b, c, d, color);
+    }
+
+    fn mapped_quad(&mut self, a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: u32) {
         let start = self.vertices.len();
-        self.quad(a, b, b + v, a + v, color | STUCCO);
-        let uv = [
-            [0., 0.],
-            [bays, 0.],
-            [bays, floors],
-            [bays, floors],
-            [0., floors],
-            [0., 0.],
-        ];
+        self.quad(a, b, c, d, color);
+        let uv = [[0., 0.], [1., 0.], [1., 1.], [1., 1.], [0., 1.], [0., 0.]];
         for (vert, tex) in self.vertices[start..].iter_mut().zip(uv) {
             vert.uv = tex;
         }
@@ -178,5 +184,21 @@ fn glyph(c: char) -> [u8; 5] {
         '-' => [8; 5],
         ':' => [0, 54, 54, 0, 0],
         _ => [0; 5],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn foliage_cards_keep_their_mask_coordinates_and_material() {
+        let mut m = Mesh::default();
+        m.leaf_card(Vec3::ZERO, Vec3::X, Vec3::X + Vec3::Y, Vec3::Y, 0x08446633);
+        let uvs: Vec<_> = m.vertices.iter().map(|v| v.uv).collect();
+        assert_eq!(
+            uvs,
+            [[0., 0.], [1., 0.], [1., 1.], [1., 1.], [0., 1.], [0., 0.]]
+        );
+        assert!(m.vertices.iter().all(|v| v.color == 0x08446633));
     }
 }

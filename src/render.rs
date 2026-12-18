@@ -1,3 +1,4 @@
+mod visibility;
 use anyhow::{Context, Result};
 use glam::{Mat4, Vec3};
 use oeffi_arcade::{
@@ -65,6 +66,8 @@ pub struct Renderer {
     color: TextureView,
     depth: TextureView,
     city: Batch,
+    indices: Buffer,
+    blocks: Vec<visibility::Block>,
     objects: Batch,
     pub size: [u32; 2],
 }
@@ -223,6 +226,12 @@ impl Renderer {
         });
         let color = attachment(&device, size, format);
         let depth = attachment(&device, size, DEPTH);
+        let (indices, blocks) = visibility::partition(city);
+        let indices = device.create_buffer_init(&util::BufferInitDescriptor {
+            label: Some("Stadtblöcke"),
+            contents: bytemuck::cast_slice(&indices),
+            usage: BufferUsages::INDEX,
+        });
         let city = Batch::new(&device, city);
         let objects = Batch::new(&device, &Mesh::default());
         Ok(Self {
@@ -240,6 +249,8 @@ impl Renderer {
             color,
             depth,
             city,
+            indices,
+            blocks,
             objects,
             size,
         })
@@ -286,6 +297,7 @@ impl Renderer {
         }
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&matrix));
+        let sun_vp = shadow;
         for shadow in [true, false] {
             let colors = [Some(RenderPassColorAttachment {
                 view: &self.color,
@@ -311,7 +323,13 @@ impl Renderer {
             });
             pass.set_pipeline(if shadow { &self.cast } else { &self.scene });
             pass.set_bind_group(0, if shadow { &self.light } else { &self.camera }, &[]);
-            self.city.draw(&mut pass);
+            pass.set_vertex_buffer(0, self.city.vertices.slice(..));
+            pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
+            for block in &self.blocks {
+                if block.visible(if shadow { sun_vp } else { vp }) {
+                    pass.draw_indexed(block.range.clone(), 0, 0..1);
+                }
+            }
             self.objects.draw(&mut pass);
             if !shadow {
                 pass.set_pipeline(&self.sky);

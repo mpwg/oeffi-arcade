@@ -166,6 +166,16 @@ pub(super) fn during_drive(p: &Painter, play: &Play, w: f32, h: f32) {
     }
 }
 
+fn edge_status(m: &Menu, samples: u32) -> &'static str {
+    match (m.dlss_active, m.settings.dlss, samples) {
+        (true, _, _) => "Durch DLSS geregelt",
+        (false, true, 4) => "DLSS inaktiv · 4× MSAA",
+        (false, true, _) => "DLSS inaktiv · Aus",
+        (false, false, 4) => "4× MSAA",
+        (false, false, _) => "Aus",
+    }
+}
+
 fn fps(m: &Menu) -> String {
     m.fps
         .map_or_else(|| "– FPS".to_owned(), |v| format!("{v} FPS"))
@@ -294,8 +304,10 @@ impl Options<'_> {
             self.p,
             at,
             Align2::RIGHT_CENTER,
-            if s.dlss {
+            if m.dlss_active {
                 "Durch DLSS geregelt"
+            } else if s.dlss {
+                "DLSS inaktiv"
             } else {
                 "Anteil am Profil"
             },
@@ -387,17 +399,7 @@ impl Options<'_> {
                     fx.mirror_size(m.internal)
                         .map_or_else(|| "Aus".into(), |[w, h]| format!("{w} × {h} px")),
                 ),
-                Field::Edges => (
-                    "Kantenglättung",
-                    if !enabled {
-                        "Durch DLSS geregelt"
-                    } else if fx.samples == 4 {
-                        "4× MSAA"
-                    } else {
-                        "Aus"
-                    }
-                    .to_owned(),
-                ),
+                Field::Edges => ("Kantenglättung", edge_status(m, fx.samples).to_owned()),
                 Field::Range => ("Sichtweite", format!("{} m", fx.distance)),
             };
             let y = 145. + 86. * field as usize as f32;
@@ -621,4 +623,15 @@ pub(super) fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     left(p, 127., 45., "FAHRT PAUSIERT", 12., TURQUOISE);
     left(p, 126., 70., next_target(play).0, 21., WHITE);
     Options { p, play, layout }.draw();
+}
+
+#[test]
+fn edge_status_follows_actual_dlss_after_resize() {
+    let mut m = Menu::default();
+    m.settings.dlss = true;
+    m.dlss_active = true;
+    assert_eq!(edge_status(&m, 4), "Durch DLSS geregelt");
+    m.dlss_active = false;
+    assert_eq!(edge_status(&m, 4), "DLSS inaktiv · 4× MSAA");
+    assert_eq!(edge_status(&m, 1), "DLSS inaktiv · Aus");
 }

@@ -29,7 +29,7 @@ Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du star
 | Hupen | B | H |
 | Optionen und Weiterfahren | Menü | P oder Esc, Pause-Symbol rechts oben |
 | Grafikprofil während der Fahrt wechseln | LB | F3 |
-| Im Menü zwischen Grafik und Steuerung wechseln | RB | Tab |
+| Im Menü zwischen Grafik, Details und Steuerung wechseln | RB | Tab |
 | Menü bedienen | Steuerkreuz und A | Pfeiltasten und Eingabe, Maus oder Touch |
 | Zurück | B | Esc |
 | Aktuelle Fahrt neu starten | Ansicht | R oder Eingabe |
@@ -57,6 +57,21 @@ Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende
 - **LB** oder **F3** wechselt direkt beim Fahren zwischen Tablet, Mittel und Hoch. Das Spiel blendet das neue Profil und die 3D-Auflösung kurz ein. Beim ersten Wechsel zur anderen Stadtgeometrie kann es kurz ruckeln.
 - **3D-Auflösung** bietet Auto und feste Werte von 100 %, 85 % oder 70 % der Profilmaße. Die Anzeige im Menü zeigt die tatsächlich berechneten Pixel und die aktuelle Bildrate. **Bildrate anzeigen** blendet die FPS auch während der Fahrt ein.
 - **NVIDIA DLSS** aktiviert bei verfügbarer Hardware und passendem Build das Profil Hoch. Die feste Auflösung lässt sich wieder wählen, sobald DLSS aus ist. Ein Wechsel zu Mittel oder Tablet schaltet DLSS ab.
+
+### Einzelne Grafikdetails ändern
+
+Drücke im Optionsmenü einmal **RB** oder **Tab**, um **Details** zu öffnen. Pro Zeile zeigt die rechte Seite den wirksamen Wert. Mit **Profil** folgt die Einstellung wieder dem gewählten Grafikprofil. Eine eigene Auswahl bleibt auch bei einem Profilwechsel mit LB oder F3 erhalten.
+
+| Einstellung | Eigene Werte | Wirkung |
+| --- | --- | --- |
+| Schatten | Aus, Niedrig, Mittel, Hoch | Die Schattenkarte hat 768, 1280 oder 2048 Pixel pro Seite. Aus deaktiviert auch Kontaktschatten. |
+| Spiegelungen | Aus, 25 %, 50 %, 100 % | Breite und Höhe der Spiegelung auf nassem Asphalt beziehen sich auf die interne 3D-Auflösung. |
+| Kantenglättung | Aus, 4× MSAA | Bei aktivem DLSS übernimmt dieses die Kantenglättung. Die MSAA-Auswahl bleibt für danach gespeichert. |
+| Sichtweite | 80, 160, 240 oder 400 m | Die Stadt blendet vor der gewählten Entfernung weich aus. Die Fahrstrecke und die Haltestellen bleiben gleich. |
+
+Für flüssigeres Fahren mit detaillierten Fassaden kannst du beispielsweise **Hoch** wählen, die Spiegelungen auf **25 %** stellen und die Sichtweite auf **160 m** verkürzen. **Details zurücksetzen** stellt alle vier Zeilen auf **Profil**. Die Auswahl im Reiter Grafik bleibt dabei erhalten.
+
+### Profile und Speicherung
 
 Beim ersten Start wählt das Spiel ein Profil anhand der Grafikkarte. Änderungen speichert es unter `$XDG_CONFIG_HOME/oeffi-arcade/grafik.json`, normalerweise in `~/.config/oeffi-arcade/grafik.json`. Ein Start mit `--grafik` oder `--dlss` überschreibt die Auswahl für die Sitzung. Die Datei ändert sich erst bei einer manuellen Grafikänderung. Bildaufnahmen und automatische Probefahrten verwenden eigene Einstellungen.
 

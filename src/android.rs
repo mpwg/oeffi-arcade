@@ -74,7 +74,11 @@ pub fn run_android(app: AndroidApp) -> Result<()> {
     validate_assets()?;
     architecture::validate()?;
     let mut play = Play::line(false, true);
-    play.start_session();
+    if !cfg!(feature = "android-messfahrt") {
+        play.start_session();
+    }
+    #[cfg(feature = "android-messfahrt")]
+    let mut drive = super::android_drive::Drive::default();
     app.set_window_flags(
         WindowManagerFlags::KEEP_SCREEN_ON,
         WindowManagerFlags::empty(),
@@ -127,7 +131,9 @@ pub fn run_android(app: AndroidApp) -> Result<()> {
         if input_ready {
             let mut events = app.input_events_iter()?;
             while events.next(|event| match &screen {
-                Some(s) if resumed && focused => input(&mut play, s.gfx.size, event),
+                Some(s) if resumed && focused && !cfg!(feature = "android-messfahrt") => {
+                    input(&mut play, s.gfx.size, event)
+                }
                 _ => InputStatus::Unhandled,
             }) {}
         }
@@ -137,16 +143,30 @@ pub fn run_android(app: AndroidApp) -> Result<()> {
             && let Some(s) = &mut screen
             && drawable(s)
         {
-            let now = Instant::now();
-            let elapsed = if active {
-                (now - last).as_secs_f32()
-            } else {
-                0.
-            };
-            last = now;
-            s.observe(&mut play, elapsed);
-            play.tick(elapsed.min(0.08));
-            s.render(&mut play, true)?;
+            #[cfg(feature = "android-messfahrt")]
+            {
+                anyhow::ensure!(!play.keys.paused, "Messfahrt unterbrochen");
+                if drive.advance(&mut play)? {
+                    s.observe(&mut play, drive.interval());
+                    anyhow::ensure!(s.render(&mut play, false)?, "Messfahrt ohne Bild");
+                    if drive.presented(Instant::now(), s.gfx.internal_size(), s.gfx.view_distance())
+                    {
+                        break;
+                    }
+                }
+            }
+            if !cfg!(feature = "android-messfahrt") {
+                let now = Instant::now();
+                let elapsed = if active {
+                    (now - last).as_secs_f32()
+                } else {
+                    0.
+                };
+                last = now;
+                s.observe(&mut play, elapsed);
+                play.tick(elapsed.min(0.08));
+                s.render(&mut play, true)?;
+            }
         }
     }
     Ok(())

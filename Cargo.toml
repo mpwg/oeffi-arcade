@@ -46,6 +46,7 @@ debug = false
 unsafe_code = "forbid"
 
 [features]
+android-messfahrt = []
 dlss = ["dep:dlss_wgpu", "dep:uuid"]
 
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]

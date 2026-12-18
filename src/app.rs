@@ -937,7 +937,10 @@ mod tests {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(any(test, all(target_os = "android", feature = "android-messfahrt")))]
+mod android_drive;
+
+#[cfg(any(not(target_os = "android"), feature = "android-messfahrt"))]
 #[path = "../tests/support/mod.rs"]
 mod support;
 

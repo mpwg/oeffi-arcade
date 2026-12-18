@@ -5,6 +5,7 @@
 # ///
 """Baut und prüft das lokal signierte ARM64-Testpaket für Android."""
 
+import argparse
 import os
 import platform
 import subprocess
@@ -30,7 +31,7 @@ def run(*args, **kwargs):
     subprocess.run(args, cwd=ROOT, check=True, **kwargs)
 
 
-def build(api):
+def build(api, drive):
     host = {"Darwin": "darwin-x86_64", "Linux": "linux-x86_64"}[platform.system()]
     tools = NDK / "toolchains/llvm/prebuilt" / host / "bin"
     linker = tools / f"{TRIPLE}{api}-clang"
@@ -39,6 +40,7 @@ def build(api):
             raise SystemExit(f"Android-Werkzeug fehlt: {path} (siehe README.md)")
     env = dict(os.environ, CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=str(linker))
     run("cargo", "build", "--release", "--locked", "-p", "oeffi-android",
+        *(["--features", "android-messfahrt"] if drive else []),
         "--target", TRIPLE, "--target-dir", TARGET, env=env)
     library = TARGET / TRIPLE / "release" / LIB
     symbols = subprocess.check_output(
@@ -74,14 +76,32 @@ def files(directory):
             yield relative
 
 
-def package(work, library, api):
+def package(work, library, api, drive):
     run("javac", "--release", "17", "-classpath", PLATFORM, "-d", work,
         MANIFEST.with_name("ArcadeActivity.java"))
     run(TOOLS / "d8", "--release", "--lib", PLATFORM, "--min-api", api,
         "--output", work, work / "xyz/gehri/oeffi_arcade/ArcadeActivity.class")
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
     apk = work / "paket.apk"
-    run(TOOLS / "aapt2", "link", "-I", PLATFORM, "--manifest", MANIFEST,
+    manifest = MANIFEST
+    if drive:
+        # Eigene App-ID, damit die Messfahrt die spielbare App und ihre Daten unberührt lässt.
+        manifest = work / "AndroidManifest.xml"
+        tree = ElementTree.parse(MANIFEST)
+        root = tree.getroot()
+        namespace = "http://schemas.android.com/apk/res/android"
+        ElementTree.register_namespace("android", namespace)
+        android = "{" + namespace + "}"
+        app = root.find("application")
+        activity = app.find("activity")
+        package_id = root.attrib["package"]
+        root.set("package", package_id + ".messfahrt")
+        app.set(android + "label", "Öffi Messfahrt")
+        name = activity.attrib[android + "name"]
+        if name.startswith("."):
+            activity.set(android + "name", package_id + name)
+        tree.write(manifest, encoding="utf-8", xml_declaration=True)
+    run(TOOLS / "aapt2", "link", "-I", PLATFORM, "--manifest", manifest,
         "--version-name", version, "-o", apk, icon(work))
     with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.write(work / "classes.dex", "classes.dex")
@@ -100,7 +120,7 @@ def package(work, library, api):
     return aligned
 
 
-def sign(work, package):
+def sign(work, package, drive):
     # Der lokale Testschlüssel mit Android-Standardpasswort bleibt unter target/.
     key = OUT / "debug.keystore"
     if not key.exists():
@@ -108,7 +128,7 @@ def sign(work, package):
             "-keypass", "android", "-alias", "androiddebugkey", "-keyalg", "RSA",
             "-keysize", "3072", "-validity", "10000", "-dname", "CN=Android Debug")
         key.chmod(0o600)
-    signed = work / "oeffi-arcade-arm64.apk"
+    signed = work / ("oeffi-messfahrt-arm64.apk" if drive else "oeffi-arcade-arm64.apk")
     run(TOOLS / "apksigner", "sign", "--ks", key, "--ks-pass", "pass:android",
         "--v4-signing-enabled", "false", "--out", signed, package)
     run(TOOLS / "apksigner", "verify", "--verbose", signed)
@@ -121,13 +141,16 @@ def sign(work, package):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--messfahrt", action="store_true", help="Separate App für eine automatische 13A-Messfahrt bauen")
+    drive = parser.parse_args().messfahrt
     api = ElementTree.parse(MANIFEST).find("uses-sdk").attrib[
         "{http://schemas.android.com/apk/res/android}minSdkVersion"]
-    library = build(api)
+    library = build(api, drive)
     OUT.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as directory:
         work = Path(directory)
-        print(sign(work, package(work, library, api)))
+        print(sign(work, package(work, library, api, drive), drive))
 
 
 if __name__ == "__main__":

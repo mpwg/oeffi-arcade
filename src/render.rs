@@ -572,6 +572,11 @@ impl Renderer {
         self.effects.distance = metres;
     }
 
+    #[cfg(all(target_os = "android", feature = "android-messfahrt"))]
+    pub fn view_distance(&self) -> u32 {
+        self.effects.distance
+    }
+
     pub fn rescale(&mut self, factor: f32) {
         self.scale_world(factor, false);
     }

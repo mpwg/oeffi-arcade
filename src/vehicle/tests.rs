@@ -134,7 +134,7 @@ fn reversing_lights_the_two_white_rear_lamps() {
                     let [x, y, z] = v.position;
                     x * side > 0.8
                         && z > 15.29
-                        && (0.62..0.74).contains(&y)
+                        && (0.88..1.0).contains(&y)
                         && v.color & 0xff000000 == LIT
                         && v.color & 255 > 210
                 })

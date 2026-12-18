@@ -8,7 +8,6 @@ pub const ASPHALT: u32 = 2 << 24;
 pub const PAVING: u32 = 3 << 24;
 pub const GLASS: u32 = 4 << 24;
 pub const STUCCO: u32 = 5 << 24;
-const VEHICLE_SHADOW: u32 = 14 << 24;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -90,38 +89,6 @@ impl Mesh {
         let [a, b, c, d] = pts;
         self.quad(a, b, c, d, color);
         self.quad(d + h, c + h, b + h, a + h, color);
-    }
-
-    pub fn cylinder(&mut self, a: Vec3, b: Vec3, radius: f32, sides: usize, color: u32) {
-        let axis = (b - a).normalize_or_zero();
-        if axis == Vec3::ZERO {
-            return;
-        }
-        let x = axis.any_orthonormal_vector() * radius;
-        let y = axis.cross(x);
-        let mut u = x;
-        for i in 1..=sides {
-            let (s, c) = (std::f32::consts::TAU * i as f32 / sides as f32).sin_cos();
-            let v = x * c + y * s;
-            self.quad(a + u, a + v, b + v, b + u, color);
-            self.tri(a + v, a + u, a, color);
-            self.tri(b + u, b + v, b, color);
-            u = v;
-        }
-    }
-
-    pub fn shadow(&mut self, center: Vec3, width: f32, length: f32, heading: f32) {
-        let f = forward(heading);
-        let x = xyz(f.perp(), 0.) * (width * 0.5);
-        let z = xyz(f, 0.) * (length * 0.5);
-        let c = center.with_y(0.018);
-        self.quad(
-            c - x - z,
-            c + x - z,
-            c + x + z,
-            c - x + z,
-            VEHICLE_SHADOW | 0x28272a,
-        );
     }
 
     pub fn text(&mut self, origin: Vec3, right: Vec3, down: Vec3, txt: &str, color: u32) {

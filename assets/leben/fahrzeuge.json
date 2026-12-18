@@ -1,0 +1,237 @@
+{
+  "parts": [
+    {
+      "mesh": "leben/auto/limousine.mesh",
+      "variants": [
+        0,
+        3,
+        7
+      ]
+    },
+    {
+      "mesh": "leben/auto/kompakt.mesh",
+      "variants": [
+        1,
+        4,
+        9
+      ]
+    },
+    {
+      "mesh": "leben/auto/kombi.mesh",
+      "variants": [
+        5,
+        6
+      ]
+    },
+    {
+      "mesh": "leben/auto/shuttle.mesh",
+      "variants": [
+        2,
+        8
+      ]
+    },
+    {
+      "mesh": "leben/auto/fahrlicht.mesh",
+      "driving": true
+    },
+    {
+      "mesh": "leben/auto/rad-0.mesh",
+      "animation": {
+        "source": "roll",
+        "pivot": [
+          -0.8,
+          0.311,
+          -1.362
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": -1,
+        "rate": 3.215434083601286
+      }
+    },
+    {
+      "mesh": "leben/auto/rad-1.mesh",
+      "animation": {
+        "source": "roll",
+        "pivot": [
+          0.8,
+          0.311,
+          -1.362
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": -1,
+        "rate": 3.215434083601286
+      }
+    },
+    {
+      "mesh": "leben/auto/rad-2.mesh",
+      "animation": {
+        "source": "roll",
+        "pivot": [
+          -0.8,
+          0.311,
+          1.375
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": -1,
+        "rate": 3.215434083601286
+      }
+    },
+    {
+      "mesh": "leben/auto/rad-3.mesh",
+      "animation": {
+        "source": "roll",
+        "pivot": [
+          0.8,
+          0.311,
+          1.375
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": -1,
+        "rate": 3.215434083601286
+      }
+    },
+    {
+      "mesh": "leben/auto/schatten.mesh"
+    }
+  ],
+  "styles": [
+    {
+      "tints": [
+        [
+          6123642,
+          5206151
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          12144437
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          16116695
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          3165277
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          13482887
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          4286043
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          7566971
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          3748153
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          15265009
+        ]
+      ]
+    },
+    {
+      "tints": [
+        [
+          6123642,
+          10167858
+        ]
+      ]
+    }
+  ],
+  "distant": {
+    "at": 48.0,
+    "parts": [
+      {
+        "mesh": "leben/auto/limousine-fern.mesh",
+        "variants": [
+          0,
+          3,
+          7
+        ]
+      },
+      {
+        "mesh": "leben/auto/kompakt-fern.mesh",
+        "variants": [
+          1,
+          4,
+          9
+        ]
+      },
+      {
+        "mesh": "leben/auto/kombi-fern.mesh",
+        "variants": [
+          5,
+          6
+        ]
+      },
+      {
+        "mesh": "leben/auto/shuttle-fern.mesh",
+        "variants": [
+          2,
+          8
+        ]
+      },
+      {
+        "mesh": "leben/auto/fahrlicht.mesh",
+        "driving": true
+      },
+      {
+        "mesh": "leben/auto/schatten.mesh"
+      }
+    ]
+  }
+}

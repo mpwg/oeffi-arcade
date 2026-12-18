@@ -3,11 +3,14 @@
 
 mod actors;
 mod rig;
+mod traffic;
+use traffic::Car;
+pub use traffic::Traffic;
 pub(crate) mod signals;
 use crate::{
     drive::{Bus, DOORS, HALF_WIDTH},
     game::Game,
-    mesh::{GLASS, LIT, Mesh, xyz},
+    mesh::{Mesh, xyz},
     route::Route,
 };
 use actors::passenger;
@@ -15,6 +18,7 @@ use glam::{Vec2, Vec3};
 
 pub fn validate() -> anyhow::Result<()> {
     actors::validate()?;
+    traffic::validate()?;
     signals::validate()
 }
 
@@ -34,7 +38,7 @@ pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Tr
     game.signals.draw(mesh, &game.bus, time);
     for car in traffic.cars(route) {
         if car.center.distance_squared(game.bus.pos) < 150. * 150. {
-            car.draw(mesh);
+            car.draw(mesh, game.bus.pos);
         }
     }
     let end = game.terminus(route);
@@ -106,257 +110,6 @@ fn approach(bus: &Bus, i: usize, wait: Vec2, t: f32) -> Pose {
         feet: xyz(pos, y),
         facing,
         stride: Some(travelled),
-    }
-}
-
-const CAR_WIDTH: f32 = 0.88; // Halbe Breite ohne Spiegel.
-const CAR_LENGTH: f32 = 2.17;
-
-struct Car {
-    center: Vec2,
-    forward: Vec2,
-    paint: u32,
-    moving: bool,
-}
-
-const EXIT: f32 = -21.5;
-const CRUISE: [f32; 2] = [6.2, 6.65];
-
-pub struct Traffic {
-    distance: [f32; 2],
-    speed: [f32; 2],
-    nearby: bool,
-}
-
-impl Default for Traffic {
-    fn default() -> Self {
-        Self {
-            distance: [82., 243.],
-            speed: CRUISE,
-            nearby: true,
-        }
-    }
-}
-
-impl Traffic {
-    fn origin(route: &Route) -> Option<f32> {
-        route
-            .names
-            .iter()
-            .position(|name| name == "Siebensterngasse")
-            .map(|i| route.at[i])
-    }
-
-    /// Die beiden Pkw fahren dem Bus entgegen, also zu kleineren Streckenmetern.
-    pub fn step(&mut self, route: &Route, bus: &Bus, dt: f32) {
-        if dt <= 0. || !dt.is_finite() {
-            return;
-        }
-        // Nur den Abschnitt mit Gegenverkehr und parkenden Autos simulieren.
-        // So sind die Pkw bei der Anfahrt auf die Siebensterngasse noch da.
-        let Some(origin) = Self::origin(route) else {
-            self.nearby = false;
-            return;
-        };
-        let (middle, _) = route.frame(origin + 150.);
-        self.nearby = bus.pos.distance_squared(middle) < 330. * 330.;
-        if !self.nearby {
-            return;
-        }
-        let steps = (dt / 0.08).ceil() as u32;
-        let dt = dt / steps as f32;
-        for _ in 0..steps {
-            let mut leader = f32::NEG_INFINITY;
-            for (i, cruise) in CRUISE.into_iter().enumerate() {
-                let s = self.distance[i];
-                if s < EXIT {
-                    continue;
-                }
-                let blocked = |next, clearance| {
-                    next - leader < 2. * CAR_LENGTH + clearance
-                        || Car::at(route, origin + next, 0, true)
-                            .edges(clearance)
-                            .into_iter()
-                            .any(|e| bus.hits(e))
-                };
-                let mut v = (self.speed[i] + 2.5 * dt).min(cruise);
-                // Bremsweg bei 4,5 m/s² plus ein Meter Abstand zum Hindernis.
-                if blocked(s - v * dt, 1.15 + v * v / 9.) {
-                    v = (self.speed[i] - 4.5 * dt).max(0.);
-                    if v > 0. && blocked(s - v * dt, 1.) {
-                        v = 0.;
-                    }
-                }
-                self.speed[i] = v;
-                self.distance[i] -= v * dt;
-                leader = self.distance[i];
-            }
-        }
-    }
-
-    fn cars(&self, route: &Route) -> impl Iterator<Item = Car> {
-        let origin = Self::origin(route);
-        [
-            (self.distance[0], true, 0x507491),
-            (self.distance[1], true, 0xc2bbb1),
-            (288., false, 0x953c36),
-            (295., false, 0x374756),
-        ]
-        .into_iter()
-        .filter(move |(s, _, _)| self.nearby && *s >= EXIT)
-        .filter_map(move |(s, moving, paint)| Some(Car::at(route, origin? + s, paint, moving)))
-    }
-
-    pub fn obstacles(&self, route: &Route) -> Vec<[Vec2; 2]> {
-        if !self.nearby {
-            return Vec::new();
-        }
-        let mut edges = Vec::with_capacity(16);
-        for car in self.cars(route) {
-            edges.extend(car.edges(0.));
-        }
-        edges
-    }
-}
-
-impl Car {
-    fn at(route: &Route, s: f32, paint: u32, moving: bool) -> Self {
-        let (p, _) = route.frame(s);
-        let (a, _) = route.frame(s - 2.);
-        let (b, _) = route.frame(s + 2.);
-        let forward = (a - b).normalize();
-        let center = p + forward.perp() * if moving { 2.89 } else { 3.27 };
-        Self {
-            center,
-            forward,
-            paint,
-            moving,
-        }
-    }
-
-    fn edges(&self, clearance: f32) -> [[Vec2; 2]; 4] {
-        let x = self.forward.perp() * CAR_WIDTH;
-        let nose = self.center + self.forward * (CAR_LENGTH + clearance);
-        let rear = self.center - self.forward * CAR_LENGTH;
-        let [a, b, c, d] = [nose + x, rear + x, rear - x, nose - x];
-        [[a, b], [b, c], [c, d], [d, a]]
-    }
-
-    fn draw(&self, m: &mut Mesh) {
-        let heading = self.forward.x.atan2(-self.forward.y);
-        let f = xyz(self.forward, 0.);
-        let r = xyz(self.forward.perp(), 0.);
-        let at = |x, y, z| xyz(self.center, y) + r * x + f * z;
-        let glass = GLASS | 0x385063;
-        let paint = self.paint;
-        let trim = 0x202327;
-        let lamp = if self.moving {
-            LIT | 0xfff3cf
-        } else {
-            0xc5c8cb
-        };
-        m.shadow(at(0., 0., 0.), 1.65, 4.12, heading);
-        // Achtkantige Profile für Stoßfänger, Gürtellinie und Glaskanzel.
-        let row = |w: f32, y: f32, front: f32, rear: f32| {
-            [
-                (w, -rear + 0.15),
-                (w, front - 0.15),
-                (w - 0.13, front),
-                (-w + 0.13, front),
-                (-w, front - 0.15),
-                (-w, -rear + 0.15),
-                (-w + 0.13, -rear),
-                (w - 0.13, -rear),
-            ]
-            .map(|(x, z)| at(x, y, z))
-        };
-        let mut lower = row(0.795, 0.17, 2.03, 2.);
-        for (upper, color) in [
-            (row(0.841, 0.3, 2.1, 2.12), trim),
-            (row(CAR_WIDTH, 0.61, CAR_LENGTH, CAR_LENGTH), paint),
-            (row(0.855, 0.79, 2.10, 2.09), paint),
-            (row(0.831, 0.9, 1.14, 1.92), paint),
-            (row(0.696, 1.362, 0.40, 1.538), glass),
-            (row(0.603, 1.431, 0.325, 1.44), paint),
-        ] {
-            for i in 0..8 {
-                let j = (i + 1) % 8;
-                let c = if color == glass && i % 2 == 1 {
-                    paint
-                } else {
-                    color
-                };
-                m.quad(lower[i], lower[j], upper[j], upper[i], c);
-            }
-            lower = upper;
-        }
-        for i in 0..8 {
-            m.tri(lower[i], lower[(i + 1) % 8], at(0., 1.447, -0.5), paint);
-        }
-        let block =
-            |m: &mut Mesh, x, y, z, size, color| m.cuboid(at(x, y, z), size, heading, color);
-        for side in [-1., 1.] {
-            // B-Säulen, Spiegel, Griffe, Reifen und Felgen.
-            m.quad(
-                at(0.84 * side, 0.9, -0.48),
-                at(0.84 * side, 0.9, -0.35),
-                at(0.703 * side, 1.36, -0.42),
-                at(0.703 * side, 1.36, -0.55),
-                trim,
-            );
-            block(
-                m,
-                side * 0.909,
-                1.002,
-                0.78,
-                Vec3::new(0.224, 0.123, 0.17),
-                paint,
-            );
-            for z in [-1.32, -0.2] {
-                block(
-                    m,
-                    side * 0.863,
-                    0.764,
-                    z,
-                    Vec3::new(0.018, 0.027, 0.164),
-                    0xd2d2ce,
-                );
-            }
-            for z in [-1.34, 1.33] {
-                let wheel = |x| at(side * x, 0.316, z);
-                m.cylinder(wheel(0.67), wheel(0.883), 0.316, 16, 0x191b1e);
-                m.cylinder(wheel(0.884), wheel(0.892), 0.216, 16, 0xaab0b9);
-                m.cylinder(wheel(0.893), wheel(0.896), 0.154, 12, 0x555962);
-                m.cylinder(wheel(0.897), wheel(0.904), 0.075, 8, 0xbec5ce);
-            }
-            block(
-                m,
-                side * 0.58,
-                0.651,
-                2.147,
-                Vec3::new(0.337, 0.119, 0.066),
-                lamp,
-            );
-            block(
-                m,
-                side * 0.593,
-                0.7,
-                -2.131,
-                Vec3::new(0.342, 0.156, 0.09),
-                0xb32621,
-            );
-        }
-        block(m, 0., 0.578, 2.155, Vec3::new(0.78, 0.17, 0.044), trim);
-        for sign in [-1., 1.] {
-            block(
-                m,
-                0.,
-                0.41,
-                2.157 * sign,
-                Vec3::new(0.512, 0.106, 0.034),
-                0xdedfdc,
-            );
-        }
     }
 }
 
@@ -455,15 +208,32 @@ mod tests {
         let mut bus = Game::new(&route, false, true).bus;
         let mut traffic = Traffic::default();
         traffic.step(&route, &bus, 180.);
-        assert!(traffic.obstacles(&route).is_empty());
+        // An der Startstation gibt es bereits Parkplätze. Das erste
+        // entgegenkommende Shuttle wartet aber noch an der Neubaugasse.
+        assert!(!traffic.obstacles(&route).is_empty());
+        let nearby = |traffic: &Traffic, map: &Route| {
+            traffic
+                .cars(map)
+                .filter(|c| {
+                    c.travel.is_some()
+                        && c.center.distance(short.stops[0]) < 250.
+                        && map.project(c.center).0 > map.at[map.practice_start() - 1]
+                })
+                .map(|c| c.center)
+                .collect::<Vec<_>>()
+        };
+        let before = nearby(&traffic, &route);
+        assert_eq!(before.len(), 2);
+        assert_eq!(before, nearby(&Traffic::default(), &route));
         bus.pos = short.stops[0];
         traffic.step(&route, &bus, 0.1);
-        let cars = traffic.obstacles(&route);
-        assert_eq!(cars.len(), 16, "Gegenverkehr fehlt");
+        let cars = nearby(&traffic, &route);
+        assert_eq!(cars.len(), 2, "Gegenverkehr fehlt");
+        assert_ne!(before, cars);
         let mut reference = Traffic::default();
         reference.step(&short, &bus, 0.1);
-        for (edge, expected) in cars.iter().zip(reference.obstacles(&short)) {
-            assert!(edge[0].distance(expected[0]) < 0.25);
+        for (center, expected) in cars.iter().zip(nearby(&reference, &short)) {
+            assert!(center.distance(expected) < 0.25);
         }
     }
 
@@ -525,10 +295,13 @@ mod tests {
         };
         let mut traffic = Traffic::default();
         let bus = Game::new(&route, false, true).bus;
-        for _ in 0..220 {
-            let edges = traffic.obstacles(&route);
+        for _ in 0..240 {
+            let edges = traffic
+                .cars(&route)
+                .filter(|c| c.travel.is_some())
+                .flat_map(|c| c.edges(0.))
+                .collect::<Vec<_>>();
             traffic.step(&route, &bus, 0.2);
-            assert!(!edges.is_empty(), "Es fehlen parkende Autos");
             for [a, b] in edges {
                 for p in [a, (a + b) * 0.5, b] {
                     let (s, x) = route.project(p);
@@ -560,7 +333,7 @@ mod tests {
             let has_roof = |p: Vec2| {
                 mesh.vertices.iter().any(|v| {
                     let [x, y, z] = v.position;
-                    (1.3..1.5).contains(&y) && Vec2::new(x, z).distance(p) < 1.9
+                    (1.7..1.9).contains(&y) && Vec2::new(x, z).distance(p) < 1.9
                 })
             };
             assert!(has_roof(centre));
@@ -588,7 +361,7 @@ mod tests {
             );
         }
         let queue = traffic.obstacles(&route);
-        assert_eq!(queue.len(), 16, "Beide Pkw müssen warten");
+        assert_eq!(queue.len(), 8, "Beide Fahrzeuge müssen warten");
         let center = |edges: &[[Vec2; 2]], i: usize| {
             edges[i * 4..i * 4 + 4]
                 .iter()

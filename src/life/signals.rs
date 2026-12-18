@@ -189,10 +189,10 @@ impl Signals {
                     super::Car {
                         center,
                         forward,
-                        paint: 0x7d9196,
-                        moving: crossing,
+                        variant: i,
+                        travel: crossing.then_some((a + 2. * forward).distance(center)),
                     }
-                    .draw(mesh);
+                    .draw(mesh, bus.pos);
                 }
             }
         }
@@ -201,11 +201,7 @@ impl Signals {
     pub(crate) fn new(route: &Route) -> Self {
         let sites = load().expect("Ampelstandorte");
         // Beide Karten haben dieselben Weltkoordinaten, aber andere Streckenmeter.
-        let shift = if route.is_full() {
-            0.
-        } else {
-            1556.6 - route.at[0]
-        };
+        let shift = super::traffic::shift(route);
         let mut junctions = Vec::new();
         for mut site in sites {
             site.line -= shift;

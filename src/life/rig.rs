@@ -7,6 +7,7 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Default)]
 pub(super) struct Motion {
     pub clock: f32,
+    pub range: f32,
     pub distance: Option<f32>,
     pub flight: f32,
     pub leash: bool,
@@ -59,6 +60,8 @@ impl Animation {
 #[serde(deny_unknown_fields)]
 struct Part {
     mesh: Option<Model>,
+    #[serde(default)]
+    driving: bool,
     animation: Option<Animation>,
     #[serde(default)]
     variants: Vec<usize>,
@@ -74,7 +77,15 @@ struct Style {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Distant {
+    at: f32,
+    parts: Vec<Part>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Rig {
+    distant: Option<Distant>,
     parts: Vec<Part>,
     #[serde(default)]
     styles: Vec<Style>,
@@ -89,6 +100,9 @@ impl Part {
         motion: Motion,
         tints: &[[u32; 2]],
     ) {
+        if self.driving && motion.distance.is_none() {
+            return;
+        }
         if !self.variants.is_empty() && !self.variants.contains(&id) {
             return;
         }
@@ -119,7 +133,11 @@ impl Rig {
             Some(scale) => transform * Mat4::from_scale(scale),
             None => transform,
         };
-        for part in &self.parts {
+        let parts = match &self.distant {
+            Some(lod) if motion.range > lod.at => &lod.parts,
+            _ => &self.parts,
+        };
+        for part in parts {
             part.draw(mesh, transform, id, motion, tints);
         }
     }

@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Getrennte, gegen Fahrbahn und Schleppkurve geprüfte Spuren entlang der Linie.
+use super::{
+    rig::{Motion, Rig},
+    transform,
+};
+use crate::{
+    assets,
+    drive::Bus,
+    mesh::{Mesh, xyz},
+    route::Route,
+};
+use anyhow::{Result, ensure};
+use glam::Vec2;
+use serde::Deserialize;
+use std::sync::OnceLock;
+
+#[derive(Deserialize)]
+struct Parked {
+    position: Vec2,
+    forward: Vec2,
+    variant: usize,
+}
+
+#[derive(Deserialize)]
+struct Vehicle {
+    s: f32,
+    speed: f32,
+    variant: usize,
+}
+
+#[derive(Deserialize)]
+struct Lane {
+    start: f32,
+    end: f32,
+    offset: f32,
+    wake: f32,
+    vehicles: Vec<Vehicle>,
+}
+
+#[derive(Deserialize)]
+struct Plans {
+    half_size: Vec2,
+    reference: f32,
+    lanes: Vec<Lane>,
+    parked: Vec<Parked>,
+}
+
+impl Plans {
+    fn load() -> Result<Self> {
+        let plans: Plans = assets::load_json("leben/verkehr.json")?;
+        ensure!(plans.half_size.min_element() > 0., "Ungültige Fahrzeugmaße");
+        for car in &plans.parked {
+            ensure!(
+                (car.forward.length() - 1.).abs() < 0.001,
+                "Ungültige Parkrichtung"
+            );
+        }
+        for lane in &plans.lanes {
+            let axis = (lane.end - lane.start).signum();
+            let mut last = f32::INFINITY;
+            for car in &lane.vehicles {
+                let progress = axis * (car.s - lane.start);
+                ensure!(
+                    (0.0..(lane.end - lane.start).abs()).contains(&progress)
+                        && progress + 2. * plans.half_size.y < last
+                        && car.speed > 0.,
+                    "Fahrspur bei {} m ist blockiert",
+                    lane.start
+                );
+                last = progress;
+            }
+        }
+        Ok(plans)
+    }
+}
+
+fn models() -> Result<&'static Rig> {
+    static DATA: OnceLock<Result<Rig, String>> = OnceLock::new();
+    DATA.get_or_init(|| assets::load_json("leben/fahrzeuge.json").map_err(|e| format!("{e:#}")))
+        .as_ref()
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+// Die reine Fahrsimulation lädt nur die Pläne einschließlich Kollisionsmaßen.
+fn plans() -> Result<&'static Plans> {
+    static DATA: OnceLock<Result<Plans, String>> = OnceLock::new();
+    DATA.get_or_init(|| Plans::load().map_err(|e| format!("{e:#}")))
+        .as_ref()
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+pub(super) fn validate() -> Result<()> {
+    plans()?;
+    models().map(drop)
+}
+
+pub(super) fn shift(route: &Route) -> f32 {
+    if route.is_full() {
+        0.
+    } else {
+        plans().expect("Fahrspuren").reference - route.at[0]
+    }
+}
+
+pub(super) struct Car {
+    pub center: Vec2,
+    pub forward: Vec2,
+    pub variant: usize,
+    pub travel: Option<f32>,
+}
+
+impl Car {
+    fn at(route: &Route, lane: &Lane, car: &Vehicle, state: &State, shift: f32) -> Self {
+        let s = state.s - shift;
+        let (p, _) = route.frame(s);
+        let forward = (route.frame(s + 2.).0 - route.frame(s - 2.).0).normalize();
+        Self {
+            center: p + forward.perp() * lane.offset,
+            forward: forward * (lane.end - lane.start).signum(),
+            variant: car.variant,
+            travel: Some((state.s - car.s).abs()),
+        }
+    }
+
+    pub(super) fn edges(&self, clearance: f32) -> [[Vec2; 2]; 4] {
+        let size = plans().expect("Fahrzeugmaße").half_size;
+        let x = self.forward.perp() * size.x;
+        let nose = self.center + self.forward * (size.y + clearance);
+        let rear = self.center - self.forward * size.y;
+        let [a, b, c, d] = [nose + x, rear + x, rear - x, nose - x];
+        [[a, b], [b, c], [c, d], [d, a]]
+    }
+
+    pub(super) fn draw(&self, mesh: &mut Mesh, bus: Vec2) {
+        models().expect("Fahrzeugmodelle").draw(
+            mesh,
+            transform(xyz(self.center, 0.), self.forward),
+            self.variant,
+            Motion {
+                distance: self.travel,
+                range: self.center.distance(bus),
+                ..Motion::default()
+            },
+        );
+    }
+}
+
+struct State {
+    s: f32,
+    speed: f32,
+}
+
+pub struct Traffic {
+    lanes: Vec<Vec<State>>,
+    position: Option<Vec2>,
+}
+
+impl Default for Traffic {
+    fn default() -> Self {
+        let data = plans().expect("Fahrspuren");
+        let lanes = data
+            .lanes
+            .iter()
+            .map(|lane| {
+                lane.vehicles
+                    .iter()
+                    .map(|v| State {
+                        s: v.s,
+                        speed: v.speed,
+                    })
+                    .collect()
+            })
+            .collect();
+        Self {
+            lanes,
+            position: None,
+        }
+    }
+}
+
+impl Traffic {
+    /// Aktivierung bei Annäherung. Der Verlauf der übrigen Fahrt beeinflusst
+    /// nicht, ob die Fahrzeuge im nächsten Abschnitt noch zu sehen sind.
+    pub fn step(&mut self, route: &Route, bus: &Bus, dt: f32) {
+        if dt <= 0. || !dt.is_finite() {
+            return;
+        }
+        self.position = Some(bus.pos);
+        let plans = plans().expect("Fahrspuren");
+        let shift = shift(route);
+        let s = route.project(bus.pos).0 + shift;
+        for (lane, states) in plans.lanes.iter().zip(&mut self.lanes) {
+            if lane.start < shift || s < lane.wake || s > lane.end.max(lane.start) + 150. {
+                continue;
+            }
+            let direction = (lane.end - lane.start).signum();
+            let steps = (dt / 0.08).ceil() as u32;
+            let tick = dt / steps as f32;
+            for _ in 0..steps {
+                // Vor dem Ende des geprüften Abschnitts ebenfalls anhalten.
+                // So verschwinden auch langsamere Autos nicht vor dem Bus.
+                let mut leader = direction * lane.end + 2. * plans.half_size.y + 1.;
+                for (v, state) in lane.vehicles.iter().zip(states.iter_mut()) {
+                    let blocked = |speed, clearance| {
+                        let next = State {
+                            s: state.s + direction * speed * tick,
+                            speed,
+                        };
+                        leader - direction * next.s < 2. * plans.half_size.y + clearance
+                            || Car::at(route, lane, v, &next, shift)
+                                .edges(clearance)
+                                .into_iter()
+                                .any(|e| bus.hits(e))
+                    };
+                    let mut speed = (state.speed + 2.5 * tick).min(v.speed);
+                    // Bremsweg bei 4,5 m/s² plus ein Meter Abstand zum Hindernis.
+                    if blocked(speed, 1.15 + speed * speed / 9.) {
+                        speed = (state.speed - 4.5 * tick).max(0.);
+                        if speed > 0. && blocked(speed, 1.) {
+                            speed = 0.;
+                        }
+                    }
+                    state.speed = speed;
+                    state.s += direction * speed * tick;
+                    leader = direction * state.s;
+                }
+            }
+        }
+    }
+
+    pub(super) fn cars(&self, route: &Route) -> impl Iterator<Item = Car> {
+        let shift = shift(route);
+        let plans = plans().expect("Fahrspuren");
+        let end = shift + route.at.last().unwrap();
+        let moving = plans
+            .lanes
+            .iter()
+            .zip(&self.lanes)
+            .filter(move |(lane, _)| lane.start >= shift && lane.start <= end)
+            .flat_map(move |(lane, states)| {
+                lane.vehicles
+                    .iter()
+                    .zip(states)
+                    .map(move |(v, state)| Car::at(route, lane, v, state, shift))
+            });
+        let parked = plans.parked.iter().map(|p| Car {
+            center: p.position,
+            forward: p.forward,
+            variant: p.variant,
+            travel: None,
+        });
+        moving.chain(parked)
+    }
+
+    pub fn obstacles(&self, route: &Route) -> Vec<[Vec2; 2]> {
+        let position = self.position.unwrap_or(route.stops[0]);
+        self.cars(route)
+            .filter(|car| car.center.distance_squared(position) < 110. * 110.)
+            .flat_map(|car| car.edges(0.))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::Vec3;
+    #[test]
+    fn distant_cars_keep_position_and_outline_with_fewer_triangles() {
+        let car = Car {
+            center: Vec2::new(1.2, 2.4),
+            forward: Vec2::NEG_Y,
+            variant: 1,
+            travel: Some(2.),
+        };
+        let dimensions = |distance: f32| {
+            let mut mesh = Mesh::default();
+            car.draw(&mut mesh, Vec2::X * distance);
+            let mut min = Vec3::splat(f32::INFINITY);
+            let mut max = -min;
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                min = min.min(p);
+                max = max.max(p);
+            }
+            (mesh.vertices.len(), min, max)
+        };
+        let (near, a, b) = dimensions(8.);
+        let (far, x, y) = dimensions(85.);
+        assert!(near > far * 3, "Fahrzeuge in der Ferne sind zu detailliert");
+        assert!(a.distance(x) < 0.15 && b.distance(y) < 0.15);
+    }
+}

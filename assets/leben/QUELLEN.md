@@ -20,3 +20,13 @@ Die 3D-Modelle und ihre Bewegungsdaten wurden für Öffi Arcade erstellt und ste
 `menschen.json`, `hund.json` und `taube.json` bilden jeweils eine Hierarchie aus Modellteilen. `variants` bestimmt die sichtbaren Zubehörteile, `styles` die Größenskalierung und die Farbersetzungen. Die Animation im Elternteil wirkt auch auf dessen Kinder. Die Rotationsachse ist ein Einheitsvektor, die Winkel sind im Bogenmaß angegeben. `clock` folgt der Spielzeit, `stride` der zurückgelegten Wegstrecke, `flight` der Flügelschlagphase in der Luft und `roll` der Raddrehung. Änderungen an diesen Dateien benötigen keine Neukompilierung.
 
 Mit `uv run tools/test_leben.py` lassen sich die Gehwege, Warteplätze und Ampelstandorte auf der vollständigen Karte prüfen.
+
+## Fahrzeuge
+
+Die 250 Parkpositionen in `verkehr.json` verwenden die Kategorie „Ruhender Verkehr“ aus der Flächen-Mehrzweckkarte. Für jede Position wurden Abstand zu Haltestellen, Kurven und Querungen sowie die Fahrzeugkontur auf der Spielkarte geprüft. In der Begegnungszone an der Siebensterngasse gibt es daher keine der bisherigen Parkpositionen mehr.
+
+Die neun Fahrspuren entlang der Strecke umfassen zusammen rund 1.012 m. `start`, `end` und `wake` geben die Start- und Endpunkte sowie den Aktivierungsort des 13A in Streckenmetern an. Der seitliche Versatz `offset` ist rechts der Busfahrlinie positiv. Die Richtung ergibt sich aus der Reihenfolge von Start und Ende. Die Einbahnabschnitte der Neubaugasse berücksichtigen die OSM-Angabe `oneway:bus=no`. Im Bereich Siebensterngasse fahren deshalb Kleinbusse in Gegenrichtung. Die übrigen Fahrzeuge fahren auf ausgewählten breiten Abschnitten parallel oder entgegen. Sie bremsen vor dem Bus, vor einem vorausfahrenden Fahrzeug und am Ende der geprüften Fahrspur. Es gibt keine durchgehende Simulation des Wiener Verkehrsnetzes.
+
+Die separaten Querstraßen orientieren sich an der freien Fahrbahnfläche der Karte. Ihre Fahrtrichtungen und Belegung sind für das Spiel gewählt. Die Ampeln lassen bereits begonnene Querungen auslaufen und halten die Konfliktfläche dann für den Gelenkbus frei.
+
+`fahrzeuge.json` ordnet den Farbvarianten die Modelle für Limousine, Kompaktwagen, Kombi und Kleinbus zu. Ab 48 m werden vereinfachte Modelle an identischen Positionen verwendet. Die Kollisionsmaße für die Fahrsimulation und der Bezugspunkt der Kurzkarte stehen unabhängig davon in `verkehr.json`. Der Kartentest vergleicht parkende und fahrende Fahrzeuge mit der Schleppkurve des Gelenkbusses einschließlich Nachläufer.

@@ -5,11 +5,14 @@
 # ///
 """Prüft die Daten des Straßenlebens unabhängig vom Renderer und ohne Netz."""
 
+import itertools
 import json
 import unittest
 from pathlib import Path
 
+import numpy as np
 import shapely as sh
+from schleppkurve import bus_envelope
 
 
 def read(name):
@@ -52,7 +55,7 @@ class StreetLifeTest(unittest.TestCase):
             self.pavement(sh.LineString(path["ends"]), 0.82 if path["dog"] else 0.39)
         self.assertGreater(dogs, 5)
         segments = [self.route.project(sh.Point(p)) for p in self.city["stops"]]
-        for a, b in zip(segments, segments[1:]):
+        for a, b in itertools.pairwise(segments):
             self.assertTrue(
                 any(
                     a < self.route.project(sh.LineString(path["ends"]).centroid) < b
@@ -75,6 +78,39 @@ class StreetLifeTest(unittest.TestCase):
                 axis = sh.LineString(j["cross"])
                 self.assertTrue(self.road.contains(axis.buffer(0.93)))
                 self.assertGreater(axis.distance(crossing), 3.0)
+
+    def test_parked_and_moving_vehicles_leave_room_for_the_articulated_bus(self):
+        fleet = read("leben/verkehr.json")
+        half = np.array(fleet["half_size"])
+        frames, _ = bus_envelope(self.route)
+        bus = sh.STRtree(sh.polygons(frames.reshape(-1, 4, 2)))
+
+        def verify(p, f):
+            normal = np.array([-f[1], f[0]])
+            footprint = sh.Polygon(
+                [
+                    p + across * half[0] * normal + along * half[1] * f
+                    for across, along in ((1, 1), (1, -1), (-1, -1), (-1, 1))
+                ]
+            )
+            self.assertTrue(self.road.contains(footprint), f"Gehsteig bei {p}")
+            self.assertFalse(
+                len(bus.query(footprint, predicate="dwithin", distance=0.25)),
+                f"Schleppkurve bei {p}",
+            )
+
+        for car in fleet["parked"]:
+            verify(np.array(car["position"]), np.array(car["forward"]))
+        for lane in fleet["lanes"]:
+            for s in np.linspace(
+                lane["start"], lane["end"], int(abs(lane["end"] - lane["start"]) * 2)
+            ):
+                a, p, b = [
+                    np.array(self.route.interpolate(t).coords[0])
+                    for t in (s - 2, s, s + 2)
+                ]
+                f = (b - a) / np.linalg.norm(b - a)
+                verify(p + lane["offset"] * np.array([-f[1], f[0]]), f)
 
 
 if __name__ == "__main__":

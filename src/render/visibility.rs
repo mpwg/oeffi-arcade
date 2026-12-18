@@ -234,11 +234,8 @@ mod tests {
                 continue;
             }
             let view = play.viewpoint();
-            let axis = (view.target - view.eye).normalize();
-            let vp =
-                glam::camera::rh::proj::directx::perspective(view.fov, 864. / 540., 0.12, 400.)
-                    * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, axis, Vec3::Y)
-                    * Mat4::from_translation(-view.eye);
+            let (_, relative) = view.projection(1280. / 800., 400, true);
+            let vp = relative * Mat4::from_translation(-view.eye);
             // Referenz: ursprüngliche Prüfung und ein Zeichenaufruf pro Block und Seite.
             let [x, y, z, w] = [0, 1, 2, 3].map(|i| vp.row(i));
             let old = blocks

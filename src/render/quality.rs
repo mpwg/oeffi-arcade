@@ -58,7 +58,7 @@ impl Details {
     }
 
     fn resolve_for(self, q: Quality, android: bool) -> Effects {
-        Effects {
+        let mut effects = Effects {
             // Die vorhandenen Kontaktflächen brauchen keinen zweiten Geometriedurchgang.
             contact_shadows: self.shadows != Some(Shadows::Off),
             shadow: match self.shadows {
@@ -93,7 +93,16 @@ impl Details {
                 Some(Distance::M240) => 240,
                 None | Some(Distance::M400) => 400,
             },
+        };
+        if android
+            && q == Quality::Tablet
+            && self.msaa.is_none()
+            && effects.shadow == 0
+            && effects.mirror == 0
+        {
+            effects.samples = 4;
         }
+        effects
     }
 }
 
@@ -155,8 +164,13 @@ impl Quality {
         }
     }
 
-    pub fn internal(self, [w, h]: [u32; 2]) -> [u32; 2] {
+    pub fn internal(self, size: [u32; 2]) -> [u32; 2] {
+        self.internal_for(size, cfg!(target_os = "android"))
+    }
+
+    fn internal_for(self, [w, h]: [u32; 2], android: bool) -> [u32; 2] {
         let (width, height, limit) = match self {
+            Self::Tablet if android => (1280., 800., 0.75f32),
             Self::Tablet => (960., 540., 0.75f32),
             Self::Mittel => (1600., 900., 0.88),
             Self::Hoch if cfg!(target_os = "macos") => return [w.max(1), h.max(1)],
@@ -195,6 +209,31 @@ mod tests {
     }
 
     #[test]
+    fn android_tablet_smooths_edges_and_respects_manual_effects() {
+        let tablet = Quality::Tablet;
+        assert_eq!(tablet.internal_for([1920, 1200], true), [1280, 800]);
+        assert_eq!(tablet.internal_for([1920, 1200], false), [864, 540]);
+        assert_eq!(tablet.internal_for([1920, 1080], true), [1280, 720]);
+        assert_eq!(tablet.internal_for([1280, 720], true), [960, 540]);
+        let mut d = Details::default();
+        let resolve = |d: Details| d.resolve_for(tablet, true);
+        assert_eq!(resolve(d).samples, 4);
+        assert_eq!(d.resolve_for(tablet, false).samples, 1);
+        d.shadows = Some(Shadows::Off);
+        assert_eq!(resolve(d).samples, 4);
+        d.msaa = Some(false);
+        assert_eq!(resolve(d).samples, 1);
+        d.msaa = None;
+        d.shadows = Some(Shadows::Low);
+        assert_eq!(resolve(d).samples, 1);
+        d.shadows = None;
+        d.reflections = Some(Reflections::Quarter);
+        assert_eq!(resolve(d).samples, 1);
+        d.msaa = Some(true);
+        assert_eq!(resolve(d).samples, 4);
+    }
+
+    #[test]
     fn android_tablet_defaults_to_contacts_and_respects_shadow_overrides() {
         let mut d = Details::default();
         let contacts = d.resolve_for(Quality::Tablet, true);
@@ -214,7 +253,7 @@ mod tests {
     fn overrides_affect_only_the_selected_options_in_every_profile() {
         let mut d = Details::default();
         for q in [Quality::Tablet, Quality::Mittel, Quality::Hoch] {
-            let fx = d.resolve(q);
+            let fx = d.resolve_for(q, false);
             assert_eq!(fx.samples, q.samples());
             assert_eq!(fx.shadow, q.shadow());
             assert_eq!(fx.mirror > 0, q.reflect());
@@ -280,12 +319,12 @@ mod tests {
     fn slow_hardware_uses_bounded_geometry_and_raster_budgets() {
         let q = Quality::automatic(wgpu::DeviceType::Cpu);
         assert_eq!(q, Quality::Tablet);
-        assert_eq!(q.internal([2560, 1600]), [864, 540]);
+        assert_eq!(q.internal_for([2560, 1600], false), [864, 540]);
         assert_eq!(q.samples(), 1);
         assert!(!q.reflect());
         assert!(q.shadow() <= 1024);
         for size in [[1, 1], [1280, 720], [1080, 1920]] {
-            let [w, h] = q.internal(size);
+            let [w, h] = q.internal_for(size, false);
             assert!(w > 0 && h > 0 && w <= 960 && h <= 540);
         }
     }

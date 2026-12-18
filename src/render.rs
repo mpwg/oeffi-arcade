@@ -41,11 +41,17 @@ pub struct View {
 }
 
 impl View {
-    fn projection(&self, aspect: f32, distance: u32) -> (Vec3, Mat4) {
+    fn projection(&self, aspect: f32, distance: u32, reverse_depth: bool) -> (Vec3, Mat4) {
         let axis = (self.target - self.eye).normalize();
-        let relative =
-            glam::camera::rh::proj::directx::perspective(self.fov, aspect, 0.12, distance as f32)
-                * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, axis, Vec3::Y);
+        // Umgekehrte Tiefenwerte erhalten auch in der Ferne den Abstand
+        // zwischen Fassade, Fensterrahmen und Ladenschrift im Float-Puffer.
+        let (near, far) = if reverse_depth {
+            (distance as f32, 0.12)
+        } else {
+            (0.12, distance as f32)
+        };
+        let relative = glam::camera::rh::proj::directx::perspective(self.fov, aspect, near, far)
+            * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, axis, Vec3::Y);
         (axis, relative)
     }
 
@@ -61,7 +67,7 @@ impl View {
             return None;
         }
         let [w, h] = size.map(|n| n as f32);
-        let (_, relative) = self.projection(w / h, effects.distance);
+        let (_, relative) = self.projection(w / h, effects.distance, true);
         Some(MeshView {
             frustum: Frustum::new(relative * Mat4::from_translation(-self.eye)),
             eye: self.eye,
@@ -574,6 +580,7 @@ impl Renderer {
         let temporal_changed = self.pipes.moving.is_some() != active;
         let rebuild_pipes = profile_changed
             || temporal_changed
+            || (self.pipes.mobile && (before.shadow == 0) != (effects.shadow == 0))
             || (!active && before.samples != effects.samples)
             || (before.mirror == 0) != (effects.mirror == 0);
         if rebuild_pipes {
@@ -705,7 +712,7 @@ impl Renderer {
         self.frame = self.frame.wrapping_add(1);
         // Für Details im Millimeterbereich (Linienanzeige und Halteschild)
         // erst relativ zum Auge rechnen, auch kilometerweit vom Kartenursprung.
-        let (axis, relative) = view.projection(w / h, self.effects.distance);
+        let (axis, relative) = view.projection(w / h, self.effects.distance, self.pipes.mobile);
         // Die Sichtprüfung der Stadtblöcke arbeitet weiter in Weltkoordinaten.
         let vp = relative * Mat4::from_translation(-view.eye);
         let (last, reset) = match self.previous {
@@ -767,7 +774,7 @@ impl Renderer {
         if self.effects.shadow != 0 {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Sonne"),
-                depth_stencil_attachment: depth(&self.sun, true),
+                depth_stencil_attachment: depth(&self.sun, true, 1.),
                 ..Default::default()
             });
             self.pipes.cast.bind(&mut pass);
@@ -803,7 +810,7 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Spiegelung"),
                 color_attachments: &[attachment(&t.mirror, None)],
-                depth_stencil_attachment: depth(&t.mirror_depth, false),
+                depth_stencil_attachment: depth(&t.mirror_depth, false, 1.),
                 ..Default::default()
             });
             mirror.bind(&mut pass);
@@ -827,7 +834,11 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Wien"),
                 color_attachments: &colors[..if t.temporal.is_some() { 2 } else { 1 }],
-                depth_stencil_attachment: depth(&t.depth, t.temporal.is_some()),
+                depth_stencil_attachment: depth(
+                    &t.depth,
+                    t.temporal.is_some(),
+                    if self.pipes.mobile { 0. } else { 1. },
+                ),
                 ..Default::default()
             });
             pass.set_pipeline(&self.pipes.scene);
@@ -934,6 +945,20 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tablet_depth_distinguishes_millimetres_at_two_hundred_metres() {
+        let view = View {
+            eye: Vec3::ZERO,
+            target: Vec3::NEG_Z,
+            fov: 1.,
+        };
+        let (_, projection) = view.projection(1.6, 400, true);
+        let depth = |z: f32| projection.project_point3(Vec3::NEG_Z * z).z;
+        assert!((depth(0.12) - 1.).abs() < 1e-5);
+        assert!(depth(400.).abs() < 1e-6);
+        assert!(depth(200.) > depth(200.001));
+    }
 
     #[test]
     fn tablet_culls_only_when_the_main_view_is_sufficient() {

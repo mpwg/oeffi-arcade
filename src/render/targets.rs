@@ -97,7 +97,14 @@ impl Targets {
                 BindingResource::TextureView(&mirror),
                 BindingResource::Sampler(&linear),
             ];
-            group(device, pipe, &resources[..if p.mobile { 5 } else { 7 }])
+            let bindings = if !p.mobile {
+                7
+            } else if effects.shadow != 0 {
+                5
+            } else {
+                3
+            };
+            group(device, pipe, &resources[..bindings])
         };
         let scene = scene_group(&p.scene);
         let bloom_group = |pipeline: &RenderPipeline, input: &TextureView| {

@@ -73,10 +73,16 @@ fn sky_color(dir:vec3f)->vec3f{
     return mix(blue,white,cloud)+sun*(1.-cloud*.7);
 }
 struct Sky { @builtin(position) pos:vec4f, @location(0) ray:vec3f }
-@vertex fn sky_vertex(@builtin(vertex_index) n:u32)->Sky{
-    let p=vec4f(f32(n&1u)*4.-1., f32(n>>1u)*4.-1.,1.,1.);
+fn sky_triangle(n:u32,z:f32)->Sky{
+    let p=vec4f(f32(n&1u)*4.-1., f32(n>>1u)*4.-1.,z,1.);
     let r=cam.inv*p;
     return Sky(p,r.xyz);
+}
+@vertex fn sky_vertex(@builtin(vertex_index) n:u32)->Sky{
+    return sky_triangle(n,1.);
+}
+@vertex fn sky_vertex_tablet(@builtin(vertex_index) n:u32)->Sky{
+    return sky_triangle(n,0.);
 }
 @fragment fn sky(s:Sky)->@location(0) vec4f{
     return vec4f(sky_color(normalize(s.ray)),cam.options.w);
@@ -102,9 +108,12 @@ fn light_level(p:vec3f,n:vec3f)->f32{
     return mix(visibility,.48,smoothstep(.78,1.,extent));
 }
 // Alle Fensterprofile einschließlich ihrer Silhouetten liegen im Materialpaket.
-fn facade(uv:vec2f,base:vec3f,mat:u32,dx:vec2f,dy:vec2f)->vec4f {
+fn facade_layer(base:vec3f,mat:u32)->i32 {
     let choice=i32(hash(base.xy+base.z)*3.);
-    let layer=select(3+min(choice,2),6,mat==13u);
+    return select(3+min(choice,2),6,mat==13u);
+}
+fn facade(uv:vec2f,base:vec3f,mat:u32,dx:vec2f,dy:vec2f)->vec4f {
+    let layer=facade_layer(base,mat);
     let flip=vec2f(1.,-1.);
     let bay=textureSampleGrad(atlas,tiles,uv*flip,layer,dx*flip,dy*flip);
     let wall=textureSampleGrad(atlas,tiles,uv*.88,2,dx*.88,dy*.88);
@@ -311,6 +320,82 @@ fn mobile_sky_color(height:f32)->vec3f {
 
 @fragment fn sky_mobile(s:Sky)->@location(0) vec4f {
     return mobile_grade(mobile_sky_color(normalize(s.ray).y));
+}
+
+// Ohne dynamische Schatten kann die Beleuchtung schon an den Eckpunkten
+// berechnet werden. Für die Fassade reicht dann die Fenstertextur mit Wandfarbe.
+struct TabletPixel {
+    @builtin(position) clip:vec4f,
+    @location(0) uv:vec2f,
+    @location(1) @interpolate(flat) color:u32,
+    @location(2) light:vec3f,
+    @location(3) air_or_ground:vec3f,
+    @location(4) @interpolate(flat) layer:i32
+}
+@vertex fn vertex_tablet(@location(0) p:vec3f,@location(1) normal:vec3f,
+        @location(2) color:u32,@location(3) uv:vec2f)->TabletPixel {
+    let offset=p-cam.eye.xyz;
+    let mat=color>>24u;
+    let base=unpack4x8unorm(color).bgr;
+    var clip=cam.vp*vec4f(offset,1.);
+    if mat==14u && cam.sun.w==0. {clip=vec4f(0.,0.,-1.,1.);}
+    let n=normalize(normal);
+    let face=select(n,-n,dot(n,offset)>0.);
+    let ambient=mix(cam.ground.rgb,cam.sky.rgb,face.y*.5+.5);
+    var light=ambient+cam.daylight.rgb*max(dot(face,cam.sun.xyz),0.);
+    if mat==1u {light=vec3f(.87+1.9*max(base.r,base.g));}
+
+    // Straßen und Gehsteige können kilometerlange Dreiecke enthalten.
+    // Die Entfernung zum Auge dort erst am sichtbaren Bodenpunkt bestimmen.
+    if mat==2u || mat==16u || mat==3u || mat==15u {
+        let road=select(cam.granite.rgb,cam.asphalt.rgb,mat==2u);
+        let tint=select(road,base*cam.paving.rgb,mat==3u || mat==15u);
+        return TabletPixel(clip,tile_uv(p.xz,mat),color,tint*tint*light,p,select(1,0,mat==2u));
+    }
+
+    var extra=vec3f(0.);
+    if mat==4u || mat==9u || mat==10u {
+        extra=vec3f(.12,.17,.22)*(.35+.65*max(face.y,0.));
+    }
+    let d=length(offset);
+    let fog=1.-exp(-cam.daylight.w*dot(offset,offset));
+    let fade=smoothstep(.75*cam.options.w,cam.options.w,d);
+    let air=mix(mix(extra,vec3f(.46,.59,.77),fog),mobile_sky_color(offset.y/max(d,.01)),fade);
+    light*=(1.-fog)*(1.-fade);
+    if mat==5u || mat==13u {
+        return TabletPixel(clip,uv*vec2f(1.,-1.),color,light,air,facade_layer(base,mat));
+    }
+    if mat==8u {return TabletPixel(clip,uv,color,base*base*light,air,7);}
+    let solid=mobile_grade(base*base*light+air);
+    return TabletPixel(clip,uv,color,solid.rgb,air,-1);
+}
+
+@fragment fn pixel_tablet(i:TabletPixel)->@location(0) vec4f {
+    let dx=dpdx(i.uv);
+    let dy=dpdy(i.uv);
+    if i.layer<0 {return vec4f(i.light,1.);}
+    let tex=textureSampleGrad(atlas,tiles,i.uv,i.layer,dx,dy);
+    if i.layer<2 {
+        let mat=i.color>>24u;
+        let p=i.air_or_ground;
+        let offset=p-cam.eye.xyz;
+        let d=length(offset);
+        var lit=tex.rgb*tex.rgb*i.light;
+        if mat==2u || mat==16u {lit=stop_area(lit,p.xz,d);}
+        let fog=1.-exp(-cam.daylight.w*dot(offset,offset));
+        lit=mix(lit,vec3f(.46,.59,.77),fog);
+        return mobile_grade(mix(lit,mobile_sky_color(offset.y/max(d,.01)),
+            smoothstep(.75*cam.options.w,cam.options.w,d)));
+    }
+    var color=tex.rgb;
+    if i.layer==7 {
+        if tex.a<.49 {discard;}
+    }else{
+        let base=unpack4x8unorm(i.color).bgr;
+        let gray=dot(tex.rgb,vec3f(.28,.61,.11));
+        color=mix(base*.92,mix(tex.rgb,gray*base,.44),tex.a);
+    }
+    return mobile_grade(color*color*i.light+i.air_or_ground);
 }
 
 @fragment fn pixel_mobile(i:Pixel)->@location(0) vec4f {

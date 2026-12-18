@@ -90,7 +90,11 @@ impl Passes {
                 depth_stencil: Some(DepthStencilState {
                     format: DEPTH,
                     depth_write_enabled: Some(!sky),
-                    depth_compare: Some(CompareFunction::LessEqual),
+                    depth_compare: Some(if main && mobile {
+                        CompareFunction::GreaterEqual
+                    } else {
+                        CompareFunction::LessEqual
+                    }),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -102,21 +106,23 @@ impl Passes {
                 cache: None,
             })
         };
-        let scene = pipeline(
-            "vertex",
-            if mobile {
-                "pixel_mobile"
-            } else if temporal {
-                "pixel_temporal"
-            } else {
-                "pixel"
-            },
-            false,
-            true,
-        );
+        let (vs, fs) = if mobile && effects.shadow == 0 {
+            ("vertex_tablet", "pixel_tablet")
+        } else if mobile {
+            ("vertex", "pixel_mobile")
+        } else if temporal {
+            ("vertex", "pixel_temporal")
+        } else {
+            ("vertex", "pixel")
+        };
+        let scene = pipeline(vs, fs, false, true);
         let moving = temporal.then(|| pipeline("moving", "pixel_temporal", false, true));
         let sky = pipeline(
-            "sky_vertex",
+            if mobile {
+                "sky_vertex_tablet"
+            } else {
+                "sky_vertex"
+            },
             if mobile {
                 "sky_mobile"
             } else if temporal {
@@ -245,11 +251,12 @@ pub(super) fn attachment<'a>(
 pub(super) fn depth(
     view: &TextureView,
     read: bool,
+    clear: f32,
 ) -> Option<RenderPassDepthStencilAttachment<'_>> {
     Some(RenderPassDepthStencilAttachment {
         view,
         depth_ops: Some(Operations {
-            load: LoadOp::Clear(1.),
+            load: LoadOp::Clear(clear),
             store: if read {
                 StoreOp::Store
             } else {

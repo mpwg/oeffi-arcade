@@ -29,7 +29,9 @@ Du kannst die App als Ganzes verschieben. Sie enthält eine Kopie der mit Homebr
 
 Die Test-App startet den 13A im Querformat mit der ganzen Strecke. Sie ist für **ARM64-Geräte ab Android 9 (API 28) mit Vulkan 1.1 und Multitouch** ausgelegt. Das Profil **Tablet** ist voreingestellt. Die App lädt die Daten offline aus dem APK und speichert `grafik.json` im privaten Dateiverzeichnis. Ton und Controller über SDL3 gibt es bisher nur am Desktop.
 
-Im Android-Profil **Tablet** hält die Automatik die 3D-Auflösung bei 1920 × 1200 Bildschirmpixeln auf 864 × 540. Sie zielt auf 45 FPS. Bei anhaltender Last sinkt die Sichtweite weich von 400 über 320 auf mindestens 240 m. Nach stabilen Messfenstern steigt sie wieder. Bei 240 m Sichtweite beginnt die Ausblendung nach 180 m. Tacho, Karte, Lenkrad und Beschriftungen der Bedienoberfläche bleiben in Bildschirmauflösung.
+Im Android-Profil **Tablet** zeichnet das Spiel die Stadt bei 1920 × 1200 Bildschirmpixeln in 1280 × 800. Ohne dynamische Schatten und Spiegelungen glättet es die Kanten standardmäßig mit 4× MSAA. Tacho, Karte, Lenkrad und Beschriftungen der Bedienoberfläche bleiben in Bildschirmauflösung.
+
+Die Automatik zielt auf 45 FPS und hält die 3D-Auflösung konstant. Bei anhaltender Last sinkt die Sichtweite weich von 400 über 320 auf mindestens 240 m. Nach stabilen Messfenstern steigt sie wieder. Bei 240 m Sichtweite beginnt die Ausblendung nach 180 m.
 
 Unter **Details → Schatten → Profil** bleiben die Kontaktschatten von Personen und Autos erhalten. **Niedrig** aktiviert zusätzlich die dynamische Schattenkarte. Bereits gespeicherte feste Einstellungen gelten weiter. Für die Automatik **Grafik → 3D-Auflösung → Auto** und **Details → Sichtweite → Profil** wählen.
 
@@ -163,7 +165,7 @@ Beim ersten Start wählt das Spiel ein Profil anhand der Grafikkarte. Änderunge
 | --- | --- | --- |
 | `--grafik=hoch` | Apple Silicon ab M4 oder separate Grafikkarte | Auf dem Mac bis zur Fensterauflösung in physischen Pixeln, sonst bis 1920 × 1080, vierfache Kantenglättung, dynamische Spiegelungen, Kontaktschatten und Lichtschein |
 | `--grafik=mittel` | Integrierte Grafik | 88 % der Fenstermaße, höchstens 1600 × 900, detaillierte Fassaden, kleinere Schattenkarte |
-| `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 960 × 540, einfachere Gebäude, Bäume und Schatten |
+| `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 1280 × 800 auf Android und 960 × 540 am Desktop, einfachere Gebäude, Bäume und Schatten |
 
 Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung.
 

@@ -26,6 +26,8 @@ pub(super) struct Parts {
     flowers: Model,
     displays: BTreeMap<Goods, Model>,
     windows: [Model; 3],
+    #[serde(default)]
+    window_patterns: Vec<Vec<usize>>,
     pub(super) height: f32,
     pub(super) portal_width: f32,
     awning_width: f32,
@@ -61,6 +63,13 @@ pub(super) fn validate(style: &Architecture) -> Result<()> {
                 .iter()
                 .all(|&d| d > 0.),
             "Ungültige Bauteilmaße in haus/bauteile.json"
+        );
+        ensure!(
+            data.window_patterns
+                .iter()
+                .all(|pattern| !pattern.is_empty()
+                    && pattern.iter().all(|&i| i < data.windows.len())),
+            "Ungültige Fensterfolge in haus/bauteile.json"
         );
         PARTS.set(data).ok();
     }
@@ -163,11 +172,12 @@ impl Front<'_> {
         } else {
             1 + id % 2
         };
-        let model = &data.windows[variant];
+        let pattern = data.window_patterns.get(variant);
         let span = width * style.sill_width_ratio / data.window_width;
         for i in 0..bays {
             let x = (i as f32 + 0.5) * width - self.width * 0.5;
-            model.place_tinted(
+            let index = pattern.map_or(variant, |p| window_index(p, i, bays));
+            data.windows[index].place_tinted(
                 m,
                 self.transform(x, y, span, step / data.window_height),
                 self.tint(id, 0),
@@ -262,4 +272,21 @@ impl Front<'_> {
             );
         }
     }
+}
+
+// Von beiden Rändern zur Mitte lesen, damit auch kurze Fronten symmetrisch bleiben.
+fn window_index(pattern: &[usize], i: usize, bays: usize) -> usize {
+    pattern[i.min(bays - 1 - i) % pattern.len()]
+}
+
+#[test]
+fn window_patterns_mirror_and_repeat_on_both_sides() {
+    let row = |n| {
+        (0..n)
+            .map(|i| window_index(&[2, 0, 1], i, n))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(row(1), [2]);
+    assert_eq!(row(4), [2, 0, 0, 2]);
+    assert_eq!(row(7), [2, 0, 1, 2, 1, 0, 2]);
 }

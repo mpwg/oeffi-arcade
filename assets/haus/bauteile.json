@@ -23,6 +23,7 @@
     "bottles": "haus/bottles.mesh",
     "prints": "haus/prints.mesh"
   },
+  "window_patterns": [[0], [1, 0, 1], [2, 0, 1, 0]],
   "windows": [
     "haus/fenster-0.mesh",
     "haus/fenster-1.mesh",

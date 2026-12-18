@@ -61,14 +61,26 @@ fn current_style() -> &'static Architecture {
 }
 
 pub fn build_light(m: &mut Mesh, house: &Building, route: &Route) {
-    building(m, house, route, true, current_style());
+    building(m, house, route, true, 0, current_style());
 }
 
 pub fn build(m: &mut Mesh, house: &Building, route: &Route) {
-    building(m, house, route, false, current_style());
+    building(m, house, route, false, 3, current_style());
 }
 
-fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &Architecture) {
+pub fn build_compact(m: &mut Mesh, house: &Building, route: &Route) {
+    // Über den Auslagen nur die erste Fensterreihe plastisch ausführen.
+    building(m, house, route, false, 1, current_style());
+}
+
+fn building(
+    m: &mut Mesh,
+    house: &Building,
+    route: &Route,
+    light: bool,
+    window_rows: u8,
+    style: &Architecture,
+) {
     let l = &house.base;
     if l.len() < 3 {
         return;
@@ -197,7 +209,7 @@ fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &
                     let [x, dy, z, _, height, d] = shop::parts().trim;
                     f.block(m, (x, y + dy, z), (w, height, d), facade.cornice.0);
                 }
-                if !modern && k < 3 {
+                if !modern && k < window_rows {
                     f.windows(m, y, step, bays as usize, id, usize::from(k));
                 }
             }
@@ -288,7 +300,7 @@ mod tests {
         let house = townhouse();
         for light in [true, false] {
             let mut mesh = Mesh::default();
-            building(&mut mesh, &house, &route, light, &style);
+            building(&mut mesh, &house, &route, light, 3, &style);
             if !light {
                 // Zwei Achsen auf zwölf Metern. Der erste Sims endet bei
                 // 4 m + 3 m + 0,35 × 6 m = 9,10 m.
@@ -337,7 +349,7 @@ mod tests {
         let mut house = townhouse();
         for _ in 0..2 {
             let mut mesh = Mesh::default();
-            building(&mut mesh, &house, &route, false, &bakery());
+            building(&mut mesh, &house, &route, false, 3, &bakery());
             let mut signs = mesh.vertices.iter().filter(|v| v.color >> 24 == 1);
             assert!(signs.clone().any(|v| v.position[0] < 6.));
             assert!(

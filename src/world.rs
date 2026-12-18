@@ -8,29 +8,43 @@ use oeffi_arcade::{
     street::barrier,
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CityDetail {
+    Light,
+    Adaptive,
+    Compact,
+    Full,
+}
+
 pub fn city(route: &Route) -> Mesh {
-    build(route, false)
+    build(route, CityDetail::Full)
 }
 
 pub fn city_light(route: &Route) -> Mesh {
-    build(route, true)
+    build(route, CityDetail::Light)
 }
 
-fn build(route: &Route, light: bool) -> Mesh {
+pub fn build(route: &Route, detail: CityDetail) -> Mesh {
     let mut m = Mesh::default();
     street::terrain(&mut m, route);
-    let house_mesh = if light {
-        super::architecture::build_light
-    } else {
-        super::architecture::build
-    };
+    use super::architecture::{build, build_compact, build_light};
     for house in &route.buildings {
-        house_mesh(&mut m, house, route);
+        match detail {
+            CityDetail::Light => build_light(&mut m, house, route),
+            CityDetail::Full => build(&mut m, house, route),
+            CityDetail::Compact => m.with_lod(
+                |m| build_compact(m, house, route),
+                |m| build_light(m, house, route),
+            ),
+            CityDetail::Adaptive => {
+                m.with_lod(|m| build(m, house, route), |m| build_light(m, house, route))
+            }
+        }
     }
-    if light {
-        street::dress_light(&mut m, route);
-    } else {
-        street::dress(&mut m, route);
+    match detail {
+        CityDetail::Light => street::dress_light(&mut m, route),
+        CityDetail::Full => street::dress(&mut m, route),
+        CityDetail::Compact | CityDetail::Adaptive => street::dress_lod(&mut m, route),
     }
     for i in 0..route.at.len() {
         street::station(&mut m, route, i);

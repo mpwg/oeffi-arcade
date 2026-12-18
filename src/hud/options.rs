@@ -300,6 +300,9 @@ impl Options<'_> {
                 _ if s.details != Default::default() => {
                     "Individuelle Einstellungen unter „Details“"
                 }
+                Quality::Tablet if m.quality().adaptive_city() => {
+                    "Automatische Details für Häuser und Bäume"
+                }
                 Quality::Tablet => "Weniger Details für schwächere Geräte",
                 Quality::Mittel => "Detaillierte Fassaden und einfachere Schatten",
                 Quality::Hoch => "Spiegelungen, feine Schatten und Lichtschein",

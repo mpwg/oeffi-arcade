@@ -149,8 +149,15 @@ pub fn run_android(app: AndroidApp) -> Result<()> {
                 if drive.advance(&mut play)? {
                     s.observe(&mut play, drive.interval());
                     anyhow::ensure!(s.render(&mut play, false)?, "Messfahrt ohne Bild");
-                    if drive.presented(Instant::now(), s.gfx.internal_size(), s.gfx.view_distance())
-                    {
+                    if drive.presented(
+                        Instant::now(),
+                        s.gfx.internal_size(),
+                        s.gfx.view_distance(),
+                        s.gfx
+                            .quality
+                            .adaptive_city()
+                            .then_some(s.gfx.detail_radius.round() as u32),
+                    ) {
                         break;
                     }
                 }

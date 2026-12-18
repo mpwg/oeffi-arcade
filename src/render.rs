@@ -73,8 +73,7 @@ impl View {
         Some(MeshView {
             frustum: Frustum::new(relative * Mat4::from_translation(-self.eye)),
             eye: self.eye,
-            // Die in den Assets hinterlegte Nahdistanz auf dem Tablet zu 40 % nutzen.
-            lod_scale: 2.5,
+            lod_scale: quality::Platform::current().actor_lod_scale(),
         })
     }
 }
@@ -146,6 +145,7 @@ pub struct Renderer {
     materials: TextureView,
     lighting: materials::Light,
     city: City,
+    pub(super) detail_radius: f32,
     alternate_city: Option<City>,
     objects: Batch,
     pub(crate) frame_mesh: Mesh,
@@ -235,10 +235,11 @@ pub fn instance() -> Gpu {
 }
 
 fn city_mesh(route: &Route, quality: Quality) -> Mesh {
-    if quality == Quality::Tablet {
-        super::world::city_light(route)
-    } else {
-        super::world::city(route)
+    use super::world::{self, CityDetail};
+    match quality.city_detail(quality::Platform::current()) {
+        CityDetail::Light => world::city_light(route),
+        CityDetail::Full => world::city(route),
+        detail => world::build(route, detail),
     }
 }
 
@@ -459,6 +460,7 @@ impl Renderer {
             materials,
             lighting,
             city,
+            detail_radius: 120.,
             alternate_city: None,
             objects,
             frame_mesh: Mesh::default(),
@@ -532,9 +534,8 @@ impl Renderer {
         dlss: bool,
         details: Details,
     ) {
-        if (quality == Quality::Tablet) != (self.quality == Quality::Tablet) {
-            // Ein Renderer gehört zu einer Strecke. Hoch und Mittel teilen
-            // sich die Geometrie, nur Tablet hat eigene Stadtblöcke.
+        let platform = quality::Platform::current();
+        if quality.city_detail(platform) != self.quality.city_detail(platform) {
             if let Some(alternate) = &mut self.alternate_city {
                 std::mem::swap(&mut self.city, alternate);
             } else {
@@ -670,9 +671,15 @@ impl Renderer {
         );
     }
 
-    fn geometry(&self, pass: &mut RenderPass<'_>, vp: Mat4, main: bool) {
+    fn geometry(&self, pass: &mut RenderPass<'_>, vp: Mat4, eye: Vec3, main: bool) {
         let mut current = None;
-        for span in visibility::visible_ranges(&self.city.blocks, vp) {
+        // Mittel und Hoch verwenden bei gemeinsamem Puffer immer die Nahmodelle.
+        let radius = if self.quality == Quality::Tablet {
+            self.detail_radius
+        } else {
+            f32::INFINITY
+        };
+        for span in visibility::visible_ranges(&self.city.blocks, vp, eye, radius) {
             for (page, range) in visibility::pages(span, self.city.page_size) {
                 if current != Some(page) {
                     pass.set_vertex_buffer(0, self.city.vertices[page].slice(..));
@@ -780,7 +787,7 @@ impl Renderer {
                 ..Default::default()
             });
             self.pipes.cast.bind(&mut pass);
-            self.geometry(&mut pass, light, false);
+            self.geometry(&mut pass, light, view.eye, false);
         }
         #[cfg(target_os = "macos")]
         if self.ray_tracing && self.pipes.mirror.is_some() {
@@ -819,6 +826,7 @@ impl Renderer {
             self.geometry(
                 &mut pass,
                 vp * Mat4::from_scale(Vec3::new(1., -1., 1.)),
+                view.eye,
                 false,
             );
         }
@@ -845,7 +853,7 @@ impl Renderer {
             });
             pass.set_pipeline(&self.pipes.scene);
             pass.set_bind_group(0, &t.scene, &[]);
-            self.geometry(&mut pass, vp, true);
+            self.geometry(&mut pass, vp, view.eye, true);
             self.pipes.sky.bind(&mut pass);
             pass.draw(0..3, 0..1);
         }

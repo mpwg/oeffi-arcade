@@ -7,23 +7,42 @@ use std::{collections::BTreeMap, ops::Range};
 
 pub(super) struct Block {
     range: Range<u32>,
+    far: Option<Range<u32>>,
     center: Vec3,
     radius: Vec3,
 }
 
-pub(super) fn visible_ranges(blocks: &[Block], vp: Mat4) -> impl Iterator<Item = Range<u32>> {
+impl Block {
+    fn select(&self, eye: Vec3, detail: f32) -> Range<u32> {
+        if let Some(far) = &self.far {
+            // Der nächstgelegene Punkt zählt auch bei sehr langen Fassaden.
+            let delta = ((eye - self.center).abs() - self.radius).max(Vec3::ZERO);
+            if delta.length_squared() > detail * detail {
+                return far.clone();
+            }
+        }
+        self.range.clone()
+    }
+}
+
+pub(super) fn visible_ranges(
+    blocks: &[Block],
+    vp: Mat4,
+    eye: Vec3,
+    detail: f32,
+) -> impl Iterator<Item = Range<u32>> {
     let frustum = Frustum::new(vp);
     let mut visible = blocks
         .iter()
         .filter(move |b| frustum.intersects(b.center, b.radius))
+        .map(move |b| b.select(eye, detail))
         .peekable();
 
-    // Nach dem Aussortieren nur lückenlos aufeinanderfolgende Blöcke bündeln.
-    // Die Aufteilung an Puffergrenzen übernimmt anschließend pages().
+    // Nur lückenlos aufeinanderfolgende Bereiche bündeln.
     std::iter::from_fn(move || {
-        let mut span = visible.next()?.range.clone();
-        while let Some(next) = visible.next_if(|b| b.range.start == span.end) {
-            span.end = next.range.end;
+        let mut span = visible.next()?;
+        while let Some(next) = visible.next_if(|b| b.start == span.end) {
+            span.end = next.end;
         }
         Some(span)
     })
@@ -46,7 +65,16 @@ pub(super) fn partition(mesh: &Mesh) -> (Vec<u32>, Vec<Block>) {
 
 fn partition_grid(mesh: &Mesh, width: f32) -> (Vec<u32>, Vec<Block>) {
     let mut groups = BTreeMap::new();
+    let mut pairs = mesh.lod_pairs.iter().peekable();
     for (i, face) in mesh.vertices.as_chunks::<3>().0.iter().enumerate() {
+        if let Some((near, far)) = pairs.peek()
+            && near.start <= i * 3
+        {
+            if i * 3 + 3 == far.end {
+                pairs.next();
+            }
+            continue;
+        }
         let p = face.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / (3. * width);
         groups
             .entry((p.x.floor() as i32, p.z.floor() as i32))
@@ -69,9 +97,50 @@ fn partition_grid(mesh: &Mesh, width: f32) -> (Vec<u32>, Vec<Block>) {
         }
         blocks.push(Block {
             range: start..indices.len() as u32,
+            far: None,
             center: (max + min) * 0.5,
             radius: (max - min) * 0.5,
         });
+    }
+    // Beide Stufen eines Objekts teilen eine Hülle. Ganze Modelle umschalten,
+    // damit am Blockrand weder Teile fehlen noch beide Varianten übereinanderliegen.
+    let mut objects: Vec<_> = mesh
+        .lod_pairs
+        .iter()
+        .map(|(near, far)| {
+            let mut min = Vec3::splat(f32::INFINITY);
+            let mut max = -min;
+            for v in &mesh.vertices[near.start..far.end] {
+                let p = Vec3::from(v.position);
+                min = min.min(p);
+                max = max.max(p);
+            }
+            ((min + max) * 0.5, (max - min) * 0.5, near, far)
+        })
+        .collect();
+    objects.sort_unstable_by_key(|(center, ..)| {
+        (
+            (center.x / width).floor() as i32,
+            (center.z / width).floor() as i32,
+        )
+    });
+    let mut append = |r: &Range<usize>| {
+        let start = indices.len() as u32;
+        indices.extend(r.start as u32..r.end as u32);
+        start..indices.len() as u32
+    };
+    let first = blocks.len();
+    // Nah- und Fernstufen getrennt packen, um benachbarte Aufrufe zu bündeln.
+    for &(center, radius, near, _) in &objects {
+        blocks.push(Block {
+            center,
+            radius,
+            range: append(near),
+            far: None,
+        });
+    }
+    for (block, (_, _, _, far)) in blocks[first..].iter_mut().zip(objects) {
+        block.far = Some(append(far));
     }
     (indices, blocks)
 }
@@ -131,13 +200,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lod_switches_whole_objects_and_preserves_surrounding_geometry() {
+        let mut mesh = Mesh::default();
+        let face = |mesh: &mut Mesh, color| mesh.tri(Vec3::ZERO, Vec3::X, Vec3::Y, color);
+        face(&mut mesh, 0);
+        mesh.with_lod(
+            |m| {
+                face(m, 1);
+                face(m, 2);
+            },
+            |m| face(m, 3),
+        );
+        face(&mut mesh, 4);
+        mesh.with_lod(|m| face(m, 5), |m| face(m, 6));
+        let (indices, blocks) = partition_grid(&mesh, 16.);
+        assert_eq!(indices.len(), mesh.vertices.len());
+        let colors = |eye, radius| {
+            let mut selected: Vec<_> = visible_ranges(&blocks, Mat4::IDENTITY, eye, radius)
+                .flatten()
+                .step_by(3)
+                .map(|index| mesh.vertices[indices[index as usize] as usize].color)
+                .collect();
+            selected.sort_unstable();
+            selected
+        };
+        let eye = Vec3::X * 101.;
+        assert_eq!(colors(eye, 100.), [0, 1, 2, 4, 5]);
+        assert_eq!(colors(eye, 99.), [0, 3, 4, 6]);
+        assert_eq!(colors(Vec3::ZERO, 0.), [0, 1, 2, 4, 5]);
+    }
+
+    #[test]
     fn adjacent_draws_merge_across_pages_without_drawing_invisible_gaps() {
         let blocks: [Block; 6] = std::array::from_fn(|i| Block {
             center: Vec3::new(if i == 3 { 5. } else { 0. }, 0., 0.5),
             radius: Vec3::splat(0.1),
+            far: None,
             range: (3 * i) as u32..(3 * i + 3) as u32,
         });
-        let draws = visible_ranges(&blocks, Mat4::IDENTITY)
+        let draws = visible_ranges(&blocks, Mat4::IDENTITY, Vec3::ZERO, 0.)
             .flat_map(|span| pages(span, 6))
             .collect::<Vec<_>>();
         assert_eq!(draws, [(0, 0..6), (1, 0..3), (2, 0..6)]);
@@ -193,10 +294,32 @@ mod tests {
     #[test]
     #[ignore = "zählt die Zeichenaufrufe der Stadt auf der gesamten 13A-Referenzfahrt"]
     fn tablet_draw_calls_at_400_metres() {
-        use crate::{Play, support::input_for, world};
+        use crate::world::CityDetail;
+        for detail in [
+            CityDetail::Light,
+            CityDetail::Full,
+            CityDetail::Compact,
+            CityDetail::Adaptive,
+        ] {
+            check_draw_calls(detail);
+        }
+    }
+
+    fn check_draw_calls(detail: crate::world::CityDetail) {
+        use crate::{Play, support::input_for};
         let mut play = Play::line(false, true);
-        let mesh = world::city_light(&play.route);
+        let mesh = crate::world::build(&play.route, detail);
         let (order, blocks) = partition_grid(&mesh, 16.);
+        assert_eq!(order.len(), mesh.vertices.len());
+        let dual = matches!(
+            detail,
+            crate::world::CityDetail::Adaptive | crate::world::CityDetail::Compact
+        );
+        assert_eq!(!mesh.lod_pairs.is_empty(), dual);
+        assert_eq!(
+            blocks.iter().filter(|b| b.far.is_some()).count(),
+            mesh.lod_pairs.len()
+        );
         let mut indices = Vec::new();
         let mut packed = 0;
         let mut stored = 0;
@@ -248,8 +371,8 @@ mod tests {
                                 >= 0.
                         })
                 })
-                .flat_map(|b| pages(b.range.clone(), page_size));
-            let new = visible_ranges(&blocks, vp).flat_map(|span| {
+                .flat_map(|b| pages(b.select(view.eye, 120.), page_size));
+            let new = visible_ranges(&blocks, vp, view.eye, 120.).flat_map(|span| {
                 merged += pages(span.clone(), page_size).count();
                 pages(span, INDEX_PAGE_SIZE)
             });
@@ -297,7 +420,7 @@ mod tests {
         let vp = glam::camera::rh::proj::directx::perspective(1., 1., 0.1, 150.);
         let count = |width| {
             let (_, blocks) = partition_grid(&mesh, width);
-            visible_ranges(&blocks, vp)
+            visible_ranges(&blocks, vp, Vec3::ZERO, 0.)
                 .map(|span| span.len())
                 .sum::<usize>()
         };
@@ -318,7 +441,7 @@ mod tests {
         }
         let (_, blocks) = partition(&mesh);
         let vp = glam::camera::rh::proj::directx::perspective(1.0, 1., 0.1, 150.);
-        let visible: Vec<_> = visible_ranges(&blocks, vp).collect();
+        let visible: Vec<_> = visible_ranges(&blocks, vp, Vec3::ZERO, 0.).collect();
         assert_eq!(visible.len(), 1);
         assert_eq!(visible[0].len(), 3);
     }

@@ -96,7 +96,7 @@ impl Greenery {
         for &[a, b, c] in &self.grass {
             let sub = |p| xyz(p, plants.lawn_level);
             mesh.tri(sub(a), sub(b), sub(c), plants.lawn);
-            if detail == Detail::Full {
+            if detail != Detail::Light {
                 let center = (a + b + c) / 3.;
                 let (s, _) = route.project(center);
                 if center.distance(route.frame(s).0) < plants.cover_distance {
@@ -106,8 +106,15 @@ impl Greenery {
         }
         for tree in &self.trees {
             let root = route.trees[tree.index];
-            tree.grow(mesh, root, detail);
-            if detail == Detail::Full {
+            if detail == Detail::Adaptive {
+                mesh.with_lod(
+                    |m| tree.grow(m, root, Detail::Full),
+                    |m| tree.grow(m, root, Detail::Light),
+                );
+            } else {
+                tree.grow(mesh, root, detail);
+            }
+            if detail != Detail::Light {
                 let (s, _) = route.project(root);
                 let (p, along) = route.frame(s);
                 if root.distance(p) < plants.bed_distance {

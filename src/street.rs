@@ -239,8 +239,13 @@ pub fn dress_light(mesh: &mut Mesh, route: &Route) {
     dress_scene(mesh, route, Detail::Light);
 }
 
+pub fn dress_lod(mesh: &mut Mesh, route: &Route) {
+    dress_scene(mesh, route, Detail::Adaptive);
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Detail {
+    Adaptive,
     Full,
     Light,
 }
@@ -248,7 +253,7 @@ enum Detail {
 impl Detail {
     fn variants(self) -> &'static Variants {
         match self {
-            Self::Full => &scene().models.full,
+            Self::Full | Self::Adaptive => &scene().models.full,
             Self::Light => &scene().models.light,
         }
     }

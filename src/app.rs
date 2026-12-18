@@ -292,11 +292,12 @@ impl Screen {
         play.menu.observe(elapsed);
         #[cfg(target_os = "android")]
         if self.gfx.quality == Quality::Tablet {
-            if !play.keys.paused
-                && !play.game.finished
-                && play.menu.settings.details.distance.is_none()
-            {
-                self.gfx.set_view_distance(self.tablet.observe(elapsed));
+            if !play.keys.paused && !play.game.finished {
+                let distance = self.tablet.observe(elapsed);
+                self.gfx.detail_radius = self.tablet.detail_radius;
+                if play.menu.settings.details.distance.is_none() {
+                    self.gfx.set_view_distance(distance);
+                }
             }
             return;
         }

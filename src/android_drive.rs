@@ -17,6 +17,7 @@ pub(super) struct Drive {
     interval: f32,
     times: Vec<f32>,
     distances: Option<(u32, u32)>,
+    radii: Option<(u32, u32)>,
 }
 
 impl Drive {
@@ -46,7 +47,13 @@ impl Drive {
         self.interval
     }
 
-    pub fn presented(&mut self, now: Instant, size: [u32; 2], distance: u32) -> bool {
+    pub fn presented(
+        &mut self,
+        now: Instant,
+        size: [u32; 2],
+        distance: u32,
+        radius: Option<u32>,
+    ) -> bool {
         self.frame += 1;
         if let Some(last) = self.previous.replace(now) {
             self.interval = (now - last).as_secs_f32();
@@ -55,6 +62,11 @@ impl Drive {
                 let (min, max) = self.distances.get_or_insert((distance, distance));
                 *min = (*min).min(distance);
                 *max = (*max).max(distance);
+                if let Some(radius) = radius {
+                    let (lo, hi) = self.radii.get_or_insert((radius, radius));
+                    *lo = (*lo).min(radius);
+                    *hi = (*hi).max(radius);
+                }
             }
         }
         if self.frame < FRAMES {
@@ -67,8 +79,12 @@ impl Drive {
         let budget = 1000. / super::render::target_fps();
         let slow = self.times.iter().filter(|&&ms| ms > budget).count();
         let (min, max) = self.distances.take().unwrap();
+        let lod = self
+            .radii
+            .take()
+            .map_or_else(String::new, |(lo, hi)| format!(" · Nahmodelle {lo}–{hi} m"));
         println!(
-            "Messfahrt · {} · {size:?} · Sicht {min}–{max} m · {n} Übergaben · {fps:.2} FPS · p95 {p95:.2} ms · {slow} über {budget:.2} ms",
+            "Messfahrt · {} · {size:?} · Sicht {min}–{max} m{lod} · {n} Übergaben · {fps:.2} FPS · p95 {p95:.2} ms · {slow} über {budget:.2} ms",
             SECTIONS[self.section]
         );
         self.section += 1;
@@ -94,7 +110,7 @@ fn drive_reaches_both_sections_and_skips_seek_intervals() {
         }
         now += std::time::Duration::from_millis(20);
         assert_eq!(
-            drive.presented(now, [864, 540], 400),
+            drive.presented(now, [864, 540], 400, Some(120)),
             frame + 1 == 2 * FRAMES
         );
         assert!(drive.interval() <= 0.021);

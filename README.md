@@ -29,7 +29,9 @@ Du kannst die App als Ganzes verschieben. Sie enthält eine Kopie der mit Homebr
 
 Die Test-App startet den 13A im Querformat mit der ganzen Strecke. Sie ist für **ARM64-Geräte ab Android 9 (API 28) mit wgpu-kompatiblem Vulkan-Treiber und Multitouch** ausgelegt. Das Profil **Tablet** ist voreingestellt. Die App lädt die Daten offline aus dem APK und speichert `grafik.json` im privaten Dateiverzeichnis. Ton und Controller über SDL3 gibt es bisher nur am Desktop.
 
-Im Android-Profil **Tablet** zeichnet das Spiel die Stadt bei 1920 × 1200 Bildschirmpixeln normalerweise in 1280 × 800. Auf dem [Amazon Fire KFTRWI](.agents/skills/oeffi-android-performance/references/fire-kftrwi.md) sind es 1024 × 640. Dort funktioniert auch der getestete Vulkan-1.0-Treiber. Ohne dynamische Schatten und Spiegelungen glättet es die Kanten standardmäßig mit 4× MSAA. Tacho, Karte, Lenkrad und Beschriftungen der Bedienoberfläche bleiben in Bildschirmauflösung.
+Im Android-Profil **Tablet** zeichnet das Spiel die Stadt bei 1920 × 1200 Bildschirmpixeln normalerweise in 1280 × 800. Auf dem [Redmi Pad SE 23073RPBFG](.agents/skills/oeffi-android-performance/references/redmi-pad-se.md) verwendet es 1088 × 680 mit höher aufgelösten Texturen. Auf dem [Amazon Fire KFTRWI](.agents/skills/oeffi-android-performance/references/fire-kftrwi.md) sind es 1024 × 640. Dort funktioniert auch der getestete Vulkan-1.0-Treiber. Ohne dynamische Schatten und Spiegelungen glättet es die Kanten standardmäßig mit 4× MSAA. Tacho, Karte, Lenkrad und Beschriftungen der Bedienoberfläche bleiben in Bildschirmauflösung.
+
+Auf beiden Testgeräten wechseln Häuser und Bäume je nach Kameraabstand zwischen zwei Detailstufen (LOD). In der Nähe erscheinen unter anderem plastische Fensterrahmen, Auslagen, Markisen und durchbrochene Baumkronen. Auf dem Fire ist die erste Fensterreihe über den Geschäften plastisch, auf dem Redmi sind es bis zu drei. Unter Last sinkt der Radius für Nahmodelle von 120 über 88 auf 56 m. Die Sichtweite bleibt dabei zunächst erhalten. Eine manuell gewählte Sichtweite bleibt fest.
 
 Die Automatik zielt auf dem KFTRWI auf 30 FPS und sonst auf 45 FPS und hält die 3D-Auflösung konstant. Bei anhaltender Last sinkt die Sichtweite weich von 400 über 320 auf mindestens 240 m. Nach stabilen Messfenstern steigt sie wieder. Bei 240 m Sichtweite beginnt die Ausblendung nach 180 m.
 
@@ -74,7 +76,7 @@ Die Touch-Tests laufen auf dem Entwicklungsrechner. Für die Funktionsprüfung i
 
 `env RUSTUP_TOOLCHAIN=stable uv run tools/paket_android.py --messfahrt` erzeugt `target/android/oeffi-messfahrt-arm64.apk`. Die App **Öffi Messfahrt** hat eine eigene Paket-ID und fährt mit Profilvorgaben. Sie lässt die spielbare App und deren Einstellungen unangetastet.
 
-Die Messfahrt prüft zwei Abschnitte des 13A bei der Laudongasse und am Hauptbahnhof. Die Simulation läuft dazwischen im Schnellvorlauf. Pro Abschnitt werden nach 60 Aufwärmbildern 540 Abstände zwischen Bildübergaben ausgewertet. Das Protokoll enthält 3D-Auflösung, Sichtweite, FPS, das 95. Perzentil der Bildzeiten und die Zahl der Überschreitungen des gerätespezifischen Zeitbudgets (33,33 bzw. 22,22 ms). Die Werte beschreiben die Übergabe an Android. Die Ausgabe auf dem Display ist separat zu messen.
+Die Messfahrt prüft zwei Abschnitte des 13A bei der Laudongasse und am Hauptbahnhof. Die Simulation läuft dazwischen im Schnellvorlauf. Pro Abschnitt werden nach 60 Aufwärmbildern 540 Abstände zwischen Bildübergaben ausgewertet. Das Protokoll enthält 3D-Auflösung, Sichtweite, bei dynamischem LOD den Bereich der Nahmodellradien, FPS, das 95. Perzentil der Bildzeiten und die Zahl der Überschreitungen des gerätespezifischen Zeitbudgets (33,33 bzw. 22,22 ms). Die Werte beschreiben die Übergabe an Android. Die Ausgabe auf dem Display ist separat zu messen.
 
 Der [Skill zur Android-Optimierung](.agents/skills/oeffi-android-performance/SKILL.md) beschreibt den Lauf auf einem ausgewählten Emulator, die Messung der sichtbaren Stadtgeometrie und den Vergleich auf echter Hardware.
 
@@ -165,7 +167,7 @@ Beim ersten Start wählt das Spiel ein Profil anhand der Grafikkarte. Änderunge
 | --- | --- | --- |
 | `--grafik=hoch` | Apple Silicon ab M4 oder separate Grafikkarte | Auf dem Mac bis zur Fensterauflösung in physischen Pixeln, sonst bis 1920 × 1080, vierfache Kantenglättung, dynamische Spiegelungen, Kontaktschatten und Lichtschein |
 | `--grafik=mittel` | Integrierte Grafik | 88 % der Fenstermaße, höchstens 1600 × 900, detaillierte Fassaden, kleinere Schattenkarte |
-| `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 1280 × 800 auf Android und 960 × 540 am Desktop, einfachere Gebäude, Bäume und Schatten |
+| `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 1280 × 800 auf Android und 960 × 540 am Desktop, je nach Gerät vereinfachte oder entfernungsabhängige Gebäude und Bäume, einfachere Schatten |
 
 Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung.
 

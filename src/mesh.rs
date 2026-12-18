@@ -21,6 +21,8 @@ pub struct Vertex {
 #[derive(Default)]
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
+    /// Zusammengehörige Nah- und Fernmodelle der statischen Stadt, in Zeichenreihenfolge.
+    pub lod_pairs: Vec<(std::ops::Range<usize>, std::ops::Range<usize>)>,
     /// Nur bei Geometrie, die ausschließlich die Hauptkamera benötigt.
     pub view: Option<MeshView>,
 }
@@ -57,6 +59,17 @@ pub fn forward(heading: f32) -> Vec2 {
 }
 
 impl Mesh {
+    pub fn with_lod(&mut self, near: impl FnOnce(&mut Self), far: impl FnOnce(&mut Self)) {
+        let start = self.vertices.len();
+        near(self);
+        let split = self.vertices.len();
+        far(self);
+        let end = self.vertices.len();
+        if start < split && split < end {
+            self.lod_pairs.push((start..split, split..end));
+        }
+    }
+
     pub fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3, color: u32) {
         let n = (b - a).cross(c - a).normalize_or_zero().to_array();
         self.vertices.extend([a, b, c].map(|v| Vertex {

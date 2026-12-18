@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+use super::super::world::CityDetail;
 use wgpu::DeviceType;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6,6 +7,7 @@ pub(super) enum Platform {
     Desktop,
     Android,
     Fire,
+    RedmiPadSe,
 }
 
 impl Platform {
@@ -23,8 +25,19 @@ impl Platform {
     }
 
     #[cfg(any(test, target_os = "android"))]
+    pub(super) fn actor_lod_scale(self) -> f32 {
+        // Die im Modell hinterlegte Nahdistanz durch diesen Wert teilen.
+        match self {
+            Self::RedmiPadSe => 2.,
+            Self::Fire => 3.25,
+            _ => 2.5,
+        }
+    }
+
+    #[cfg(any(test, target_os = "android"))]
     fn android(model: Option<&str>) -> Self {
         match model {
+            Some("23073RPBFG") => Self::RedmiPadSe,
             Some("KFTRWI") => Self::Fire,
             _ => Self::Android,
         }
@@ -194,6 +207,23 @@ impl Quality {
         }
     }
 
+    pub fn adaptive_city(self) -> bool {
+        self == Self::Tablet
+            && matches!(
+                self.city_detail(Platform::current()),
+                CityDetail::Adaptive | CityDetail::Compact
+            )
+    }
+
+    pub(super) fn city_detail(self, platform: Platform) -> CityDetail {
+        match (self, platform) {
+            (_, Platform::RedmiPadSe) => CityDetail::Adaptive,
+            (Self::Tablet, Platform::Fire) => CityDetail::Compact,
+            (Self::Tablet, _) => CityDetail::Light,
+            _ => CityDetail::Full,
+        }
+    }
+
     pub fn internal(self, size: [u32; 2]) -> [u32; 2] {
         self.internal_for(size, Platform::current())
     }
@@ -201,6 +231,7 @@ impl Quality {
     fn internal_for(self, [w, h]: [u32; 2], platform: Platform) -> [u32; 2] {
         let (width, height, limit) = match self {
             Self::Tablet if platform == Platform::Fire => (1024., 640., 0.75f32),
+            Self::Tablet if platform == Platform::RedmiPadSe => (1088., 680., 0.75f32),
             Self::Tablet if platform == Platform::Android => (1280., 800., 0.75f32),
             Self::Tablet => (960., 540., 0.75f32),
             Self::Mittel => (1600., 900., 0.88),
@@ -240,11 +271,36 @@ mod tests {
     }
 
     #[test]
+    fn redmi_uses_adaptive_city_with_tablet_effects() {
+        let redmi = Platform::android(Some("23073RPBFG"));
+        assert_eq!(redmi, Platform::RedmiPadSe);
+        let tablet = Quality::Tablet;
+        assert_eq!(redmi.actor_lod_scale(), 2.);
+        assert_eq!(Platform::Fire.actor_lod_scale(), 3.25);
+        assert_eq!(tablet.city_detail(redmi), CityDetail::Adaptive);
+        assert_eq!(tablet.city_detail(Platform::Fire), CityDetail::Compact);
+        assert_eq!(tablet.city_detail(Platform::Android), CityDetail::Light);
+        assert_eq!(tablet.internal_for([1920, 1200], redmi), [1088, 680]);
+        let d = Details::default();
+        assert_eq!(
+            d.resolve_for(tablet, redmi),
+            d.resolve_for(tablet, Platform::Android)
+        );
+        for q in [Quality::Mittel, Quality::Hoch] {
+            assert_eq!(q.city_detail(redmi), CityDetail::Adaptive);
+            assert_eq!(
+                q.internal_for([1920, 1200], redmi),
+                q.internal_for([1920, 1200], Platform::Android)
+            );
+        }
+    }
+
+    #[test]
     fn fire_reduces_world_pixels_only_in_tablet_profile() {
         let fire = Platform::android(Some("KFTRWI"));
         assert_eq!(fire, Platform::Fire);
         assert_eq!(Platform::android(None), Platform::Android);
-        assert_eq!(Platform::android(Some("23073RPBFG")), Platform::Android);
+        assert_eq!(Platform::android(Some("unknown")), Platform::Android);
         let size = [1920, 1200];
         let tablet = Quality::Tablet;
         assert_eq!(tablet.internal_for(size, fire), [1024, 640]);

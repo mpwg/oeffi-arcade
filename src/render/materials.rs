@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Einmalig beim Laden die im Paket definierten Bildausschnitte auf UV-Flächen abbilden.
+use super::quality::Platform;
 use super::*;
 use anyhow::ensure;
 use glam::Vec2;
@@ -9,16 +10,17 @@ use std::io::Cursor;
 use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
 
 const SIZE: usize = 1024;
-// Android beginnt mit der ersten gefilterten Mip-Stufe des Originalatlas.
-const UPLOAD_SIZE: usize = if cfg!(target_os = "android") {
-    SIZE / 2
-} else {
-    SIZE
-};
 const COLOR_LAYERS: usize = 9;
 const SURFACE_LAYERS: usize = 3;
 const LAYERS: usize = COLOR_LAYERS + SURFACE_LAYERS;
 type Pixel = [u8; 4];
+
+fn upload_size(platform: Platform) -> usize {
+    match platform {
+        Platform::Desktop | Platform::RedmiPadSe => SIZE,
+        Platform::Android | Platform::Fire => SIZE / 2,
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -197,15 +199,16 @@ fn load(size: usize) -> Result<Vec<Pixel>> {
 fn cached_atlas() -> Result<&'static [Pixel]> {
     use std::sync::OnceLock;
     static DATA: OnceLock<Result<Vec<Pixel>, String>> = OnceLock::new();
-    DATA.get_or_init(|| load(UPLOAD_SIZE).map_err(|e| format!("{e:#}")))
+    DATA.get_or_init(|| load(SIZE).map_err(|e| format!("{e:#}")))
         .as_deref()
         .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
+    let size = upload_size(Platform::current());
     // Nach dem Upload auf Android die CPU-Kopie freigeben.
     #[cfg(target_os = "android")]
-    let data = &load(UPLOAD_SIZE)?;
+    let data = &load(size)?;
     #[cfg(not(target_os = "android"))]
     let data = cached_atlas()?;
     let texture = device.create_texture_with_data(
@@ -213,11 +216,11 @@ pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
         &TextureDescriptor {
             label: Some("Wiener Oberflächen"),
             size: Extent3d {
-                width: UPLOAD_SIZE as u32,
-                height: UPLOAD_SIZE as u32,
+                width: size as u32,
+                height: size as u32,
                 depth_or_array_layers: LAYERS as u32,
             },
-            mip_level_count: UPLOAD_SIZE.ilog2() + 1,
+            mip_level_count: size.ilog2() + 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: TextureFormat::Rgba8Unorm,
@@ -283,6 +286,13 @@ impl Light {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redmi_keeps_the_original_texture_level() {
+        assert_eq!(upload_size(Platform::RedmiPadSe), SIZE);
+        assert_eq!(upload_size(Platform::Android), SIZE / 2);
+        assert_eq!(upload_size(Platform::Fire), SIZE / 2);
+    }
 
     #[test]
     fn relief_retains_linear_normals_occlusion_and_roughness_through_mips() {

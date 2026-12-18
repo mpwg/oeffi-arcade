@@ -1,6 +1,46 @@
 # Messprotokoll vom 18. Dezember 2026
 
-Für das getestete Gerät empfiehlt sich **Tablet, 100 % 3D-Auflösung, 400 m, Schatten und Spiegelungen aus, Kantenglättung auf Profil**. Damit sind [1280 × 800 und 4× MSAA](#scharfe-kanten-bei-400-m) aktiv. Die ältere [durchgehende Vergleichsfahrt](#durchgehende-vergleichsfahrt-bis-streckenmeter-745) erreichte mit 864 × 540 ohne MSAA im Mittel 59,57 FPS. Die früheren Kurztests allein erfassten den [Engpass bei den Fahrzeugen](#profiling-im-dichten-verkehr) nicht.
+## Dynamische Detailstufen auf dem Redmi Pad SE
+
+Empfohlen für 23073RPBFG sind **Tablet, Auto, 4× MSAA, Sichtweite Auto, Schatten und Spiegelungen auf Profil**. Die Welt wird bei 1920 × 1200 in 1088 × 680 berechnet. Der Atlas behält 1024 × 1024 pro Ebene. Bewegliche Modelle wechseln bei halber im Asset angegebener Entfernung auf die Fernstufe. Bei Häusern und Bäumen zählt der Abstand zur gemeinsamen Hülle beider Modelle.
+
+In der Laudongasse bewältigte die frühere einfache Stadt bei 1280 × 800 im kurzen Test 53,10 FPS. Mit voller Geometrie bei gleicher Auflösung sank die Sicht auf 240–343 m und die Rate auf 46,27 FPS. Selbst 1152 × 720 mit allen Details erschien in den kurzen Abschnitten mit 51,66 bzw. 59,62 FPS ausreichend. Der längere Test widerlegte das.
+
+### Durchgehende Außenansicht ab der Laudongasse
+
+Jeweils 60 Aufwärmbilder und 7.200 Abstände bis etwa Streckenmeter 745, mit 4× MSAA, Kontaktflächen und ohne dynamische Schattenkarte oder Spiegelungen. Der Bildschirm lief bei 60 Hz. Die letzten beiden Spalten stammen aus der zweiten Zeitstempelspalte des SurfaceFlinger-Layers. Das Minimum umfasst 45 aufeinanderfolgende Abstände.
+
+| Stadt | Auflösung | Sicht in m | Übergaben FPS | p95 in ms | Über 22,22 ms | Display FPS | Minimum FPS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Voll | 1152 × 720 | 320–400 | 46,49 | 23,72 | 1944 | 46,49 | 42,09 |
+| Voll | 1088 × 680 | 400 | 49,21 | 22,35 | 415 | 49,21 | 42,75 |
+| LOD, erster Lauf | 1088 × 680 | 400 | 52,86 | 20,77 | 47 | 52,87 | 47,25 |
+| LOD, Wiederholung | 1088 × 680 | 400 | 52,78 | 20,86 | 60 | 52,78 | 47,25 |
+
+In beiden LOD-Läufen betrug p95 am Display 33,42 ms, der längste Abstand 33,65 ms. Der wiederholte Lauf protokollierte 88–120 m Detailradius. Bei den kurzen Standardfahrten mit LOD ergaben sich bei 400 m für die Laudongasse 52,31 FPS (p95 21,18 ms, 2 Überschreitungen), am Hauptbahnhof 59,88 FPS (18,89 ms, 0). Aus diesen Stichproben lässt sich keine Garantie für die gesamte Linie ableiten.
+
+### GPU- und CPU-Profil mit dynamischem LOD
+
+Ein temporärer Messbuild protokollierte Wandzeiten sowie GPU-Zeitstempel in jedem zehnten Bild. Je Abschnitt 540 Abstände nach 60 Aufwärmbildern und 54 GPU-Stichproben. Der zweite Abschnitt startete am Parkstreifen bei Streckenmeter 380. Die Tabelle bezieht sich auf diesen Ort, obwohl der Testbuild dafür noch „Hauptbahnhof“ ausgab.
+
+| Pro Bild | Laudongasse | Parkstreifen |
+| --- | ---: | ---: |
+| Simulation, Mittel in ms | 0,51 | 0,36 |
+| Bus, Mittel in ms | 3,02 | 2,19 |
+| Übrige bewegliche Szene, Mittel in ms | 2,42 | 3,89 |
+| Dynamische Daten in MB | 2,16 | 4,48 |
+| Pufferaktualisierung, Mittel in ms | 0,96 | 1,76 |
+| HUD-Aufzeichnung, Mittel in ms | 2,01 | 1,34 |
+| Submit / Present, Mittel in ms | 2,71 / 6,46 | 2,15 / 6,15 |
+| 3D-Pass auf GPU, Median in ms | 15,06 | 12,77 |
+| Skalierung auf GPU, Median in ms | 1,18 | 1,19 |
+| HUD auf GPU, Median in ms | 1,95 | 1,78 |
+
+CPU und GPU arbeiten parallel. Wartezeiten in Submit und Present dürfen nicht zur GPU-Zeit addiert werden. 4× anisotrope Filterung für den ganzen Atlas erhöhte den GPU-Median des 3D-Passes auf 16,96 bzw. 13,97 ms. Die Laudongasse fiel von 52,48 auf 48,45 FPS, mit 44 statt einer Überschreitung und zeitweise nur 56 m Nahmodellen. Der Parkstreifen fiel von 52,82 auf 50,78 FPS. Deshalb bleibt die trilineare Filterung vorerst aktiv.
+
+## Frühere Messungen mit einfacher Stadt
+
+Die damalige Empfehlung war **Tablet, 100 % 3D-Auflösung, 400 m, Schatten und Spiegelungen aus, Kantenglättung auf Profil**. Damit sind [1280 × 800 und 4× MSAA](#scharfe-kanten-bei-400-m) aktiv. Die ältere [durchgehende Vergleichsfahrt](#durchgehende-vergleichsfahrt-bis-streckenmeter-745) erreichte mit 864 × 540 ohne MSAA im Mittel 59,57 FPS. Die früheren Kurztests allein erfassten den [Engpass bei den Fahrzeugen](#profiling-im-dichten-verkehr) nicht.
 
 ## Ausgangslage am Redmi Pad SE
 

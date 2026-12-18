@@ -96,6 +96,38 @@ class StreetLifeTest(unittest.TestCase):
         self.assertGreater(companions, 100)
         self.assertGreater(windows, 100)
 
+    def test_bicycle_and_planter_footprints_leave_space_for_walkers(self):
+        stops = read("strasse/standorte.json")
+        models = read("strasse/szene.json")["equipment"]
+        life = read("leben/wege.json")
+        walks = []
+        for path in life["paths"]:
+            ends = np.array(path["ends"])
+            walks.append(sh.LineString(ends).buffer(0.82 if path["dog"] else 0.39))
+            if "companion" in path:
+                walks.append(sh.LineString(ends + path["companion"]).buffer(0.39))
+        for name, stage in read("leben/alltag.json")["platforms"].items():
+            for a, b in zip(life["platforms"][name], stage["paths"], strict=True):
+                walks.append(sh.LineString([a, b]).buffer(0.40))
+        index = sh.STRtree(walks)
+        shapes = []
+        parts = {"radbuegel", "stadtrad", "pflanztrog"}
+        present = set()
+        for item in stops.get("common", []) + stops["extra"]:
+            for part in parts.intersection(item["parts"]):
+                path = Path(__file__).resolve().parents[1] / "assets" / models[part]
+                vertices = np.fromfile(path, dtype="<f4").reshape(-1, 9)[:, [0, 2]]
+                angle = np.deg2rad(item.get("yaw", 0))
+                c, s = np.cos(angle), np.sin(angle)
+                points = vertices @ [[c, s], [-s, c]] + item["at"]
+                shape = sh.MultiPoint(points).convex_hull
+                self.pavement(shape, 0.15)
+                self.assertEqual(len(index.query(shape, predicate="intersects")), 0, item)
+                self.assertTrue(all(shape.distance(other) > 0.1 for other in shapes), item)
+                shapes.append(shape)
+                present.add(part)
+        self.assertEqual(present, parts)
+
     def test_leashed_dogs_have_room_to_turn_on_both_ends(self):
         # Beim Richtungswechsel beschreibt die Schnauze einen größeren
         # Bogen als die Körperbreite auf dem geraden Abschnitt.

@@ -33,6 +33,9 @@
   "finish": "strasse/ziel.mesh",
   "flag_spacing": 0.6,
   "equipment": {
+    "stadtrad": "strasse/stadtrad.mesh",
+    "radbuegel": "strasse/radbuegel.mesh",
+    "pflanztrog": "strasse/pflanztrog.mesh",
     "abbruch": "strasse/abbruch.mesh",
     "abbruchfeld": "strasse/abbruchfeld.mesh",
     "abfahrt": "strasse/abfahrt.mesh",

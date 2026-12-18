@@ -13,7 +13,7 @@ Die Modelle sind für Öffi Arcade entstanden und stehen unter GPL-3.0-or-later.
 
 Abstände sind in Metern angegeben. Auf der Karte zeigt X nach Osten und Z nach Süden. Y ist die Höhe. Bei einer Haltestelle zeigt die lokale X-Achse nach rechts und die negative Z-Achse in Fahrtrichtung. Der Ursprung ist die Vorderachse des haltenden Busses.
 
-Für `stations` enthält `at` die lokale Position [X, Z], für `extra` die Kartenposition. Der optionale Winkel `yaw` dreht die X-Achse in Grad in Richtung der positiven Z-Achse. Ohne Angabe gilt 0°. `parts` nennt die gemeinsam platzierten Bauteile aus `equipment` in `szene.json`. So lassen sich etwa Mast, Name, Zielanzeige und Steigbuchstabe unabhängig voneinander austauschen.
+Für `stations` enthält `at` die lokale Position [X, Z], für `common` auf beiden Karten und für `extra` auf der Vollkarte die Kartenposition. Der optionale Winkel `yaw` dreht die X-Achse in Grad in Richtung der positiven Z-Achse. Ohne Angabe gilt 0°. `parts` nennt die gemeinsam platzierten Bauteile aus `equipment` in `szene.json`. So lassen sich etwa Mast, Name, Zielanzeige und Steigbuchstabe unabhängig voneinander austauschen.
 
 Die Modelle für Randstein, Bodenlinie und Zielmuster sind entlang X einen Meter lang und werden an das jeweilige Segment angepasst. Der Pfeil weist entlang der positiven X-Achse. Beim Schutzweg entspricht die Länge entlang X einer Streifenperiode und die Länge entlang Z der Breite des Schutzwegs. Die Baumkronen haben den Bezugsradius eins und werden nach den Maßen aus dem Wiener Baumkataster skaliert. `fork` bezeichnet die relative Höhe der Astgabel innerhalb der Krone.
 

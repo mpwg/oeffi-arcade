@@ -63,6 +63,8 @@ struct Locations {
     subway: Vec<Vec2>,
     crossings: Vec<Crossing>,
     stations: HashMap<String, Vec<Placement>>,
+    #[serde(default)]
+    common: Vec<Placement>,
     extra: Vec<Placement>,
 }
 
@@ -120,6 +122,7 @@ impl Scene {
             .stations
             .values()
             .flatten()
+            .chain(&locations.common)
             .chain(&locations.extra)
         {
             ensure!(
@@ -280,6 +283,9 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
     for &p in &locations.subway {
         models.subway.place(mesh, pose(p, Vec2::X));
     }
+    for item in &locations.common {
+        item.place(mesh, models, Mat4::IDENTITY);
+    }
     if route.is_full() {
         for item in &locations.extra {
             item.place(mesh, models, Mat4::IDENTITY);
@@ -372,12 +378,16 @@ mod tests {
                 station(&mut mesh, &route, index);
                 check(&route, &mesh, name);
             }
-            if route.is_full() {
-                for item in &scene().locations.extra {
-                    mesh.vertices.clear();
-                    item.place(&mut mesh, &scene().models, Mat4::IDENTITY);
-                    check(&route, &mesh, &item.parts[0]);
-                }
+            let locations = &scene().locations;
+            let extra = route
+                .is_full()
+                .then_some(&locations.extra)
+                .into_iter()
+                .flatten();
+            for item in locations.common.iter().chain(extra) {
+                mesh.vertices.clear();
+                item.place(&mut mesh, &scene().models, Mat4::IDENTITY);
+                check(&route, &mesh, &item.parts[0]);
             }
         }
     }
@@ -392,7 +402,9 @@ mod tests {
                 .iter()
                 .filter(|v| {
                     let [x, y, z] = v.position;
-                    (0.001..0.05).contains(&y) && center.distance(Vec2::new(x, z)) < 3.
+                    v.color == scene().models.stripe.vertices[0].color
+                        && (0.001..0.05).contains(&y)
+                        && center.distance(Vec2::new(x, z)) < 3.
                 })
                 .count();
             assert!(marks >= 12, "Unmarkierter Schutzweg bei {center}");
@@ -571,7 +583,8 @@ mod tests {
         }
         assert!(
             mesh.vertices.len() / 3 < 130_000,
-            "Dreiecksbudget für das Straßenbild überschritten"
+            "Dreiecksbudget für das Straßenbild überschritten ({} Dreiecke)",
+            mesh.vertices.len() / 3
         );
     }
 
@@ -624,10 +637,10 @@ mod tests {
         ]
         .map(|(x, z)| (Vec2::new(x, z), 0));
         for triangle in mesh.vertices.as_chunks::<3>().0 {
-            if !triangle
-                .iter()
-                .all(|v| (0.001..0.05).contains(&v.position[1]))
-            {
+            if !triangle.iter().all(|v| {
+                v.color == scene().models.stripe.vertices[0].color
+                    && (0.001..0.05).contains(&v.position[1])
+            }) {
                 continue;
             }
             for vertex in triangle {

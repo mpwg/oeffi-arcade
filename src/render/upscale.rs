@@ -120,7 +120,9 @@ impl Upscaler {
             reset,
             exposure: DlssSuperResolutionExposure::Automatic,
             bias: None,
-            jitter_offset: glam_dlss::Vec2::from(jitter),
+            // Der Renderer verschiebt das projizierte Bild. Die Abtastposition
+            // der Kamera liegt um denselben Betrag in der Gegenrichtung.
+            jitter_offset: -glam_dlss::Vec2::from(jitter),
             motion_vector_scale: None,
             partial_texture_size: size.map(Into::into),
         };

@@ -2,6 +2,7 @@
 @group(0) @binding(1) var linear_sampler:sampler;
 @group(0) @binding(2) var scene:texture_2d<f32>;
 @group(0) @binding(3) var bright:texture_2d<f32>;
+@group(0) @binding(4) var<uniform> camera:array<vec4f,22>;
 struct Screen { @builtin(position) pos:vec4f, @location(0) uv:vec2f }
 @vertex fn fullscreen(@builtin(vertex_index) n:u32)->Screen {
     let v=vec2f(f32(n&1u)*2.,f32(n>>1u)*2.);
@@ -32,7 +33,10 @@ fn grade(c:vec3f,uv:vec2f)->vec4f {
 @fragment fn cinema(i:Screen)->@location(0) vec4f {
     let uv=i.uv;
     let d=1./vec2f(textureDimensions(scene));
-    let center=textureSampleLevel(scene,linear_sampler,uv,0.);
+    // Die Tiefenwerte liegen vor der zeitlichen Rekonstruktion und folgen
+    // daher noch dem Versatz des projizierten Bildes.
+    let depth_uv=uv+camera[20].zw*d;
+    let center=textureSampleLevel(scene,linear_sampler,depth_uv,0.);
     let rgb=textureSampleLevel(source,linear_sampler,uv,0.).rgb;
     let step=1./vec2f(textureDimensions(bright));
     var glow=vec3f(0.);
@@ -48,7 +52,7 @@ fn grade(c:vec3f,uv:vec2f)->vec4f {
     for(var k=0;k<12;k++){
         let angle=f32(k)*2.39996;
         let v=vec2f(cos(angle),sin(angle))*(.16+.84*f32(k)/11.);
-        let q=textureSampleLevel(scene,linear_sampler,uv+v*d*reach,0.);
+        let q=textureSampleLevel(scene,linear_sampler,depth_uv+v*d*reach,0.);
         let gap=center.a-q.a;
         occ+=smoothstep(.085,.35,gap)*(1.-smoothstep(.55,2.1,gap));
     }

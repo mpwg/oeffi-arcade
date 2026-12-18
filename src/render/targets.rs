@@ -19,6 +19,7 @@ pub(super) struct Temporal {
     pub velocity: TextureView,
     pub output: TextureView,
     pub moving: BindGroup,
+    pub bloom: BindGroup,
     pub finish: BindGroup,
 }
 
@@ -82,17 +83,20 @@ impl Targets {
             )
         };
         let scene = scene_group(&p.scene);
-        let highlights = p.bloom.as_ref().map(|pipeline| {
-            let buffer = view(internal.map(|x| x.div_ceil(4)), HDR, 1, sampled);
-            let bind = group(
+        let bloom_group = |pipeline: &RenderPipeline, input: &TextureView| {
+            group(
                 device,
                 pipeline,
                 &[
-                    BindingResource::TextureView(&hdr),
+                    BindingResource::TextureView(input),
                     BindingResource::Sampler(&linear),
                 ],
-            );
-            (buffer, bind)
+            )
+        };
+        let highlights = p.bloom.as_ref().map(|pipeline| {
+            let source = if temporal { size } else { internal };
+            let buffer = view(source.map(|x| x.div_ceil(4)), HDR, 1, sampled);
+            (buffer, bloom_group(pipeline, &hdr))
         });
         let finish_group = |input: &TextureView| {
             let mut resources = vec![
@@ -102,6 +106,7 @@ impl Targets {
             if let Some((bright, _)) = &highlights {
                 resources.push(BindingResource::TextureView(&hdr));
                 resources.push(BindingResource::TextureView(bright));
+                resources.push(uniform.as_entire_binding());
             }
             group(device, &p.post, &resources)
         };
@@ -110,10 +115,15 @@ impl Targets {
             let velocity = view(internal, TextureFormat::Rg16Float, 1, sampled);
             let output = view(size, HDR, 1, sampled | TextureUsages::STORAGE_BINDING);
             let finish = finish_group(&output);
+            let bloom = bloom_group(
+                p.bloom.as_ref().expect("DLSS benötigt Profil Hoch"),
+                &output,
+            );
             Temporal {
                 velocity,
                 output,
                 moving: scene_group(moving),
+                bloom,
                 finish,
             }
         });

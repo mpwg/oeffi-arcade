@@ -484,17 +484,8 @@ impl Renderer {
             pass.set_bind_group(0, &self.sky, &[]);
             pass.draw(0..3, 0..1);
         }
-        if let (Some(bloom), Some((texture, bind))) = (&self.pipes.bloom, &t.highlights) {
-            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-                label: Some("Lichtschein"),
-                color_attachments: &[attachment(texture, None)],
-                ..Default::default()
-            });
-            pass.set_pipeline(bloom);
-            pass.set_bind_group(0, bind, &[]);
-            pass.draw(0..3, 0..1);
-        }
         let mut finish = &t.finish;
+        let mut stable = None;
         if let Some(dl) = &t.temporal
             && self.up.apply(
                 &mut encoder,
@@ -505,6 +496,17 @@ impl Renderer {
             )
         {
             finish = &dl.finish;
+            stable = Some(&dl.bloom);
+        }
+        if let (Some(bloom), Some((texture, bind))) = (&self.pipes.bloom, &t.highlights) {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Lichtschein"),
+                color_attachments: &[attachment(texture, None)],
+                ..Default::default()
+            });
+            pass.set_pipeline(bloom);
+            pass.set_bind_group(0, stable.unwrap_or(bind), &[]);
+            pass.draw(0..3, 0..1);
         }
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -573,6 +575,60 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(all(feature = "dlss", target_os = "linux", target_arch = "x86_64"))]
+    #[ignore = "benötigt das lokale DLSS-SDK und eine RTX-GPU"]
+    fn dlss_stabilises_both_edges_of_a_stationary_sign() {
+        let mut scene = Mesh::default();
+        scene.cuboid(Vec3::ZERO, Vec3::new(12., 7., 0.05), 0., 0x030303);
+        scene.cuboid(
+            Vec3::new(0., 0., 0.1),
+            Vec3::new(2., 1., 0.05),
+            0.,
+            0x01ffffff,
+        );
+        let mut renderer = Renderer::new(&Gpu::new(true), None, [1280, 720], &scene).unwrap();
+        let image = renderer.canvas();
+        let output = image.create_view(&Default::default());
+        let mut x = Vec::new();
+        let mut y = Vec::new();
+        for i in 0..36 {
+            let view = View {
+                eye: Vec3::Z * 4.,
+                target: Vec3::ZERO,
+                fov: 0.96,
+            };
+            let enc = renderer.draw(&output, view, &Mesh::default(), None);
+            assert!(renderer.dlss_active());
+            if i < 18 {
+                renderer.queue.submit([enc.finish()]);
+                continue;
+            }
+            let bytes = read_frame(&renderer, enc, &image, "dlss-kanten");
+            let value = |x: usize, y: usize| f32::from(bytes[4 * (1280 * y + x)]);
+            // Den Helligkeitsübergang interpolieren. Die Helligkeit des
+            // Lichtscheins auf der Wand zählt dabei nicht zur Schildbreite.
+            fn edge(lo: usize, at: impl Fn(usize) -> f32) -> f32 {
+                let i = (lo..lo + 40).find(|&p| at(p) >= 160.).unwrap();
+                let dark = at(i - 1);
+                (i - 1) as f32 + (160. - dark) / (at(i) - dark)
+            }
+            x.push(edge(440, |p| value(p, 360)));
+            y.push(edge(250, |p| value(640, p)));
+        }
+        for positions in [x, y] {
+            let steps = positions.windows(2).map(|p| (p[1] - p[0]).abs());
+            let mean = steps.clone().sum::<f32>() / steps.len() as f32;
+            let max = steps.reduce(f32::max).unwrap();
+            // Ein Pixel in 480p umfasst 1,5 Ausgabepixel. Auch bei einer
+            // harten Kante soll der mittlere Schritt unter einem Viertel davon liegen.
+            assert!(
+                mean < 0.375 && max < 1.5,
+                "Mittel {mean}, Maximum {max}: {positions:?}"
+            );
+        }
+    }
+
     #[test]
     fn small_sign_casts_a_continuous_warm_halo_without_duplicate_light_dots() {
         let mut scene = Mesh::default();

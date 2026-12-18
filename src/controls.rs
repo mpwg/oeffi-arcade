@@ -11,6 +11,15 @@ use std::collections::{HashMap, HashSet};
 use winit::keyboard::KeyCode;
 
 #[derive(Default)]
+enum AutoReverse {
+    #[default]
+    Ready,
+    Holding(f32),
+    Active,
+    WaitForRelease,
+}
+
+#[derive(Default)]
 pub struct Controls {
     pub cockpit: bool,
     pub look: Vec2,
@@ -22,6 +31,7 @@ pub struct Controls {
     pub horn: bool,
     door: bool,
     stick: Input,
+    auto_reverse: AutoReverse,
 }
 impl Controls {
     pub fn press(&mut self, code: KeyCode, game: &mut Game, route: &Route) {
@@ -35,6 +45,7 @@ impl Controls {
                 };
                 *game = Game::new(route, practice, game.auto);
                 self.reverse = false;
+                self.cancel_auto_reverse();
                 self.door = false;
                 self.look = Vec2::ZERO;
                 self.paused = false;
@@ -45,23 +56,76 @@ impl Controls {
             }
             KeyT => game.auto = !game.auto,
             KeyM => self.silent = !self.silent,
-            KeyP | Escape => self.paused = !self.paused,
-            KeyQ => self.reverse = !self.reverse,
+            KeyP | Escape => {
+                self.paused = !self.paused;
+                self.cancel_auto_reverse();
+            }
+            KeyQ => {
+                self.reverse = !self.reverse;
+                self.cancel_auto_reverse();
+            }
             Space => self.door = true,
             _ => {}
         }
     }
 
-    pub fn read(&mut self) -> Input {
+    pub fn reversing(&self) -> bool {
+        self.reverse || matches!(self.auto_reverse, AutoReverse::Active)
+    }
+
+    fn brake(&self) -> f32 {
+        if self.held.contains(&KeyCode::KeyS) || self.held.contains(&KeyCode::ArrowDown) {
+            1.
+        } else {
+            self.stick.brake
+        }
+    }
+
+    fn cancel_auto_reverse(&mut self) {
+        self.auto_reverse = if self.brake() > 0. {
+            AutoReverse::WaitForRelease
+        } else {
+            AutoReverse::Ready
+        };
+    }
+
+    pub fn read(&mut self, game: &Game, dt: f32) -> Input {
+        use AutoReverse::*;
         use KeyCode::*;
         let key = |a, b| f32::from(self.held.contains(&a) || self.held.contains(&b));
         let turn = key(KeyD, ArrowRight) - key(KeyA, ArrowLeft);
+        let throttle = key(KeyW, ArrowUp).max(self.stick.throttle);
+        let brake = self.brake();
+        let blocked = self.reverse
+            || self.paused
+            || game.finished
+            || game.next == 0
+            || game.boarding().is_some()
+            || game.waiting_for_doors();
+        self.auto_reverse = match self.auto_reverse {
+            _ if brake == 0. => Ready,
+            WaitForRelease => WaitForRelease,
+            _ if blocked => WaitForRelease,
+            _ if throttle > 0. => Ready,
+            // Nach einem Aufprall oder dem Zurücksetzen auf die Strecke nicht erneut anfahren.
+            Active if game.bus.speed == 0. => WaitForRelease,
+            Active => Active,
+            _ if game.bus.speed != 0. => Ready,
+            Holding(t) if t + dt >= 0.5 => Active,
+            Holding(t) => Holding(t + dt),
+            Ready => Holding(dt),
+        };
+        let (throttle, brake) = match self.auto_reverse {
+            Active => (brake, 0.),
+            _ if !self.reverse && game.bus.speed < 0. => (0., 1.),
+            _ => (throttle, brake),
+        };
         Input {
-            throttle: key(KeyW, ArrowUp).max(self.stick.throttle),
-            brake: key(KeyS, ArrowDown).max(self.stick.brake),
+            throttle,
+            brake,
             steer: if turn != 0. { turn } else { self.stick.steer },
             door: std::mem::take(&mut self.door),
-            reverse: self.reverse,
+            reverse: self.reversing(),
         }
     }
     pub fn turn(&mut self, d: Vec2) {
@@ -192,7 +256,129 @@ impl Pad {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Play;
     use KeyCode::*;
+
+    fn advance(play: &mut Play, frames: usize) {
+        for _ in 0..frames {
+            play.tick(0.05);
+        }
+    }
+
+    #[test]
+    fn holding_the_brake_waits_for_standstill_then_backs_up_until_released() {
+        for key in [KeyS, ArrowDown] {
+            let mut play = Play::new(true, true);
+            play.game.bus.speed = 4.;
+            play.keys.held.insert(key);
+            advance(&mut play, 14);
+            assert_eq!(play.game.bus.speed, 0., "{key:?}");
+            let stopped = play.game.bus.pos;
+            advance(&mut play, 7);
+            assert_eq!(play.game.bus.pos, stopped, "{key:?}");
+            advance(&mut play, 4);
+            assert!(play.game.bus.speed < 0., "{key:?}");
+            assert!(play.keys.reversing() && !play.keys.reverse);
+            advance(&mut play, 12);
+            assert!((play.game.bus.pos - stopped).dot(play.game.bus.forward()) < -0.5);
+            play.keys.held.remove(&key);
+            advance(&mut play, 10);
+            assert_eq!(play.game.bus.speed, 0., "{key:?}");
+            assert!(!play.keys.reversing());
+            play.keys.held.insert(KeyW);
+            advance(&mut play, 2);
+            assert!(play.game.bus.speed > 0., "{key:?}");
+        }
+    }
+
+    #[test]
+    fn a_held_brake_keeps_the_bus_parked_during_and_after_boarding() {
+        for auto in [true, false] {
+            let mut play = Play::new(false, true);
+            advance(&mut play, 80);
+            play.game.auto = auto;
+            let (pos, f) = play.route.frame(play.route.at[1]);
+            play.game.bus = oeffi_arcade::drive::Bus::new(pos, f.x.atan2(-f.y));
+            play.keys.held.insert(KeyS);
+            advance(&mut play, 20);
+            assert_eq!(play.game.bus.pos, pos, "auto={auto}");
+            if !auto {
+                play.key(Space);
+            }
+            advance(&mut play, 65);
+            if !auto {
+                play.key(Space);
+            }
+            advance(&mut play, 40);
+            assert!(play.game.done[1]);
+            assert_eq!(play.game.bus.pos, pos, "auto={auto}");
+            assert!(!play.keys.reversing());
+            play.keys.held.remove(&KeyS);
+            advance(&mut play, 1);
+            play.keys.held.insert(KeyS);
+            advance(&mut play, 12);
+            assert!(play.game.bus.speed < 0., "auto={auto}");
+        }
+    }
+
+    #[test]
+    fn pause_and_restart_require_releasing_the_brake_before_backing_up() {
+        for key in [KeyP, KeyR] {
+            let mut play = Play::new(true, true);
+            play.keys.held.insert(KeyS);
+            advance(&mut play, 8);
+            play.key(key);
+            if key == KeyP {
+                advance(&mut play, 20);
+                play.key(KeyP);
+            }
+            advance(&mut play, 20);
+            assert_eq!(play.game.bus.speed, 0., "{key:?}");
+            assert!(!play.keys.reversing());
+        }
+    }
+
+    #[test]
+    fn a_fresh_brake_press_after_restart_can_back_up() {
+        let mut play = Play::new(false, true);
+        play.key(Digit1);
+        play.keys.held.insert(KeyS);
+        advance(&mut play, 14);
+        assert!(play.game.bus.speed < 0.);
+    }
+
+    #[test]
+    fn returning_to_the_route_ends_the_reverse_manoeuvre() {
+        let mut play = Play::new(true, true);
+        let start = play.game.bus.pos;
+        play.keys.held.insert(KeyS);
+        advance(&mut play, 40);
+        assert!(play.game.bus.speed < 0.);
+        advance(&mut play, 48);
+        assert_eq!(play.game.bus.pos, start);
+        assert!(!play.keys.reversing());
+    }
+
+    #[test]
+    fn manual_reverse_uses_gas_to_back_up_and_brake_to_stop() {
+        let mut play = Play::new(true, true);
+        play.key(KeyQ);
+        play.keys.held.insert(KeyW);
+        advance(&mut play, 8);
+        assert!(play.keys.reverse && play.game.bus.speed < 0.);
+        play.keys.held.clear();
+        play.keys.held.insert(KeyS);
+        advance(&mut play, 25);
+        assert!(play.keys.reversing() && play.game.bus.speed == 0.);
+        play.key(KeyQ);
+        advance(&mut play, 20);
+        assert!(!play.keys.reversing() && play.game.bus.speed == 0.);
+        play.keys.held.clear();
+        play.keys.held.insert(KeyW);
+        advance(&mut play, 4);
+        assert!(play.game.bus.speed > 0.);
+    }
+
     #[test]
     fn mouse_and_camera_never_steer_or_reset_the_bus() {
         let r = Route::vienna();
@@ -202,7 +388,7 @@ mod tests {
         c.press(KeyC, &mut game, &r);
         c.turn(Vec2::new(0.5, -0.1));
         assert!(c.cockpit && c.look.x > 0.);
-        assert_eq!(c.read().steer, 0.);
+        assert_eq!(c.read(&game, 0.05).steer, 0.);
         assert_eq!(game.bus.speed, 8.);
     }
     #[test]
@@ -212,8 +398,8 @@ mod tests {
         let mut c = Controls::default();
         c.held.extend([KeyW, KeyA]);
         c.press(Space, &mut game, &r);
-        assert!(c.read().door);
-        let input = c.read();
+        assert!(c.read(&game, 0.05).door);
+        let input = c.read(&game, 0.05);
         assert!(!input.door && input.throttle > 0.99 && input.steer < -0.99);
         c.press(KeyT, &mut game, &r);
         assert!(game.auto);

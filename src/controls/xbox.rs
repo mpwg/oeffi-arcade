@@ -131,6 +131,26 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     play.frame(Some(&mut pad), dt);
     assert_eq!(play.game.next, 0);
     assert_eq!(play.game.score, 0);
+
+    // Nach dem Wechsel zur Kurvenprobe direkt mit LT rangieren und mit RT losfahren.
+    button(Button::DPadLeft, true)?;
+    play.frame(Some(&mut pad), dt);
+    button(Button::DPadLeft, false)?;
+    axis(Axis::TriggerLeft, trigger(0.5))?;
+    for _ in 0..70 {
+        play.frame(Some(&mut pad), dt);
+    }
+    assert!(play.game.bus.speed < -0.6 && !play.brake);
+    assert!(play.keys.reversing() && !play.keys.reverse);
+    assert!((play.throttle - 0.5).abs() < 0.01);
+    axis(Axis::TriggerLeft, i16::MIN)?;
+    axis(Axis::TriggerRight, i16::MAX)?;
+    for _ in 0..24 {
+        play.frame(Some(&mut pad), dt);
+    }
+    assert!(play.game.bus.speed > 0. && !play.keys.reversing());
+    axis(Axis::TriggerRight, i16::MIN)?;
+
     button(Button::Start, true)?;
     play.frame(Some(&mut pad), dt);
     assert!(play.keys.paused);

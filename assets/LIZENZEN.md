@@ -38,7 +38,7 @@ Die Spieltexturen sind lokal gespeichert. Die drei Poly-Haven-Dateien sind unver
 | `granite_tile_04.jpg` | [Granite Tile 04](https://polyhaven.com/a/granite_tile_04) von Amal Kumar | Granitfahrbahn, Gehsteig und Kanten, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `plastered_wall.jpg` | [Plastered Wall](https://polyhaven.com/a/plastered_wall) von Amal Kumar | Putz, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `schadekgasse.jpg` | [Schadekgasse 2 2017](https://commons.wikimedia.org/wiki/File:Schadekgasse_2_2017.jpg), © Linie29, 5. Februar 2017, Wikimedia Commons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Blick schräg von oben auf die Straßenfassade. Unveränderte Originaldatei. Das Spiel projiziert drei Fensterausschnitte auf ebene Flächen, passt Farben an und berechnet Licht und Reflexionen neu. Wiederverwendung auch auf ähnlichen Häusern. |
-| `atlas.json`, `licht.json`, `glas.png`, `laub.png`, `halt.png` | Öffi Arcade, eigene UV-Zuordnung, Licht- und Materialwerte, Fenstergrafik, Blattmaske und Haltemarkierung | GPL-3.0-or-later |
+| `atlas.json`, `licht.json`, `glas.png`, `laub.png`, `halt.png` | Öffi Arcade, eigene UV-Zuordnung, Licht- und Materialwerte mit reduziertem Dunst, Fenstergrafik, Blattmaske und Haltemarkierung | GPL-3.0-or-later |
 
 Die Wiedergabe der Gebäudedetails ist eine Annäherung. Das Foto zeigt auch andere Teile der Straße. Ausschließlich die Fenster des Obergeschosses werden im Spiel als Textur genutzt. Die Namensnennung bedeutet keine Unterstützung des Projekts durch die Urheber.
 

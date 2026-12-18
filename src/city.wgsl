@@ -95,11 +95,12 @@ fn light_level(p:vec3f,n:vec3f)->f32{
     return mix(visibility,.48,smoothstep(.78,1.,extent));
 }
 // Alle Fensterprofile einschließlich ihrer Silhouetten liegen im Materialpaket.
-fn facade(uv:vec2f,base:vec3f,mat:u32,lod:f32)->vec4f {
+fn facade(uv:vec2f,base:vec3f,mat:u32,dx:vec2f,dy:vec2f)->vec4f {
     let choice=i32(hash(base.xy+base.z)*3.);
     let layer=select(3+min(choice,2),6,mat==13u);
-    let bay=textureSampleLevel(atlas,tiles,vec2f(uv.x,-uv.y),layer,lod);
-    let wall=textureSampleLevel(atlas,tiles,uv*.88,2,lod);
+    let flip=vec2f(1.,-1.);
+    let bay=textureSampleGrad(atlas,tiles,uv*flip,layer,dx*flip,dy*flip);
+    let wall=textureSampleGrad(atlas,tiles,uv*.88,2,dx*.88,dy*.88);
     let stone=base*(vec3f(.22)+wall.rgb*vec3f(1.05,1.10,1.19));
     let gray=dot(bay.rgb,vec3f(.28,.61,.11));
     let frame=mix(bay.rgb,gray*base,.44)*vec3f(.99,1.,1.02);
@@ -141,6 +142,9 @@ fn glazing(r:vec3f, p:vec3f)->vec3f{
 }
 
 fn surface(i:Pixel)->vec4f {
+    // Ableitungen vor dem Verwerfen von Fragmenten für die anisotrope Filterung.
+    let dx=dpdx(i.uv);
+    let dy=dpdy(i.uv);
     let mat=i.color>>24u;
     let drivable=mat==2u || mat==16u;
     if mat==14u && cam.options.z==0. {discard;}
@@ -150,7 +154,8 @@ fn surface(i:Pixel)->vec4f {
     let dir=normalize(p-cam.eye.xyz);
     let d=distance(cam.eye.xyz,p);
     if d>=cam.options.w {discard;}
-    let n=select(i.normal,-i.normal,dot(dir,i.normal)>0.);
+    let normal=i.normal*inverseSqrt(max(dot(i.normal,i.normal),1e-8));
+    let n=select(normal,-normal,dot(dir,normal)>0.);
     let sun=cam.sun.xyz;
     let vis=light_level(p,n);
     let direct=max(0.,dot(n,sun))*vis;
@@ -162,8 +167,10 @@ fn surface(i:Pixel)->vec4f {
     let grain=(hash(floor(i.clip.xy))-.5);
     let light_color=cam.daylight.rgb;
     let ambient=mix(cam.ground.rgb,cam.sky.rgb,n.y*.5+.5);
-    let street=mix(vec3f(.76,.80,.85),vec3f(1.),smoothstep(0.,13.,p.y));
-    var light=ambient*street+light_color*direct;
+    let street=mix(vec3f(.68,.70,.74),vec3f(1.),smoothstep(0.,10.,p.y));
+    // Warmes indirektes Licht auf sonnenabgewandten Flächen.
+    let bounce=clamp(-dot(n,sun),0.,1.)*(1.-max(n.y,0.));
+    var light=ambient*street+light_color*(direct+.059*bounce);
     var emit=vec3f(0.);
     let lod=clamp(log2(max(.01,d)*.38),0.,9.);
     if drivable {
@@ -198,14 +205,14 @@ fn surface(i:Pixel)->vec4f {
         emit+=vec3f(.018,.021,.027)*(fresnel+pow(spec,36.)*direct);
     }
     if mat==5u || mat==13u {
-        let finish=facade(i.uv,base,mat,lod);
+        let finish=facade(i.uv,base,mat,dx,dy);
         let room=hash(floor(i.uv)+base.xy*100.);
         c=finish.rgb*(.96+noise(p.xz*.6+p.y*.4)*.068+grain*.022);
         c*=1.-finish.a*(.22+.35*room);
         if room>.92 {
             emit+=vec3f(.41,.19,.045)*finish.a;
         } else {
-            emit+=glazing(reflection,p)*(.095+.44*fresnel)*finish.a;
+            emit+=glazing(reflection,p)*(.145+.55*fresnel)*finish.a;
         }
     }
     if mat==8u || mat==6u {
@@ -258,12 +265,15 @@ fn velocity(clip:vec4f, previous:vec4f)->vec2f {
     return Temporal(vec4f(sky_color(normalize(i.ray)),cam.options.w),velocity(i.pos,cam.prev*vec4f(i.ray,0.)));
 }
 @fragment fn mirror_pixel(i:Pixel)->@location(0) vec4f{
+    // Ableitungen vor dem Verwerfen von Fragmenten für die anisotrope Filterung.
+    let dx=dpdx(i.uv);
+    let dy=dpdy(i.uv);
     let mat=i.color>>24u;
     let drivable=mat==2u || mat==16u;
     if i.pos.y<=.03 || drivable || mat==3u || mat==7u {discard;}
     if mat==8u && leaf_mask(i.uv,i.pos)<0. {discard;}
     var c=unpack4x8unorm(i.color).bgr;
-    if mat==5u || mat==13u { c=facade(i.uv,c,mat,3.).rgb; }
+    if mat==5u || mat==13u { c=facade(i.uv,c,mat,dx,dy).rgb; }
     let light=.42+.89*abs(dot(cam.sun.xyz,i.normal));
     let d=distance(cam.eye.xyz,vec3f(i.pos.x,-i.pos.y,i.pos.z));
     let fade=1.-smoothstep(.75*cam.options.w,cam.options.w,d);

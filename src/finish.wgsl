@@ -50,14 +50,22 @@ fn grade(c:vec3f,uv:vec2f)->vec4f {
     }
     if camera[21].z==0. {return grade(rgb+glow*.011,uv);}
     var occ=0.;
-    let reach=clamp(240./max(center.a,.5),3.,27.);
-    for(var k=0;k<12;k++){
+    // Gegenüberliegende Proben gleichen die Neigung ebener Flächen aus.
+    // Der Radius bleibt bei wechselnder interner Auflösung gleich groß.
+    let scale=camera[20].y/max(center.a,.5);
+    let reach=clamp(.42*scale,3.,48.);
+    for(var k=0;k<6;k++){
         let angle=f32(k)*2.39996;
-        let v=vec2f(cos(angle),sin(angle))*(.16+.84*f32(k)/11.);
-        let q=textureSampleLevel(scene,linear_sampler,depth_uv+v*d*reach,0.);
-        let gap=center.a-q.a;
-        occ+=smoothstep(.085,.35,gap)*(1.-smoothstep(.55,2.1,gap));
+        let radius=reach*(.15+.17*f32(k));
+        let offset=vec2f(cos(angle),sin(angle))*d*radius;
+        let a=textureSampleLevel(scene,linear_sampler,depth_uv+offset,0.).a;
+        let b=textureSampleLevel(scene,linear_sampler,depth_uv-offset,0.).a;
+        let gap=center.a-vec2f(a,b);
+        let lateral=radius/scale;
+        let slope=gap*inverseSqrt(gap*gap+lateral*lateral);
+        let weight=1.-smoothstep(vec2f(.32),vec2f(1.25),abs(gap));
+        occ+=max(0.,dot(slope,weight)-.09);
     }
-    let ao=1.-occ*.037;
+    let ao=1.-min(.46,occ*.105);
     return grade(rgb*ao+glow*.011,uv);
 }

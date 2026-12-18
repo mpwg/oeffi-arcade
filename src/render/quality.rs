@@ -533,14 +533,26 @@ impl MetalBudget {
         let before = self.level;
         // Bei guter mittlerer Bildrate zuerst nur Reflexionen und eine
         // moderate Skalierung einsetzen. Die Notstufen sind für echte Last.
-        let limit = if mean > 1. / 75. { 5 } else { 2 };
+        let limit = if mean > 1. / 75. {
+            5
+        } else if late >= 16 || mean > 1. / 95. {
+            // Ein gutes Mittel kann lange Folgen abwechselnd kurzer und
+            // langer Bilder verdecken. Eine weitere Stufe behält alle Effekte.
+            3
+        } else {
+            2
+        };
         if mean > 1. / 75. || late >= 3 {
             if self.level < limit {
                 self.level += 1;
                 // Pro Stufe länger warten, wenn ein Versuch mit mehr Details
                 // gleich wieder zur Absenkung geführt hat.
                 let wait = &mut self.retries[self.level as usize];
-                *wait = (*wait * 3).clamp(8, 240);
+                *wait = match *wait {
+                    0 => 8,
+                    8 => 24,
+                    n => (n * 10).min(480),
+                };
             }
             self.stable = 0;
         } else if late <= 1 && mean < 0.0105 && self.level > 0 {
@@ -662,4 +674,14 @@ fn ultra_backs_off_after_a_failed_return_to_native_resolution() {
     assert_eq!(feed(60, 0.016), [1]);
     assert!(feed(480, 0.008).is_empty());
     assert_eq!(feed(960, 0.008), [0]);
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn ultra_preserves_effects_but_reduces_scale_for_sustained_uneven_pacing() {
+    let mut budget = MetalBudget::default();
+    let changes = (0..600)
+        .filter_map(|i| budget.ultra(if i % 2 == 0 { 1. / 120. } else { 1. / 60. }))
+        .collect::<Vec<_>>();
+    assert_eq!(changes, [1, 2, 3]);
 }

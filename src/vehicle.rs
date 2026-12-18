@@ -363,12 +363,23 @@ impl Rig {
     // Kurven bleiben die Enden am jeweiligen Wagen und UVs an ihren Punkten.
     fn draw_bellows(&self, m: &mut Mesh, front: Mat4, rear: Mat4) {
         let d = &self.dimensions;
+        // Der Mittelrahmen folgt der Winkelhalbierenden und behält seine Breite.
+        let joint = front.transform_point3(Vec3::Z * d.hitch);
+        let middle = Mat4::from_rotation_translation(
+            glam::Quat::from_mat4(&front).slerp(glam::Quat::from_mat4(&rear), 0.5),
+            joint,
+        );
         for face in self.bellows.vertices.as_chunks::<3>().0 {
             let [a, b, c] = face.map(|v| {
                 let [x, y, t] = v.position;
                 let start = front.transform_point3(Vec3::new(x, y, d.hitch - d.bellows_half));
                 let end = rear.transform_point3(Vec3::new(x, y, d.bellows_half));
-                start.lerp(end, t)
+                let mid = middle.transform_point3(Vec3::new(x, y, 0.));
+                if t < 0.5 {
+                    start.lerp(mid, 2. * t)
+                } else {
+                    mid.lerp(end, 2. * t - 1.)
+                }
             });
             let normal = (b - a).cross(c - a).normalize_or_zero().to_array();
             m.vertices.extend(

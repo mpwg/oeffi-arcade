@@ -385,3 +385,30 @@ fn suspension_keeps_rear_overhang_quiet_at_cruising_speed() {
         }
     }
 }
+
+#[test]
+fn central_bellows_frame_stays_rigid_in_both_turn_directions() {
+    let model = Rig::load().unwrap();
+    let mut m = Mesh::default();
+    for angle in [-0.75, 0.75] {
+        let bus = Bus {
+            rear_heading: angle,
+            ..Bus::new(Vec2::ZERO, 0.)
+        };
+        let (a, b) = Suspension::default().frames(&bus);
+        m.vertices.clear();
+        model.draw_bellows(&mut m, a, b);
+        let mut count = 0;
+        for (src, dst) in model.bellows.vertices.iter().zip(&m.vertices) {
+            let [x, y, t] = src.position;
+            if t == 0.5 {
+                let expected = Mat4::from_rotation_y(-angle * 0.5)
+                    .transform_point3(Vec3::new(x, y, 0.))
+                    + Vec3::Z * drive::HITCH;
+                assert!(expected.distance(Vec3::from(dst.position)) < 0.0001);
+                count += 1;
+            }
+        }
+        assert!(count > 0);
+    }
+}

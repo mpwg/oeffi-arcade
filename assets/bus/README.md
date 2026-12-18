@@ -10,7 +10,7 @@ Einheiten sind Meter und Radiant. X zeigt nach rechts, Y nach oben, die Fahrtric
 
 Die Maße unter `dimensions` müssen zur Fahrphysik passen. Die Türmitten sind als Abstände in Fahrtrichtung angegeben. Die ersten beiden beziehen sich auf die Vorderachse, die übrigen aufs Gelenk. Ein Anschluss wie `{"door": 0}` liegt an der rechten Außenwand auf Höhe der Straßenoberfläche. `offset` versetzt in lokalen Koordinaten den Drehpunkt eines Bauteils gegenüber seinem Anschluss.
 
-Der Faltenbalg verwendet Z als Gewicht von 0 am Vorderwagen bis 1 am Nachläufer. X und Y bleiben in Metern. Die Enden werden auf die beiden Anschlussebenen im Abstand `bellows_half` zum Gelenk abgebildet. Die Flächennormalen folgen der Verformung.
+Der Faltenbalg verwendet Z als Gewicht von 0 am Vorderwagen bis 1 am Nachläufer. X und Y bleiben in Metern. Die Enden werden auf die beiden Anschlussebenen im Abstand `bellows_half` zum Gelenk abgebildet. Der Mittelrahmen bei 0,5 dreht sich um den halben Gelenkwinkel. Die beiden Hälften interpolieren jeweils bis zu diesem Rahmen. Die Flächennormalen folgen der Verformung.
 
 ## Animation
 

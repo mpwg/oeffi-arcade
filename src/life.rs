@@ -1,4 +1,4 @@
-//! Wartende, Fahrgastwechsel und geparkte Autos auf dem ersten 13A-Abschnitt.
+//! Wartende, Fahrgastwechsel und Straßenverkehr auf dem ersten 13A-Abschnitt.
 
 use crate::{
     drive::{Bus, DOORS, HALF_WIDTH, HITCH},
@@ -10,8 +10,8 @@ use glam::{Vec2, Vec3};
 
 const PAVEMENT: f32 = -0.025;
 
-pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32) {
-    for car in cars(route, time) {
+pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Traffic) {
+    for car in traffic.cars(route) {
         if car.center.distance_squared(game.bus.pos) < 150. * 150. {
             car.draw(mesh);
         }
@@ -198,48 +198,104 @@ struct Car {
     moving: bool,
 }
 
-fn cars(route: &Route, time: f32) -> impl Iterator<Item = Car> {
-    // Zwei Begegnungen im breiten Abschnitt, danach zwei parkende Fahrzeuge.
-    // Die Gegenfahrbahn bleibt bis zum Kartenanfang durchgehend frei.
-    [
-        (82., 6.2, 0x507491),
-        (243., 6.65, 0xc2bbb1),
-        (288., 0., 0x953c36),
-        (295., 0., 0x374756),
-    ]
-    .into_iter()
-    .filter_map(move |(start, speed, paint)| {
-        let s = start - time * speed;
-        if s < -21.5 {
-            return None;
+const EXIT: f32 = -21.5;
+const CRUISE: [f32; 2] = [6.2, 6.65];
+
+pub struct Traffic {
+    distance: [f32; 2],
+    speed: [f32; 2],
+}
+
+impl Default for Traffic {
+    fn default() -> Self {
+        Self {
+            distance: [82., 243.],
+            speed: CRUISE,
         }
+    }
+}
+
+impl Traffic {
+    /// Die beiden Pkw fahren dem Bus entgegen, also zu kleineren Streckenmetern.
+    pub fn step(&mut self, route: &Route, bus: &Bus, dt: f32) {
+        if dt <= 0. || !dt.is_finite() {
+            return;
+        }
+        let steps = (dt / 0.08).ceil() as u32;
+        let dt = dt / steps as f32;
+        for _ in 0..steps {
+            let mut leader = f32::NEG_INFINITY;
+            for (i, cruise) in CRUISE.into_iter().enumerate() {
+                let s = self.distance[i];
+                if s < EXIT {
+                    continue;
+                }
+                let blocked = |next, clearance| {
+                    next - leader < 2. * CAR_LENGTH + clearance
+                        || Car::at(route, next, 0, true)
+                            .edges(clearance)
+                            .into_iter()
+                            .any(|e| bus.hits(e))
+                };
+                let mut v = (self.speed[i] + 2.5 * dt).min(cruise);
+                // Bremsweg bei 4,5 m/s² plus ein Meter Abstand zum Hindernis.
+                if blocked(s - v * dt, 1.15 + v * v / 9.) {
+                    v = (self.speed[i] - 4.5 * dt).max(0.);
+                    if v > 0. && blocked(s - v * dt, 1.) {
+                        v = 0.;
+                    }
+                }
+                self.speed[i] = v;
+                self.distance[i] -= v * dt;
+                leader = self.distance[i];
+            }
+        }
+    }
+
+    fn cars(&self, route: &Route) -> impl Iterator<Item = Car> {
+        [
+            (self.distance[0], true, 0x507491),
+            (self.distance[1], true, 0xc2bbb1),
+            (288., false, 0x953c36),
+            (295., false, 0x374756),
+        ]
+        .into_iter()
+        .filter(move |(s, _, _)| *s >= EXIT)
+        .map(move |(s, moving, paint)| Car::at(route, s, paint, moving))
+    }
+
+    pub fn obstacles(&self, route: &Route) -> Vec<[Vec2; 2]> {
+        let mut edges = Vec::with_capacity(16);
+        for car in self.cars(route) {
+            edges.extend(car.edges(0.));
+        }
+        edges
+    }
+}
+
+impl Car {
+    fn at(route: &Route, s: f32, paint: u32, moving: bool) -> Self {
         let (p, _) = route.frame(route.at[0] + s);
         let (a, _) = route.frame(route.at[0] + s - 2.);
         let (b, _) = route.frame(route.at[0] + s + 2.);
         let forward = (a - b).normalize();
-        let moving = speed > 0.;
         let center = p + forward.perp() * if moving { 2.89 } else { 3.27 };
-        Some(Car {
+        Self {
             center,
             forward,
             paint,
             moving,
-        })
-    })
-}
-
-pub fn obstacles(route: &Route, time: f32) -> Vec<[Vec2; 2]> {
-    let mut edges = Vec::with_capacity(16);
-    for car in cars(route, time) {
-        let x = car.forward.perp() * CAR_WIDTH;
-        let z = car.forward * CAR_LENGTH;
-        let [a, b, c, d] = [x + z, x - z, -x - z, -x + z].map(|offset| car.center + offset);
-        edges.extend([[a, b], [b, c], [c, d], [d, a]]);
+        }
     }
-    edges
-}
 
-impl Car {
+    fn edges(&self, clearance: f32) -> [[Vec2; 2]; 4] {
+        let x = self.forward.perp() * CAR_WIDTH;
+        let nose = self.center + self.forward * (CAR_LENGTH + clearance);
+        let rear = self.center - self.forward * CAR_LENGTH;
+        let [a, b, c, d] = [nose + x, rear + x, rear - x, nose - x];
+        [[a, b], [b, c], [c, d], [d, a]]
+    }
+
     fn draw(&self, m: &mut Mesh) {
         let heading = self.forward.x.atan2(-self.forward.y);
         let f = xyz(self.forward, 0.);
@@ -377,7 +433,7 @@ mod tests {
         let mut mesh = Mesh::default();
         let f = game.bus.forward();
         let waiting = [1.62, -3.8, -9.4, -13.7].map(|s| game.bus.pos + f * s + f.perp() * 3.);
-        draw(&mut mesh, &route, &game, 0.);
+        draw(&mut mesh, &route, &game, 0., &Traffic::default());
         for pos in waiting {
             assert!(visible_at(&mesh, pos, 0.9), "Wartender bei {pos} fehlt");
         }
@@ -396,7 +452,13 @@ mod tests {
         for i in 1..=38 {
             game.step(&route, 0.1, Input::default(), &[]);
             mesh.vertices.clear();
-            draw(&mut mesh, &route, &game, i as f32 * 0.1);
+            draw(
+                &mut mesh,
+                &route,
+                &game,
+                i as f32 * 0.1,
+                &Traffic::default(),
+            );
             for (hit, pos) in crossed.iter_mut().zip(doors) {
                 if visible_at(&mesh, pos, 0.22) {
                     assert!(game.door > 0.97);
@@ -422,7 +484,7 @@ mod tests {
                 [1.62, -3.8, -9.4, -13.7].map(|s| visible_at(m, p + s * f + 3.2 * f.perp(), 0.94))
             };
             mesh.vertices.clear();
-            draw(&mut mesh, &route, &game, 4.);
+            draw(&mut mesh, &route, &game, 4., &Traffic::default());
             if i == 1 {
                 assert_eq!(on_platform(&mesh), [true, false, true, false]);
             } else {
@@ -430,7 +492,7 @@ mod tests {
             }
             game.step(&route, 4., Input::default(), &[]);
             mesh.vertices.clear();
-            draw(&mut mesh, &route, &game, 8.);
+            draw(&mut mesh, &route, &game, 8., &Traffic::default());
             assert!(game.done[i]);
             if i == 1 {
                 assert_eq!(on_platform(&mesh), [false, true, false, true]);
@@ -453,8 +515,11 @@ mod tests {
                 turns.iter().all(|v| *v >= 0.) || turns.iter().all(|v| *v <= 0.)
             })
         };
-        for i in 0..220 {
-            let edges = obstacles(&route, i as f32 * 0.2);
+        let mut traffic = Traffic::default();
+        let bus = Game::new(&route, false, true).bus;
+        for _ in 0..220 {
+            let edges = traffic.obstacles(&route);
+            traffic.step(&route, &bus, 0.2);
             assert!(!edges.is_empty(), "Es fehlen parkende Autos");
             for [a, b] in edges {
                 for p in [a, (a + b) * 0.5, b] {
@@ -475,13 +540,15 @@ mod tests {
         let game = Game::new(&route, false, false);
         let mut mesh = Mesh::default();
         let mut centres = vec![];
+        let mut traffic = Traffic::default();
         for t in [0., 8.] {
-            let edges = obstacles(&route, t);
+            traffic.step(&route, &game.bus, t);
+            let edges = traffic.obstacles(&route);
             assert!(edges.len() >= 4);
             let centre = edges[..4].iter().map(|e| e[0]).sum::<Vec2>() / 4.;
             centres.push(centre);
             mesh.vertices.clear();
-            draw(&mut mesh, &route, &game, t);
+            draw(&mut mesh, &route, &game, t, &traffic);
             let has_roof = |p: Vec2| {
                 mesh.vertices.iter().any(|v| {
                     let [x, y, z] = v.position;
@@ -495,5 +562,45 @@ mod tests {
         }
         let travelled = route.project(centres[0]).0 - route.project(centres[1]).0;
         assert!((32.0..70.).contains(&travelled));
+    }
+
+    #[test]
+    fn both_cars_queue_before_a_stopped_bus_and_resume_after_it_clears_the_lane() {
+        let route = Route::vienna();
+        let (p, f) = route.frame(route.at[0] + 30.);
+        let mut bus = Bus::new(p - 2.9 * f.perp(), f.x.atan2(-f.y));
+        let mut traffic = Traffic::default();
+        let dt = 0.08;
+        for _ in 0..600 {
+            traffic.step(&route, &bus, dt);
+            let edges = traffic.obstacles(&route);
+            assert!(
+                edges.iter().all(|edge| !bus.hits(*edge)),
+                "Pkw durchquert den Bus"
+            );
+        }
+        let queue = traffic.obstacles(&route);
+        assert_eq!(queue.len(), 16, "Beide Pkw müssen warten");
+        let center = |edges: &[[Vec2; 2]], i: usize| {
+            edges[i * 4..i * 4 + 4]
+                .iter()
+                .map(|edge| edge[0])
+                .sum::<Vec2>()
+                / 4.
+        };
+        let first = center(&queue, 0);
+        let second = center(&queue, 1);
+        assert!((5.5..9.).contains(&(first - bus.pos).dot(f)));
+        assert!((5.0..9.).contains(&(second - first).dot(f)));
+        traffic.step(&route, &bus, dt);
+        assert_eq!(traffic.obstacles(&route), queue);
+
+        bus.pos = p;
+        for _ in 0..65 {
+            traffic.step(&route, &bus, dt);
+        }
+        let ahead = traffic.obstacles(&route);
+        assert!((first - center(&ahead, 0)).dot(f) > 10.);
+        assert!((second - center(&ahead, 1)).dot(f) > 10.);
     }
 }

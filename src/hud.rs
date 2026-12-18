@@ -110,7 +110,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     let route = &play.route;
     let s = route.project(g.bus.pos).0;
     let distance = (route.at[g.next] - s).max(0.);
-    let label = if g.practice {
+    let label = if g.practice && s < route.bends[0] {
         "PROBEFAHRT"
     } else if distance < 4.5 {
         "HALTESTELLE"
@@ -121,17 +121,8 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     p.rect_filled(Rect::from_min_size(pos2(35., 34.), vec2(77., 52.)), 8, RED);
     center(p, 73., 60., "13A", 30., WHITE);
     left(p, 127., 45., label, 12., SOFT);
-    let stop = if g.practice {
-        "Schadekgasse"
-    } else {
-        STOPS[g.next]
-    };
+    let (stop, gap) = next_target(play);
     left(p, 126., 70., stop, 21., WHITE);
-    let gap = if g.practice {
-        (route.bends[0] - s).max(0.)
-    } else {
-        distance
-    };
     text(
         p,
         pos2(358., 45.),
@@ -171,7 +162,11 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
         } else {
             "Kaunitzgasse"
         };
-        banner = format!("{}    {:.0} m", name, d.max(0.));
+        banner = if i == 1 && (14.0..52.0).contains(&d) {
+            format!("Links ausholen   ·   {d:.0} m")
+        } else {
+            format!("{}    {:.0} m", name, d.max(0.))
+        };
     }
     if !g.hint().is_empty() {
         arrow_sign = 0.;
@@ -266,17 +261,14 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             15.,
             TURQUOISE,
         );
-        if g.finished {
+        if results_visible(play) {
             left(p, x, y + 55., "Haus des Meeres erreicht", 32., WHITE);
             left(p, x, y + 125., format!("{} Punkte", g.score), 43., GOLD);
             left(
                 p,
                 x,
                 y + 192.,
-                format!(
-                    "{} von 3 Halten bedient",
-                    g.done.iter().filter(|v| **v).count()
-                ),
+                format!("{} von {} Halten bedient", served(play).0, served(play).1),
                 21.,
                 WHITE,
             );
@@ -417,5 +409,44 @@ impl Hud {
         for id in &output.textures_delta.free {
             self.gpu.free_texture(id);
         }
+    }
+}
+
+fn next_target(play: &Play) -> (&'static str, f32) {
+    let g = &play.game;
+    let s = play.route.project(g.bus.pos).0;
+    if g.practice && s < play.route.bends[0] {
+        ("Schadekgasse", (play.route.bends[0] - s).max(0.))
+    } else {
+        (STOPS[g.next], (play.route.at[g.next] - s).max(0.))
+    }
+}
+fn served(play: &Play) -> (usize, usize) {
+    let active = &play.game.done[if play.game.practice { 2 } else { 0 }..];
+    (active.iter().filter(|v| **v).count(), active.len())
+}
+fn results_visible(play: &Play) -> bool {
+    play.game.finished && !play.keys.paused
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn practice_continues_to_the_real_target_and_counts_only_actual_halts() {
+        let mut p = Play::new(true, true);
+        p.game.bus.pos = p.route.frame(p.route.bends[0] + 30.).0;
+        let (place, gap) = next_target(&p);
+        assert_eq!(place, "Haus des Meeres");
+        assert!(gap > 270.);
+        assert_eq!(served(&p), (0, 1));
+        p.game.done[2] = true;
+        assert_eq!(served(&p), (1, 1));
+    }
+    #[test]
+    fn escape_opens_help_from_the_result() {
+        let mut p = Play::new(false, true);
+        p.game.finished = true;
+        p.key(winit::keyboard::KeyCode::Escape);
+        assert!(!results_visible(&p));
     }
 }

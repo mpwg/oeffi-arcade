@@ -1,3 +1,4 @@
+mod architecture;
 mod controls;
 mod hud;
 mod render;
@@ -25,6 +26,7 @@ use winit::{
 struct Play {
     route: Route,
     game: Game,
+    traffic: oeffi_arcade::life::Traffic,
     keys: Controls,
     time: f32,
     brake: bool,
@@ -38,6 +40,7 @@ impl Play {
         Self {
             route,
             game,
+            traffic: Default::default(),
             keys: Controls::default(),
             time: 0.,
             brake: false,
@@ -52,7 +55,8 @@ impl Play {
         self.time += dt;
         self.brake = input.brake > 0.;
         self.throttle = input.throttle;
-        let traffic = oeffi_arcade::life::obstacles(&self.route, self.time);
+        self.traffic.step(&self.route, &self.game.bus, dt);
+        let traffic = self.traffic.obstacles(&self.route);
         self.game.step(&self.route, dt, input, &traffic);
     }
     fn key(&mut self, key: KeyCode) {
@@ -62,6 +66,7 @@ impl Play {
             KeyCode::Digit1 | KeyCode::Digit2 | KeyCode::KeyR | KeyCode::Enter
         ) {
             self.time = 0.;
+            self.traffic = Default::default();
             self.brake = false;
         }
     }
@@ -91,7 +96,13 @@ impl Play {
 
     fn draw(&self, gfx: &mut Renderer, output: &wgpu::TextureView) -> wgpu::CommandEncoder {
         let mut objects = Mesh::default();
-        oeffi_arcade::life::draw(&mut objects, &self.route, &self.game, self.time);
+        oeffi_arcade::life::draw(
+            &mut objects,
+            &self.route,
+            &self.game,
+            self.time,
+            &self.traffic,
+        );
         vehicle::draw(
             &mut objects,
             &self.game.bus,

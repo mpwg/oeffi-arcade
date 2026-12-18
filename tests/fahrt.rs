@@ -41,6 +41,7 @@ fn input_for(game: &Game, route: &Route) -> Input {
 fn drive(auto: bool) {
     let route = Route::vienna();
     let mut game = Game::new(&route, false, auto);
+    let mut traffic = life::Traffic::default();
     let mut exchanges = Vec::new();
     let mut door_commands = 0;
     let mut elapsed = 0.;
@@ -50,7 +51,8 @@ fn drive(auto: bool) {
         let passengers = game.boarding().is_some();
         door_commands += usize::from(input.door);
         let previous = game.bus.pos;
-        game.step(&route, dt, input, &life::obstacles(&route, elapsed));
+        traffic.step(&route, &game.bus, dt);
+        game.step(&route, dt, input, &traffic.obstacles(&route));
         elapsed += dt;
         if !passengers && game.boarding().is_some() {
             exchanges.push(game.next);
@@ -96,4 +98,63 @@ fn all_three_stops_with_automatic_doors() {
 #[test]
 fn all_three_stops_with_manual_doors() {
     drive(false);
+}
+
+fn keyboard_drive(practice: bool, hold_frames: usize) {
+    let route = Route::vienna();
+    let mut game = Game::new(&route, practice, true);
+    let mut traffic = life::Traffic::default();
+    let mut keys = Input::default();
+    let mut contacts = 0;
+    for frame in 0..60 * 200 {
+        if frame % hold_frames == 0 {
+            let aim = input_for(&game, &route);
+            // Nur A/D und W/S. Wegen des nachlaufenden Lenkrads die Taste
+            // etwas früher loslassen. Dazwischen bleiben alle Tasten unverändert.
+            let turn = aim.steer - 0.1 * game.bus.steer;
+            keys.steer = if turn.abs() > 0.18 { turn.signum() } else { 0. };
+            keys.throttle = f32::from(aim.throttle > 0.3);
+            keys.brake = f32::from(aim.brake > 0.3);
+        }
+        traffic.step(&route, &game.bus, 1. / 60.);
+        let obstacles = traffic.obstacles(&route);
+        let previous = game.bus.pos;
+        let clear = game.contact.is_none();
+        game.step(&route, 1. / 60., keys, &obstacles);
+        assert!(
+            game.bus.pos.distance(previous) < 0.5,
+            "Zurückgesetzt bei {previous:?}"
+        );
+        if clear && game.contact.is_some() {
+            contacts += 1;
+        }
+        if game.finished {
+            break;
+        }
+    }
+    println!(
+        "Übung {practice}, Impuls {hold_frames}, {} Punkte, {contacts} Kontakte",
+        game.score
+    );
+    assert!(game.finished, "Steckengeblieben bei {:?}", game.bus.pos);
+    assert_eq!(game.done, [true; 3]);
+    assert!(game.score > 0);
+    assert!(
+        contacts <= 3,
+        "Zu viele Kontakte bei {hold_frames} Frames pro Tastendruck"
+    );
+}
+
+#[test]
+fn keyboard_from_neubaugasse() {
+    for frames in [10, 12, 14] {
+        keyboard_drive(true, frames);
+    }
+}
+
+#[test]
+fn keyboard_from_siebensterngasse() {
+    for frames in [10, 12, 14] {
+        keyboard_drive(false, frames);
+    }
 }

@@ -25,30 +25,7 @@ pub fn city(route: &Route) -> Mesh {
         );
     }
     for house in &route.buildings {
-        let l = &house.base;
-        if l.len() < 3 {
-            continue;
-        }
-        let h = house.height.max(2.);
-        let mid = l.iter().copied().sum::<Vec2>() / l.len() as f32;
-        let roof = xyz(mid, h + house.roof);
-        let id = ((mid.x + mid.y * 3.).abs() * 5.) as usize;
-        let wall = [
-            0xe9dbbf, 0xeed6aa, 0xd0cebf, 0xdcbfa3, 0xeae3d8, 0xbecac8, 0xeac6b9,
-        ][id % 7];
-        for (&a, &b) in l.iter().zip(l.iter().cycle().skip(1)) {
-            let w = a.distance(b);
-            let floors = (h / 3.65).round().max(1.);
-            m.facade(
-                xyz(a, -0.1),
-                xyz(b, -0.1),
-                h + 0.1,
-                (w / 3.15).round().max(1.),
-                floors,
-                wall,
-            );
-            m.tri(xyz(a, h), xyz(b, h), roof, 0x726768);
-        }
+        crate::architecture::build(&mut m, house, route);
     }
     oeffi_arcade::street::dress(&mut m, route);
     for (i, &s) in route.at.iter().enumerate() {
@@ -234,5 +211,69 @@ mod tests {
                 "Sperre bei {a} unsichtbar"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod architecture {
+    use super::*;
+    #[test]
+    fn neubaugasse_has_shop_windows_facing_both_sides_of_the_road() {
+        let route = Route::vienna();
+        let m = city(&route);
+        for side in [-1., 1.] {
+            let glass = m
+                .vertices
+                .iter()
+                .filter(|v| v.color >> 24 == 4)
+                .filter(|v| {
+                    let [x, y, z] = v.position;
+                    let (s, d) = route.project(Vec2::new(x, z));
+                    s < 310. && (0.0..4.).contains(&y) && (5.0..16.).contains(&(d * side))
+                })
+                .count();
+            assert!(
+                glass > 50,
+                "Straßenseite {side} ohne Auslagen, nur {glass} Eckpunkte"
+            );
+        }
+    }
+
+    #[test]
+    fn no_roof_projects_over_an_open_courtyard() {
+        let mut r = Route::vienna();
+        r.buildings.truncate(1);
+        let b = &mut r.buildings[0];
+        b.base = vec![
+            (0., 0.),
+            (10., 0.),
+            (10., 2.),
+            (2., 2.),
+            (2., 10.),
+            (0., 10.),
+        ]
+        .into_iter()
+        .map(Vec2::from)
+        .collect();
+        b.height = 24.;
+        b.roof = 4.;
+        let mesh = city(&r);
+        let mut area = 0.;
+        for face in mesh.vertices.as_chunks::<3>().0 {
+            if face.iter().all(|v| {
+                v.position[1] >= 23.99
+                    && v.position[0] <= 10.
+                    && v.position[2] <= 10.
+                    && v.position[0] >= 0.
+                    && v.position[2] >= 0.
+            }) {
+                let [a, b, c] = face.map(|v| Vec2::new(v.position[0], v.position[2]));
+                area += (b - a).perp_dot(c - a).abs() * 0.5;
+            }
+        }
+        assert!(
+            (area - 36.).abs() < 0.1,
+            "Projizierte Dachfläche {area} statt 36 m²"
+        );
     }
 }

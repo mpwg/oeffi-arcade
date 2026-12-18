@@ -146,53 +146,28 @@ impl Mesh {
     }
 }
 
+type Alphabet = std::collections::BTreeMap<char, [u8; 5]>;
+fn alphabet() -> anyhow::Result<&'static Alphabet> {
+    static FONT: std::sync::OnceLock<Result<Alphabet, String>> = std::sync::OnceLock::new();
+    FONT.get_or_init(|| crate::assets::load_json("haus/schrift.json").map_err(|e| format!("{e:#}")))
+        .as_ref()
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+pub fn validate() -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !alphabet()?.is_empty(),
+        "Leere Schrift in haus/schrift.json"
+    );
+    Ok(())
+}
+
 fn glyph(c: char) -> [u8; 5] {
-    const FONT: [[u8; 5]; 36] = [
-        [62, 81, 73, 69, 62],
-        [0, 66, 127, 64, 0],
-        [98, 81, 73, 73, 70],
-        [34, 65, 73, 73, 54],
-        [24, 20, 18, 127, 16],
-        [39, 69, 69, 69, 57],
-        [62, 73, 73, 73, 50],
-        [1, 1, 113, 9, 7],
-        [54, 73, 73, 73, 54],
-        [38, 73, 73, 73, 62],
-        [126, 9, 9, 9, 126],
-        [127, 73, 73, 73, 54],
-        [62, 65, 65, 65, 34],
-        [127, 65, 65, 34, 28],
-        [127, 73, 73, 73, 65],
-        [127, 9, 9, 9, 1],
-        [62, 65, 73, 73, 122],
-        [127, 8, 8, 8, 127],
-        [0, 65, 127, 65, 0],
-        [32, 64, 65, 63, 1],
-        [127, 8, 20, 34, 65],
-        [127, 64, 64, 64, 64],
-        [127, 2, 12, 2, 127],
-        [127, 4, 8, 16, 127],
-        [62, 65, 65, 65, 62],
-        [127, 9, 9, 9, 6],
-        [62, 65, 81, 33, 94],
-        [127, 9, 25, 41, 70],
-        [38, 73, 73, 73, 50],
-        [1, 1, 127, 1, 1],
-        [63, 64, 64, 64, 63],
-        [31, 32, 64, 32, 31],
-        [63, 64, 48, 64, 63],
-        [99, 20, 8, 20, 99],
-        [7, 8, 112, 8, 7],
-        [97, 81, 73, 69, 67],
-    ];
-    match c.to_ascii_uppercase() {
-        '0'..='9' => FONT[c as usize - '0' as usize],
-        'A'..='Z' => FONT[c.to_ascii_uppercase() as usize - 'A' as usize + 10],
-        '.' => [0, 96, 96, 0, 0],
-        '-' => [8; 5],
-        ':' => [0, 54, 54, 0, 0],
-        _ => [0; 5],
-    }
+    alphabet()
+        .expect("Ladenbeschriftung")
+        .get(&c.to_ascii_uppercase())
+        .copied()
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

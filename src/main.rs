@@ -544,8 +544,10 @@ impl ApplicationHandler for App {
 
 fn main() -> Result<()> {
     oeffi_arcade::assets::validate()?;
+    Route::validate()?;
     oeffi_arcade::life::validate()?;
     vehicle::validate()?;
+    oeffi_arcade::mesh::validate()?;
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     let mut quality = None;
     let available = cfg!(all(

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::assets;
+use anyhow::{Result, ensure};
 use glam::Vec2;
 use serde::Deserialize;
 
@@ -50,24 +52,27 @@ impl Building {
         self.modern || self.year > 1945
     }
 }
+#[derive(Deserialize)]
+struct Section {
+    names: Vec<String>,
+    bends: Vec<Vec2>,
+    gates: Vec<[Vec2; 2]>,
+    finish: [Vec2; 2],
+}
+
 impl Route {
     pub fn vienna() -> Self {
-        let mut v = Self::load(include_str!("../assets/wien.json"));
-        v.names = ["Siebensterngasse", "Neubaugasse", "Haus des Meeres"]
-            .map(String::from)
-            .to_vec();
-        v.bends = [Vec2::new(88., 365.), Vec2::new(360., 384.)]
-            .map(|p| v.project(p).0)
-            .to_vec();
-        v.gates = Self::local_gates();
-        v.gates.push([Vec2::new(364., 468.), Vec2::new(376., 469.)]);
-        v
+        Self::load(false).expect("Kurzkarte")
     }
 
     pub fn full() -> Self {
-        let mut v = Self::load(include_str!("../assets/13a.json"));
-        v.gates.extend(Self::local_gates());
-        v
+        Self::load(true).expect("Vollkarte")
+    }
+
+    pub fn validate() -> Result<()> {
+        Self::load(true)?;
+        Self::load(false)?;
+        Ok(())
     }
 
     pub fn is_full(&self) -> bool {
@@ -81,31 +86,35 @@ impl Route {
             .expect("Übungshalt")
     }
 
-    fn load(source: &str) -> Self {
-        let mut v: Self = serde_json::from_str(source).expect("Karte 13A");
+    fn load(full: bool) -> Result<Self> {
+        let path = if full { "13a.json" } else { "wien.json" };
+        let mut v: Self = assets::load_json(path)?;
+        let section: Section = assets::load_json("linie.json")?;
+        ensure!(
+            v.route.len() > 1 && v.route.windows(2).all(|p| p[0].distance_squared(p[1]) > 0.),
+            "Fehlerhafte Fahrlinie in {path}"
+        );
         v.distances.push(0.);
         for points in v.route.windows(2) {
             v.distances
                 .push(v.distances.last().unwrap() + points[0].distance(points[1]));
         }
         v.at = v.stops.iter().map(|&p| v.project(p).0).collect();
-        v
-    }
-
-    fn local_gates() -> Vec<[Vec2; 2]> {
-        [
-            [(9., 40.), (9., 51.)],
-            [(6., 168.), (6., 175.)],
-            [(89., 376.), (102., 373.)],
-            [(154., 376.), (163., 376.)],
-            [(184., 362.), (196., 362.)],
-            [(248., 367.), (265., 367.)],
-            [(368., 380.), (368., 387.)],
-            [(362., 410.), (365., 418.)],
-            [(376., 410.), (378., 421.)],
-        ]
-        .map(|edge| edge.map(|(x, z)| Vec2::new(x, z)))
-        .to_vec()
+        v.gates.extend(section.gates);
+        if !full {
+            v.names = section.names;
+            v.bends = section.bends.into_iter().map(|p| v.project(p).0).collect();
+            v.gates.push(section.finish);
+        }
+        ensure!(
+            v.names.len() == v.at.len()
+                && v.at.len() == if full { 18 } else { 3 }
+                && v.bends.len() == if full { 20 } else { 2 }
+                && v.names.iter().any(|name| name == "Neubaugasse")
+                && v.at.windows(2).all(|pair| pair[0] < pair[1]),
+            "Fehlerhafte Halte oder Kurven in {path} und linie.json"
+        );
+        Ok(v)
     }
 
     /// Beschränke den Kameraschwenk bis knapp vor die erste Hauswand.

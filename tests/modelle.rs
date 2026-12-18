@@ -35,3 +35,47 @@ fn invalid_models_and_paths_are_rejected() {
     let error = Model::load("nicht-da.mesh").err().unwrap().to_string();
     assert!(error.contains("nicht-da.mesh"), "{error}");
 }
+
+#[test]
+fn offline_package_reports_missing_route_and_model_before_drawing() {
+    use std::{fs, process::Command};
+    let root = std::env::temp_dir().join(format!("oeffi-paket-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let package = root.join("assets");
+    fn copy_package(from: &std::path::Path, to: &std::path::Path) {
+        fs::create_dir(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let dest = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy_package(&entry.path(), &dest);
+            } else {
+                fs::copy(entry.path(), dest).unwrap();
+            }
+        }
+    }
+    copy_package(assets::root(), &package);
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_oeffi-arcade"))
+            .current_dir(&root)
+            .env("OEFFI_ASSETS", &package)
+            .args(["--capture", "kurve", "out.png"])
+            .output()
+            .unwrap()
+    };
+    fs::remove_file(package.join("13a.json")).unwrap();
+    let first = run();
+    assert!(String::from_utf8_lossy(&first.stderr).contains("13a.json"));
+    fs::copy(assets::root().join("13a.json"), package.join("13a.json")).unwrap();
+    fs::remove_file(package.join("leben/ampel/mast.mesh")).unwrap();
+    let second = run();
+    let error = String::from_utf8_lossy(&second.stderr);
+    assert!(
+        !second.status.success()
+            && error.contains("leben/ampel/mast.mesh")
+            && !error.contains("panicked"),
+        "{error}"
+    );
+    assert!(!root.join("out.png").exists());
+    fs::remove_dir_all(root).unwrap();
+}

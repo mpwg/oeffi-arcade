@@ -1,5 +1,46 @@
 use wgpu::DeviceType;
 
+/// Mit VSync lässt sich die ungenutzte GPU-Zeit nicht aus dem Bildabstand ablesen.
+/// Daher bis zur nächsten Größenänderung nur absenken, nie hin- und herschalten.
+pub struct FrameBudget {
+    slow_threshold: f32,
+    frames: u32,
+    slow: u32,
+    levels: std::array::IntoIter<f32, 2>,
+}
+
+impl FrameBudget {
+    pub fn new(refresh_millihertz: Option<u32>) -> Self {
+        let hz = refresh_millihertz
+            .filter(|&n| n > 0)
+            .unwrap_or(60_000)
+            .min(60_000);
+        Self {
+            slow_threshold: 1.3 * 1000. / hz as f32,
+            frames: 0,
+            slow: 0,
+            levels: [0.85, 0.70].into_iter(),
+        }
+    }
+
+    pub fn observe(&mut self, elapsed: f32) -> Option<f32> {
+        if self.levels.len() == 0 || elapsed > 0.25 {
+            return None;
+        }
+        self.frames += 1;
+        self.slow += u32::from(elapsed > self.slow_threshold);
+        if self.frames < 90 {
+            return None;
+        }
+        self.frames = 0;
+        if std::mem::take(&mut self.slow) >= 23 {
+            self.levels.next()
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Quality {
     Tablet,
@@ -44,6 +85,35 @@ impl Quality {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn normal_vsync_or_rare_stalls_keep_the_initial_resolution() {
+        for hz in [30, 50, 60, 120] {
+            let mut budget = FrameBudget::new(Some(hz * 1000));
+            for frame in 0..360 {
+                let seconds = if frame % 12 == 0 {
+                    0.075
+                } else {
+                    1. / hz as f32
+                };
+                assert_eq!(budget.observe(seconds), None, "{hz} Hz");
+            }
+        }
+    }
+
+    #[test]
+    fn sustained_frame_drops_reduce_detail_in_two_bounded_steps() {
+        let mut budget = FrameBudget::new(None);
+        for _ in 0..89 {
+            assert_eq!(budget.observe(0.033), None);
+        }
+        assert_eq!(budget.observe(0.033), Some(0.85));
+        for _ in 0..90 {
+            assert_eq!(budget.observe(0.0167), None);
+        }
+        let changes: Vec<_> = (0..400).filter_map(|_| budget.observe(0.031)).collect();
+        assert_eq!(changes, vec![0.7]);
+    }
+
     #[test]
     fn slow_hardware_uses_bounded_geometry_and_raster_budgets() {
         let q = Quality::automatic(wgpu::DeviceType::Cpu);

@@ -15,7 +15,7 @@ use oeffi_arcade::{
     route::Route,
     vehicle,
 };
-use render::{Gpu, Quality, Renderer, View};
+use render::{FrameBudget, Gpu, Quality, Renderer, View};
 use std::{sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
@@ -142,12 +142,21 @@ impl Play {
 
 struct Screen {
     window: Arc<Window>,
+    budget: FrameBudget,
     surface: wgpu::Surface<'static>,
     gfx: Renderer,
     config: wgpu::SurfaceConfiguration,
     focused: bool,
 }
 impl Screen {
+    fn frame_budget(window: &Window) -> FrameBudget {
+        FrameBudget::new(
+            window
+                .current_monitor()
+                .and_then(|m| m.refresh_rate_millihertz()),
+        )
+    }
+
     fn new(events: &ActiveEventLoop, route: &Route, options: Options) -> Result<Self> {
         let attrs = Window::default_attributes()
             .with_title("Öffi Arcade   ·   13A   Wien")
@@ -175,6 +184,7 @@ impl Screen {
         };
         surface.configure(&gfx.device, &config);
         Ok(Self {
+            budget: Self::frame_budget(&window),
             window,
             surface,
             gfx,
@@ -192,6 +202,7 @@ impl Screen {
             self.config.width = size.width;
             self.config.height = size.height;
             self.gfx.resize(size.into());
+            self.budget = Self::frame_budget(&self.window);
             self.surface.configure(&self.gfx.device, &self.config);
         }
         let frame = match self.surface.get_current_texture() {
@@ -238,7 +249,8 @@ impl App {
             return Ok(());
         };
         let now = Instant::now();
-        let dt = (now - self.last).as_secs_f32().min(0.08);
+        let elapsed = (now - self.last).as_secs_f32();
+        let dt = elapsed.min(0.08);
         self.last = now;
         if let Some(frame) = &mut self.smoke {
             match *frame {
@@ -266,6 +278,13 @@ impl App {
             *frame += 1;
             self.play.tick(0.05);
         } else if screen.focused {
+            if !self.play.keys.paused
+                && !self.play.game.finished
+                && !screen.gfx.dlss_active()
+                && let Some(scale) = screen.budget.observe(elapsed)
+            {
+                screen.gfx.rescale(scale);
+            }
             self.play.frame(self.pad.as_mut(), dt);
         }
         if let Some(sound) = &mut self.sound {

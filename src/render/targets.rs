@@ -30,14 +30,10 @@ impl Targets {
         sun: &TextureView,
         settings: Quality,
         size: [u32; 2],
-        dlss: Option<[u32; 2]>,
+        internal: [u32; 2],
     ) -> Self {
-        let internal = dlss.unwrap_or_else(|| settings.internal(size));
-        let samples = if dlss.is_some() {
-            1
-        } else {
-            settings.samples()
-        };
+        let temporal = p.moving.is_some();
+        let samples = if temporal { 1 } else { settings.samples() };
         let sampled = TextureUsages::TEXTURE_BINDING;
         let view = |size, fmt, samples, extra| {
             texture(device, size, fmt, samples, extra).create_view(&Default::default())
@@ -48,7 +44,7 @@ impl Targets {
             internal,
             DEPTH,
             samples,
-            if dlss.is_some() {
+            if temporal {
                 sampled
             } else {
                 TextureUsages::empty()

@@ -7,7 +7,7 @@ mod upscale;
 #[path = "render/portable.rs"]
 mod upscale;
 use passes::{Passes, attachment, depth, group};
-pub use quality::Quality;
+pub use quality::{FrameBudget, Quality};
 use targets::Targets;
 pub use upscale::Gpu;
 use upscale::Upscaler;
@@ -247,7 +247,7 @@ impl Renderer {
             &sun,
             quality,
             size,
-            up.resolution(),
+            up.resolution().unwrap_or_else(|| quality.internal(size)),
         );
         let sky = group(&device, &pipes.sky, &[uniform.as_entire_binding()]);
         let cast = group(&device, &pipes.cast, &[uniform.as_entire_binding()]);
@@ -328,14 +328,23 @@ impl Renderer {
             self.sky = bind(&self.pipes.sky);
             self.reflection = self.pipes.mirror.as_ref().map(bind);
         }
+        self.rescale(1.);
+    }
+
+    pub fn rescale(&mut self, factor: f32) {
+        let internal = self.up.resolution().unwrap_or_else(|| {
+            self.quality
+                .internal(self.size)
+                .map(|n| ((n as f32 * factor).round() as u32).max(1))
+        });
         self.targets = Targets::new(
             &self.device,
             &self.pipes,
             &self.uniform,
             &self.sun,
             self.quality,
-            size,
-            self.up.resolution(),
+            self.size,
+            internal,
         );
     }
 
@@ -611,6 +620,19 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         bytes
     }
+    #[test]
+    fn adapting_the_city_preserves_the_window_and_hud_dimensions() {
+        let mut renderer = Renderer::new(&instance(), None, [640, 360], &Mesh::default()).unwrap();
+        renderer.rescale(0.85);
+        assert_eq!(renderer.targets.internal, [544, 306]);
+        renderer.rescale(0.70);
+        assert_eq!(renderer.targets.internal, [448, 252]);
+        assert_eq!(renderer.size, [640, 360]);
+        assert_eq!(renderer.canvas().width(), 640);
+        renderer.resize([960, 540]);
+        assert_eq!(renderer.targets.internal, [960, 540]);
+    }
+
     #[test]
     fn wet_street_reflects_the_scene_above_it_and_survives_resize() {
         let mut scene = Mesh::default();

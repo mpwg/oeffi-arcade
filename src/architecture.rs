@@ -4,22 +4,17 @@ use oeffi_arcade::{
     route::{Building, Route},
 };
 
-const SHOPS: [(&str, u32); 12] = [
-    ("BUCHHANDLUNG", 0x184541),
-    ("KONDITOREI", 0x833336),
-    ("ATELIER", 0x353c49),
-    ("BLUMEN", 0x546a45),
-    ("KAFFEEHAUS", 0x462e27),
-    ("KINO", 0x941832),
-    ("BACKSTUBE", 0x904c20),
-    ("GALERIE", 0x414147),
-    ("OPTIK", 0x225366),
-    ("APOTHEKE", 0x147457),
-    ("MUSIK", 0x262933),
-    ("MODEN", 0x754339),
-];
+mod shop;
+
+pub fn build_light(m: &mut Mesh, house: &Building, route: &Route) {
+    building(m, house, route, true);
+}
 
 pub fn build(m: &mut Mesh, house: &Building, route: &Route) {
+    building(m, house, route, false);
+}
+
+fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool) {
     let l = &house.base;
     if l.len() < 3 {
         return;
@@ -32,6 +27,14 @@ pub fn build(m: &mut Mesh, house: &Building, route: &Route) {
     ][id % 9];
     let modern = house.modern_style();
     let floors = f32::from(house.storeys());
+    // Die Umlaufrichtung des Grundrisses entscheidet, auf welcher Seite
+    // der Wand die Straße liegen kann. So bleiben Hofseiten geschlossen.
+    let winding = l
+        .iter()
+        .zip(l.iter().cycle().skip(1))
+        .map(|(&a, &b)| (a - mid).perp_dot(b - mid))
+        .sum::<f32>()
+        .signum();
     let mut coords = Vec::with_capacity(l.len() * 2);
     for (&a, &b) in l.iter().zip(l.iter().cycle().skip(1)) {
         coords.extend([f64::from(a.x), f64::from(a.y)]);
@@ -43,10 +46,13 @@ pub fn build(m: &mut Mesh, house: &Building, route: &Route) {
         let (s, _) = route.project(center);
         let from_street = route.frame(s).0 - center;
         let span = (b - a) / w;
-        let detailed =
-            from_street.length() < 24. && span.perp().dot(from_street).abs() > w.min(3.) * 0.4;
+        let outward = -winding * span.perp();
+        let detailed = w > 3.7
+            && from_street.length() < 24.
+            && outward.dot(from_street) > 1.2
+            && route.clear_view(center + from_street, center + outward * 0.15) >= 1.;
         let bays = (w / if modern { 2.15 } else { 3.2 }).round().max(1.);
-        let first = if detailed && w > 3.7 && h >= 6.5 && floors >= 2. {
+        let first = if detailed && h >= 6.5 && floors >= 2. {
             (h / floors + 0.38).clamp(3.38, 4.7)
         } else {
             0.
@@ -65,19 +71,33 @@ pub fn build(m: &mut Mesh, house: &Building, route: &Route) {
             );
         }
         if first > 0. {
-            let sign = span.perp().dot(from_street).signum();
             let f = Front {
                 mid: xyz(center, 0.),
-                right: xyz(span * sign, 0.),
-                out: xyz(span.perp() * sign, 0.),
+                right: xyz(-span * winding, 0.),
+                out: xyz(outward, 0.),
                 width: w,
             };
-            f.shop(m, first, id, wall);
-            for k in 1..house.storeys() {
-                let y = first + (h - first) * f32::from(k) / (floors - 1.).max(1.);
-                f.block(m, (0., y - 0.16, 0.07), (w, 0.09, 0.18), 0xe6decf);
-                if !modern {
-                    f.block(m, (0., y - 0.30, 0.04), (w, 0.045, 0.10), 0xb8ae9b);
+            if light {
+                f.shop_light(m, first, id, wall);
+                continue;
+            }
+            let clearance = [a, b, center]
+                .iter()
+                .map(|&p| {
+                    let (s, _) = route.project(p);
+                    p.distance(route.frame(s).0)
+                })
+                .fold(f32::INFINITY, f32::min);
+            f.shop(m, first, id, wall, clearance > 4.65);
+            // Die Fenster im Shader beginnen bereits 10 cm unter dem Gesims.
+            let step = (h + 0.1 - first) / (floors - 1.);
+            for k in 0..house.storeys() - 1 {
+                let y = first - 0.1 + step * f32::from(k);
+                if k > 0 {
+                    f.block(m, (0., y - 0.06, 0.07), (w, 0.09, 0.18), 0xe6decf);
+                }
+                if !modern && k < 3 {
+                    f.windows(m, y, step, bays as usize, id, usize::from(k));
                 }
             }
             f.block(
@@ -136,90 +156,207 @@ impl Front {
             c,
         );
     }
-    fn shop(&self, m: &mut Mesh, h: f32, id: usize, wall: u32) {
-        let w = self.width;
-        let (name, color) = SHOPS[id % SHOPS.len()];
-        let charcoal = 0x323234;
-        self.block(m, (0., h * 0.5 - 0.05, 0.), (w, h + 0.1, 0.06), wall);
-        self.block(m, (0., 0.16, 0.08), (w, 0.38, 0.15), 0x756f69);
-        self.block(m, (0., h - 0.06, 0.08), (w, 0.19, 0.34), 0xe3d7c6);
-        let sign = (h - 0.64).min(3.42);
-        let n = (w / 2.35).round().max(2.) as usize;
-        let bay = (w - 0.45) / n as f32;
-        for i in 0..n {
-            let center = bay * (i as f32 + 0.5 - n as f32 * 0.5);
-            let door = i == id % n;
-            let bottom = if door { 0.03 } else { 0.36 };
-            let top = sign - 0.32;
-            let mid = (bottom + top) * 0.5;
-            let width = bay - 0.14;
-            self.block(
-                m,
-                (center, mid, 0.08),
-                (width, top - bottom, 0.12),
-                charcoal,
-            );
-            self.block(
-                m,
-                (center, mid, 0.15),
-                (width - 0.13, top - bottom - 0.15, 0.04),
-                GLASS | [0x514539, 0x283544, 0x433632, 0x313435][(id + i) % 4],
-            );
-            for offset in [-0.5, 0.5] {
-                self.block(
-                    m,
-                    (center + offset * (width - 0.06), mid, 0.18),
-                    (0.06, top - bottom, 0.09),
-                    charcoal,
-                );
+    fn panel(&self, m: &mut Mesh, (x, y, z): (f32, f32, f32), w: f32, h: f32, color: u32) {
+        let a = self.at(x - w * 0.5, y - h * 0.5, z);
+        let b = a + self.right * w;
+        m.quad(a, b, b + Vec3::Y * h, a + Vec3::Y * h, color);
+    }
+
+    fn windows(&self, m: &mut Mesh, y: f32, step: f32, bays: usize, id: usize, level: usize) {
+        let bay = self.width / bays as f32;
+        let stone = [0xeee4d0, 0xf2ebe1, 0xd7cbb7, 0xe9ddd2][id % 4];
+        let sill = y + step * 0.135;
+        let lintel = y + step * 0.88;
+        let ornate = level == 0 && !id.is_multiple_of(5);
+        for i in 0..bays {
+            let x = -self.width * 0.5 + bay * (i as f32 + 0.5);
+            self.block(m, (x, sill, 0.10), (bay * 0.76, 0.12, 0.22), stone);
+            self.block(m, (x, lintel, 0.08), (bay * 0.74, 0.145, 0.18), stone);
+            if ornate {
+                for sign in [-1., 1.] {
+                    let side = x + sign * bay * 0.30;
+                    self.block(
+                        m,
+                        (side, (sill + lintel) * 0.5, 0.035),
+                        (bay * 0.064, lintel - sill, 0.08),
+                        stone,
+                    );
+                    self.block(
+                        m,
+                        (side, lintel - 0.11, 0.09),
+                        (bay * 0.085, 0.18, 0.19),
+                        stone,
+                    );
+                }
+                self.block(m, (x, lintel + 0.10, 0.12), (bay * 0.81, 0.07, 0.26), stone);
+                if id % 3 == 1 {
+                    let a = self.at(x - bay * 0.39, lintel + 0.13, 0.16);
+                    let b = self.at(x + bay * 0.39, lintel + 0.13, 0.16);
+                    let peak = self.at(x, lintel + step * 0.105, 0.16);
+                    m.tri(a, b, peak, stone);
+                    for p in [a, b] {
+                        m.quad(p, peak, peak - self.out * 0.16, p - self.out * 0.16, stone);
+                    }
+                }
             }
-            self.block(m, (center, top - 0.51, 0.18), (width, 0.05, 0.1), charcoal);
-            self.block(
-                m,
-                (center, top - 0.19, 0.182),
-                (width * 0.6, 0.036, 0.015),
-                LIT | 0xf7cb84,
-            );
-            if door {
-                self.block(m, (center, mid, 0.18), (0.054, top - bottom, 0.1), color);
-                self.block(
-                    m,
-                    (center + 0.11, 1.08, 0.245),
-                    (0.03, 0.55, 0.04),
-                    0xd6bb8b,
-                );
-            } else if (id + i).is_multiple_of(3) {
-                self.block(
-                    m,
-                    (center - 0.14, 1.44, 0.18),
-                    (0.59, 0.91, 0.035),
-                    0xe4cda9,
-                );
-                self.block(m, (center - 0.14, 1.56, 0.21), (0.46, 0.44, 0.025), color);
+            if level < 2 && (id + 7 * i + 3 * level).is_multiple_of(9) {
+                self.flowers(m, x, sill + 0.06, id + i);
             }
         }
-        self.block(m, (0., sign, 0.12), (w - 0.28, 0.65, 0.25), color);
-        let step = ((w - 0.84) / (name.len() * 6) as f32).min(0.052);
-        m.text(
-            self.at(-step * (name.len() * 3) as f32, sign + 0.158, 0.255),
-            self.right * step,
-            -Vec3::Y * 0.045,
-            name,
-            LIT | 0xffebce,
-        );
-        if id.is_multiple_of(3) {
-            let half = w * 0.5 - 0.35;
-            let a = self.at(-half, sign - 0.34, 0.12);
-            let b = self.at(-half, sign - 0.78, 1.28);
-            let span = self.right * half * 2.;
-            m.quad(a, a + span, b + span, b, color);
+    }
+
+    fn flowers(&self, m: &mut Mesh, x: f32, y: f32, seed: usize) {
+        let pot = [0x795141, 0x414843, 0x974933][seed % 3];
+        self.block(m, (x, y + 0.095, 0.15), (1.32, 0.19, 0.25), pot);
+        self.block(m, (x, y + 0.18, 0.15), (1.38, 0.045, 0.29), pot);
+        // Sich überlappende, leicht herabhängende Geranientriebe.
+        for i in 0..17 {
+            let k = seed + i * 13;
+            let root = self.at(x - 0.59 + i as f32 * 0.074, y + 0.18, 0.21);
+            let u = self.right * 0.09;
+            let stem = self.out * (0.14 + 0.023 * (k % 5) as f32)
+                + Vec3::Y * (0.19 - 0.073 * (k % 7) as f32);
+            let tip = root + stem;
+            let crown = root + stem * 0.56 + Vec3::Y * 0.145;
+            let green = [0x325635, 0x558133, 0x6d913d, 0x405e25][k % 4];
+            m.quad(root - u, root + u, crown + u, crown - u, green);
+            m.tri(crown - u, crown + u, tip, green);
+            let bloom = [0xe83844, 0xff796c, 0xa91635, 0xfbddd4][(k / 2) % 4];
+            let center = crown + self.out * 0.02;
             m.quad(
-                b,
-                b + span,
-                b + span - Vec3::Y * 0.15,
-                b - Vec3::Y * 0.15,
-                color,
+                center - u * 0.65,
+                center + Vec3::Y * 0.065,
+                center + u * 0.65,
+                center - Vec3::Y * 0.072,
+                bloom,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn townhouse() -> Building {
+        serde_json::from_str(
+            r#"{"base":[[6,4],[12,4],[12,16],[6,16]],"height":15,"roof":3,"year":1890,"floors":4}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn signs_only_face_the_street_regardless_of_polygon_winding() {
+        let mut route = Route::vienna();
+        route.buildings.clear();
+        let mut house = townhouse();
+        for _ in 0..2 {
+            let mut mesh = Mesh::default();
+            build(&mut mesh, &house, &route);
+            let mut signs = mesh.vertices.iter().filter(|v| v.color >> 24 == 1);
+            assert!(signs.clone().any(|v| v.position[0] < 6.));
+            assert!(
+                signs.all(|v| v.position[0] < 7.),
+                "Leuchtschrift an der Hofseite"
+            );
+            house.base.reverse();
+        }
+    }
+
+    #[test]
+    fn window_displays_have_recessed_glass() {
+        let mut route = Route::vienna();
+        route.buildings.clear();
+        let mut mesh = Mesh::default();
+        build(&mut mesh, &townhouse(), &route);
+        assert!(mesh.vertices.iter().any(|v| {
+            let [x, y, _] = v.position;
+            v.color >> 24 == 4 && (6.2..6.9).contains(&x) && y < 3.
+        }));
+    }
+
+    #[test]
+    fn upper_sills_project_at_the_first_row_of_windows() {
+        let mut route = Route::vienna();
+        route.buildings.clear();
+        let mut mesh = Mesh::default();
+        build(&mut mesh, &townhouse(), &route);
+        // Erste Fensterreihe, rund 50 cm über der Geschosskante bei 4,03 m.
+        assert!(mesh.vertices.iter().any(|v| {
+            let [x, y, z] = v.position;
+            x < 5.84 && (4.4..4.64).contains(&y) && (7.0..13.0).contains(&z)
+        }));
+    }
+
+    #[test]
+    fn rear_buildings_skip_occluded_shop_details() {
+        let mut route = Route::vienna();
+        route.buildings = vec![townhouse()];
+        let mut rear = townhouse();
+        for p in &mut rear.base {
+            p.x += 8.;
+        }
+        let mut mesh = Mesh::default();
+        build(&mut mesh, &rear, &route);
+        assert!(
+            mesh.vertices
+                .iter()
+                .all(|v| !matches!(v.color >> 24, 1 | 4))
+        );
+    }
+
+    #[test]
+    fn broad_front_keeps_a_separate_house_entrance_free_of_shop_awnings() {
+        let front = Front {
+            mid: Vec3::ZERO,
+            right: Vec3::X,
+            out: Vec3::Z,
+            width: 16.,
+        };
+        let mut mesh = Mesh::default();
+        front.shop(&mut mesh, 4.5, 6, 0xeadbc5, true);
+        let mut cloth = mesh.vertices.iter().filter(|v| v.position[2] > 0.9);
+        assert!(cloth.clone().any(|v| v.position[0] > 5.));
+        assert!(
+            cloth.all(|v| v.position[0] > -5.5),
+            "Markise verdeckt das Haustor"
+        );
+    }
+
+    #[test]
+    fn pendant_wires_reach_the_window_transom() {
+        let front = Front {
+            mid: Vec3::ZERO,
+            right: Vec3::X,
+            out: Vec3::Z,
+            width: 9.,
+        };
+        let mut mesh = Mesh::default();
+        front.shop(&mut mesh, 4.5, 6, 0xeadbc5, true);
+        // Unterkante des Querholzes liegt bei 2,65 m.
+        assert!(mesh.vertices.as_chunks::<3>().0.iter().any(|tri| {
+            tri.iter().all(|v| (v.position[2] + 0.15).abs() < 0.001)
+                && tri.iter().any(|v| v.position[1] < 1.8)
+                && tri.iter().any(|v| v.position[1] >= 2.65)
+        }));
+    }
+
+    #[test]
+    fn lightweight_street_keeps_signs_and_glass_with_fewer_vertices() {
+        let route = Route::vienna();
+        let geometry = |builder: fn(&mut Mesh, &Building, &Route)| {
+            let mut mesh = Mesh::default();
+            for house in &route.buildings {
+                builder(&mut mesh, house, &route);
+            }
+            mesh
+        };
+        let full = geometry(build);
+        let light = geometry(build_light);
+        assert!(light.vertices.iter().any(|v| v.color >> 24 == 1));
+        assert!(light.vertices.iter().any(|v| v.color >> 24 == 4));
+        let (small, big) = (light.vertices.len(), full.vertices.len());
+        eprintln!("Fassaden einschließlich Dächer: {small} bzw. {big} Eckpunkte");
+        assert!(small * 2 < big);
     }
 }

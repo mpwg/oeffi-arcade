@@ -1,5 +1,7 @@
 # Messprotokoll vom 18. Dezember 2026
 
+Für das getestete Gerät empfiehlt sich **Tablet, 100 % 3D-Auflösung, 400 m, Schatten und Spiegelungen aus, Kantenglättung aus**. Mit diesen Werten erreichte die [durchgehende Vergleichsfahrt](#durchgehende-vergleichsfahrt-bis-streckenmeter-745) nach der Optimierung im Mittel 59,57 FPS. Die früheren Kurztests allein erfassten den [Engpass bei den Fahrzeugen](#profiling-im-dichten-verkehr) nicht.
+
 ## Ausgangslage am Redmi Pad SE
 
 Das getestete Xiaomi Redmi Pad SE (23073RPBFG) meldete Android 15, Qualcomm SM6225, Adreno 610, Vulkan 1.1 und 7,51 GiB für Android sichtbaren Arbeitsspeicher. Im Querformat hatte es 1920 × 1200 Pixel. Android meldete vor dem Start 90 Hz, im Spiel während der Stichproben 60 Hz.
@@ -42,4 +44,55 @@ Ein Vergleichslauf mit gebündelter, unindizierter Geometrie erreichte ebenfalls
 
 Bei einer separaten kurzen Fahrt mit der normalen App zählte SurfaceFlinger 290 Bilder und 0 verworfene Bilder im Layer der ArcadeActivity. Das ist eine eigene Stichprobe mit manueller Steuerung. Der App-Wechsel pausierte die Fahrt. Nach einem Neustart blieben die Testwerte 85 %, 240 m und niedrige Schatten erhalten. Mit den Profilvorgaben lag die 3D-Auflösung wieder bei 864 × 540.
 
-Die letzte Version mit Kontaktschatten, Indizes und mindestens 240 m automatischer Sichtweite wurde bislang im Emulator geprüft. Für eine Aussage über anhaltende 45 FPS auf der Adreno 610 fehlen Messungen dieser Version auf dem Tablet, auch nach längerer Fahrt bei warmem Gerät.
+## Feste 400 m auf dem Redmi Pad SE
+
+Stand `7465019`, Adreno 610, Vulkan, 1920 × 1200 bei 60 Hz. Für diese Vergleiche lief die Mess-App in einer separaten Testkopie. Vor der Grafikinitialisierung war `play.menu.settings.details.distance` auf `Some(super::render::Distance::M400)` gesetzt. Beide Abschnitte meldeten durchgehend 400 m. Die Automatik durfte die Sichtweite nicht verkürzen. Spiegelungen waren aus. Die Zeile mit 960 × 600 verwendet eine versuchsweise erhöhte Auflösungsgrenze und ist im Tablet-Menü nicht wählbar.
+
+Jede Zelle enthält **mittlere FPS / niedrigste FPS über 45 aufeinanderfolgende Abstände / p95 in ms / Anzahl über 22,22 ms**. Die Mess-App erfasste je 540 Abstände nach 60 Aufwärmbildern. Das langsamste Fenster wurde vor dem Sortieren der Bildzeiten berechnet.
+
+| Tablet-Einstellung | Laudongasse | Hauptbahnhof |
+| --- | --- | --- |
+| 605 × 378, Schatten aus | 59,83 / 59,37 / 18,18 / 0 | 58,34 / 52,66 / 19,85 / 16 |
+| 864 × 540, Kontaktschatten, Lauf 1 | 50,92 / 47,36 / 22,74 / 31 | 57,52 / 50,81 / 21,95 / 26 |
+| 864 × 540, Kontaktschatten, Lauf 2 | 51,40 / 48,01 / 21,55 / 7 | 59,75 / 58,46 / 18,15 / 1 |
+| 864 × 540, Kontaktschatten, 4× MSAA | 46,09 / 42,18 / 23,98 / 208 | 54,23 / 52,16 / 22,27 / 28 |
+| 960 × 600, Kontaktschatten | 46,10 / 42,51 / 23,86 / 209 | 57,62 / 54,50 / 21,22 / 8 |
+
+Bei groben Bildkanten zuerst die gespeicherte 3D-Auflösung prüfen. Auf diesem Gerät waren vor der Umstellung 70 % aktiv. Der Wechsel auf 100 % im Profil Tablet erhöht die Zahl der Pixel in der 3D-Szene von 228.690 auf 466.560. Mit vierfacher Kantenglättung und mit der höheren Testauflösung fiel die Bildrate in der Laudongasse jeweils kurz unter 45 FPS. Die Ausgabe des ersten Laufs mit Kontaktschatten zeigte laut SurfaceFlinger in der Laudongasse bei 94 von 539 beobachteten Abständen mehr als 22,22 ms. Die längsten lagen bei rund 33,5 ms.
+
+## Profiling im dichten Verkehr
+
+Die beiden kurzen Abschnitte übersehen den Parkstreifen zwischen Streckenmeter 404 und 455. Bei Bild 4.000 der Referenzfahrt ergab eine Zählung auf dem Mac rund 112.500 Dreiecke für Verkehr und Personen, zusätzlich zum Bus und zu rund 55.300 Dreiecken der statischen Stadt. Auf dem Tablet brachte der Wechsel von 864 × 540 auf 734 × 459 bei Streckenmeter 126 bis 177 praktisch keine Entlastung (32,86 bzw. 32,66 FPS).
+
+Am Parkstreifen wurden nach 3.800 Schritten Vorlauf und 60 Aufwärmbildern 330 Abstände gemessen. Die Messkopien verwendeten 864 × 540, feste 400 m, die Außenkamera und keine Schatten, Spiegelungen oder Kantenglättung. Simpleperf erfasste in der Ausgangsversion 1.175 CPU-Stichproben der Mess-App. 51,83 % entfielen auf die Transformation und Färbung der Modellteile in `Model::place_tinted` aus `Part::draw`, 18,81 % auf eine Speicherkopierroutine. Die getrennten Zeitmessungen lieferten folgende Mittelwerte pro Bild.
+
+| Größe | Vorher, `7465019` | Mit Kameraprüfung und Fernmodellen, `bea3387` |
+| --- | ---: | ---: |
+| Dynamische Eckpunkte inklusive Bus, MB pro Bild | 13,00 | 4,27 |
+| Aufbau von Verkehr und Personen | 9,95 ms | 3,52 ms |
+| Dynamischen Grafikpuffer befüllen | 20,74 ms | 1,50 ms |
+| Befehle übergeben (`submit`) | 5,21 ms | 1,88 ms |
+| Mittlere Bildrate | 25,58 FPS | 59,77 FPS |
+
+Die Zeit für das Befüllen des Puffers ist die auf dem CPU-Thread verstrichene Zeit einschließlich möglicher Wartezeit. Im selben Abschnitt brachten die Sichtprüfung allein 32,13 FPS und ein früherer Detailwechsel allein 34,89 FPS. Letzterer verwendete testweise die doppelte Entfernung vom Bus. Die endgültige Fassung prüft die Grenzen jedes animierten Modellteils nach der Transformation und verwendet für die Detailwahl die 2,5-fache Entfernung von der Kamera. Bei den aktuellen Modellen wechseln Autos dadurch ab 19,2 m und viele Personenteile ab 16,8 m zur einfacheren Geometrie. Das ändert weder die Verkehrsberechnung noch die 400 m Stadtansicht. Die Optimierung greift im Android-Profil Tablet ohne Spiegelungen und dynamische Schattenkarte.
+
+## Durchgehende Vergleichsfahrt bis Streckenmeter 745
+
+Pro Lauf wurden nach 60 Aufwärmbildern 7.200 Abstände ohne Schnellvorlauf gemessen. Die Einstellungen entsprachen dem Profiling. Im dritten Lauf kam vierfache Kantenglättung hinzu. Die FPS-Anzeige war eingeschaltet. Die Werte stammen aus der Mess-App ohne laufenden CPU-Profiler.
+
+| Variante | Mittlere FPS | Langsamstes Fenster mit 45 Abständen | p95 | Über 22,22 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Vorher | 38,43 | 24,32 FPS | 38,00 ms | 4.418 |
+| Optimiert | 59,57 | 51,21 FPS | 19,35 ms | 4 |
+| Optimiert mit 4× MSAA | 55,70 | 43,26 FPS | 20,36 ms | 101 |
+
+SurfaceFlinger bestätigte bei 60 Hz für 7.174 beobachtete Abstände der optimierten Fahrt im Mittel 59,57 FPS und mindestens 50,82 FPS über 45 Abstände. 34 Abstände dauerten zwei Displayintervalle, die restlichen eines. Im Ausgangslauf lag das Minimum bei 24,27 FPS. Mit 4× MSAA lag es bei 43,44 FPS. Der thermische Status betrug an Anfang und Ende aller drei Läufe 0. Die Fahrt deckt einen Teil der Linie ab. Eine vollständige Linienfahrt und längere Erwärmung sind separat zu prüfen.
+
+Die abschließende kurze Messfahrt mit 400 m, 864 × 540 und deaktivierten Schatten, Spiegelungen und MSAA ergab bei jeweils 540 Abständen folgende Werte.
+
+| Abschnitt | Mittlere FPS | Langsamstes Fenster mit 45 Abständen | p95 | Über 22,22 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Laudongasse | 57,07 | 52,99 FPS | 19,15 ms | 0 |
+| Hauptbahnhof | 59,86 | 59,32 FPS | 19,15 ms | 1 |
+
+Im installierten Spiel blieben 100 % der Tablet-Auflösung und 400 m nach dem Update erhalten. In einer separaten Cockpit-Stichprobe beim Anfahren erfasste SurfaceFlinger 221 Abstände in 4,26 s mit durchschnittlich 51,88 FPS und mindestens 48,10 FPS über 45 Abstände. Die längere Vergleichsfahrt lief in der Außenansicht.

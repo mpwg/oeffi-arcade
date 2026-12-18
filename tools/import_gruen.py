@@ -22,13 +22,13 @@ from shapely import (
 from shapely.ops import nearest_points
 
 
-def park_triangles(road):
+def park_triangles(road, area=CORRIDOR, source=layer):
     beds = [
         g
-        for g, attrs in layer("FMZKGRUEN2OGD")
+        for g, attrs in source("FMZKGRUEN2OGD", area)
         if attrs["LAYER"] in {"Grünfläche", "Sonstige Grünfläche"}
     ]
-    turf = union_all(beds).intersection(CORRIDOR).simplify(0.12)
+    turf = union_all(beds).intersection(area).simplify(0.12)
     turf = set_precision(turf.difference(road.buffer(0.18)), 0.01)
     faces = constrained_delaunay_triangles(turf)
     return [
@@ -38,7 +38,7 @@ def park_triangles(road):
     ]
 
 
-def inventory(city, road):
+def inventory(city, road, area=CORRIDOR, source=layer):
     # Die Kamera befindet sich rund zwölf Meter hinter der letzten Achse.
     route = LineString(city["route"])
     samples = get_coordinates(route.interpolate(np.arange(0, route.length, 1)))
@@ -46,7 +46,7 @@ def inventory(city, road):
     keep_clear = union_all([road.buffer(0.14), route.buffer(1.95), eye.buffer(1.6)])
     survey = {
         (round(point.x, 2), round(point.y, 2)): attrs
-        for point, attrs in layer("BAUMKATOGD")
+        for point, attrs in source("BAUMKATOGD", area)
         if attrs["BAUMHOEHE"]
     }
     trees = []

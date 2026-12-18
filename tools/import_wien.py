@@ -159,7 +159,7 @@ def pairs(points):
     return [[round(x, 2), round(z, 2)] for x, z in points]
 
 
-def roads():
+def roads(area=SCENERY, source=layer, clearance=None):
     pavement = {
         "Fahrbahn",
         "Schienenbereich",
@@ -169,27 +169,29 @@ def roads():
     }
     tiles = [
         geom
-        for geom, data in layer("FMZKVERKEHR1OGD", SCENERY)
+        for geom, data in source("FMZKVERKEHR1OGD", area)
         if data["LAYER"] in pavement
     ]
     road = set_precision(union_all(tiles), 0.01).simplify(0.05)
+    if clearance:
+        road = clearance(road)
     # Erst vereinigen, dann den Rand ausschneiden. So entstehen keine
     # Kollisionskanten an Blattgrenzen oder an den Enden des Ausschnitts.
-    edges = get_parts(road.boundary.intersection(SCENERY))
+    edges = get_parts(road.boundary.intersection(area))
     curbs = [
         pairs([p, q])
         for line in edges
         for p, q in zip(line.coords, line.coords[1:])
         if p != q
     ]
-    triangular = constrained_delaunay_triangles(road.intersection(SCENERY))
+    triangular = constrained_delaunay_triangles(road.intersection(area))
     return [pairs(face.exterior.coords[:-1]) for face in get_parts(triangular)], curbs
 
 
-def roof_vertices():
+def roof_vertices(tiles):
     """Im Wiener LOD2-DXF trägt das Dachnetz die Farbe 24, der Layer die Bezugsnummer."""
     roofs = defaultdict(list)
-    for tile in ("102079", "102080", "103079", "103080"):
+    for tile in tiles:
         name = f"{tile}_lod2_dxf.zip"
         url = (
             f"https://www.wien.gv.at/ma41datenviewer/downloads/geodaten/lod2_dxf/{name}"
@@ -242,13 +244,15 @@ def architecture(addresses):
     }
 
 
-def buildings():
-    roofs = roof_vertices()
-    addresses = list(layer("GEBAEUDEINFOOGD", SCENERY))
+def buildings(
+    area=SCENERY, source=layer, tiles=("102079", "102080", "103079", "103080")
+):
+    roofs = roof_vertices(tiles)
+    addresses = list(source("GEBAEUDEINFOOGD", area))
     points = STRtree([point for point, _ in addresses])
     by_code = {record["ACD"]: record for _, record in addresses}
     result = []
-    for geom, data in layer("FMZKBKMOGD", SCENERY):
+    for geom, data in source("FMZKBKMOGD", area):
         if data["LAYER"] not in {"Gebäude", "Überbauung"} or not data["O_KOTE"]:
             continue
         eaves = data["O_KOTE"]

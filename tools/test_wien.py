@@ -6,47 +6,18 @@
 
 import json
 import unittest
-from math import hypot
 from pathlib import Path
 
-import numpy as np
+from schleppkurve import bus_envelope
 from shapely import (
     LineString,
     Point,
     Polygon,
-    get_coordinates,
     polygons,
     prepare,
     union_all,
     within,
 )
-
-
-def bus_envelope(track):
-    def unit(v):
-        return v / hypot(*v)
-
-    def corners(a, direction, front, rear):
-        dx, dz = direction
-        edge = np.array([-dz, dx]) * 1.275
-        return [
-            a + l * direction + s * edge
-            for l, s in [(front, -1), (front, 1), (-rear, 1), (-rear, -1)]
-        ]
-
-    axle = np.array(track.coords[0])
-    cab = trailer = unit(np.array(track.coords[1]) - axle)
-    link = axle - 7.4 * cab
-    frames = []
-    ds = np.arange(0, track.length, 0.2)
-    for position in get_coordinates(track.interpolate(ds)):
-        cab = unit(5.9 * cab + (position - axle))
-        axle = position
-        new_link = axle - 7.4 * cab
-        trailer = unit(4.5 * trailer + (new_link - link))
-        link = new_link
-        frames.append(corners(axle, cab, 2.7, 7.4) + corners(link, trailer, 0, 7.9))
-    return np.array(frames), ds
 
 
 class MapTest(unittest.TestCase):
@@ -135,6 +106,24 @@ class MapTest(unittest.TestCase):
             if Polygon(b["base"]).contains(Point(358.18, 360.07))
         )
         self.assertAlmostEqual(annex["height"] + annex["roof"], 4.19, delta=0.25)
+
+
+class FullLineTest(unittest.TestCase):
+    def test_articulated_bus_can_use_all_18_stops(self):
+        data = json.loads(
+            (Path(__file__).resolve().parents[1] / "assets/13a.json").read_text()
+        )
+        self.assertEqual(len(data["stops"]), 18)
+        road = union_all(polygons(data["road"]))
+        prepare(road)
+        frames, distances = bus_envelope(LineString(data["route"]))
+        bodies = polygons(frames.reshape(-1, 2, 4, 2))
+        from shapely import contains
+
+        outside = ~contains(road, bodies).all(axis=1)
+        self.assertFalse(
+            outside.any(), f"Bordsteinberührung bei {distances[outside][:6]} m"
+        )
 
 
 if __name__ == "__main__":

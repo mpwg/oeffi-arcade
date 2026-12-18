@@ -2,7 +2,11 @@
 use std::{fs::File, io::BufReader, process::Command};
 
 fn shot(view: &str) -> Vec<u8> {
-    let out = std::env::temp_dir().join(format!("oeffi-{}-{view}.png", std::process::id()));
+    let out = std::env::temp_dir().join(format!(
+        "oeffi-{}-{:?}-{view}.png",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let output = Command::new(env!("CARGO_BIN_EXE_oeffi-arcade"))
         .args(["--capture", view])
         .arg(&out)
@@ -28,11 +32,15 @@ fn shot(view: &str) -> Vec<u8> {
 fn chase_camera_shows_red_bus_in_daylight() {
     let image = shot("kurve");
     let red = image
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[0] > 95 && p[1] < p[0] / 2 && p[2] < p[0] / 2)
         .count();
     let light = image
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[1] > 150 && p[2] > 150)
         .count();
     assert!(red > 1500, "Kein sichtbarer roter Bus ({red})");
@@ -50,9 +58,58 @@ fn cockpit_changes_view_without_a_blank_windscreen() {
         .count();
     assert!(diff > inside.len() / 6);
     let diversity = inside
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .step_by(97)
         .map(|p| &p[..3])
         .collect::<std::collections::HashSet<_>>();
     assert!(diversity.len() > 350, "Leere Szene im Cockpit");
+}
+
+#[test]
+fn trip_displays_line_badge_speed_and_route_guide() {
+    let image = shot("linie");
+    let count = |x: std::ops::Range<usize>, y: std::ops::Range<usize>, is: fn(&[u8]) -> bool| {
+        y.map(|row| {
+            x.clone()
+                .filter(|col| is(&image[4 * (1280 * row + col)..][..3]))
+                .count()
+        })
+        .sum::<usize>()
+    };
+    assert!(
+        count(15..110, 15..100, |p| p[0] > 180 && p[1] < 75 && p[2] < 100) > 750,
+        "13A fehlt"
+    );
+    assert!(
+        count(40..170, 555..695, |p| p.iter().all(|c| *c > 238)) > 200,
+        "Tacho fehlt"
+    );
+    assert!(
+        count(1040..1260, 500..700, |p| p[2] > 210
+            && p[1] > 180
+            && p[0] < 90)
+            > 80,
+        "Fahrspur fehlt"
+    );
+}
+
+#[test]
+fn heading_into_schadekgasse_has_a_visible_left_arrow() {
+    let image = shot("kurve");
+    let cyan = |row, col| {
+        let p = &image[4 * (1280 * row + col)..][..3];
+        p[0] < 95 && p[1] > 190 && p[2] > 210
+    };
+    let area = |a: usize, b: usize, y: usize| {
+        (y..y + 9)
+            .map(|row| (a..b).filter(|col| cyan(row, *col)).count())
+            .sum::<usize>()
+    };
+    assert!(area(500, 540, 56) > 55, "Pfeil fehlt");
+    assert!(
+        area(505, 519, 47) > area(521, 535, 47),
+        "Pfeil soll links zeigen"
+    );
 }

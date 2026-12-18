@@ -11,9 +11,9 @@ pub const STUCCO: u32 = 5 << 24;
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 pub struct Vertex {
-    pub(crate) position: [f32; 3],
+    pub position: [f32; 3],
     normal: [f32; 3],
-    pub(crate) color: u32,
+    pub color: u32,
     uv: [f32; 2],
 }
 

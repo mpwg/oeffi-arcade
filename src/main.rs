@@ -1,4 +1,5 @@
 mod controls;
+mod hud;
 mod render;
 mod world;
 
@@ -27,6 +28,7 @@ struct Play {
     keys: Controls,
     time: f32,
     brake: bool,
+    throttle: f32,
 }
 
 impl Play {
@@ -39,6 +41,7 @@ impl Play {
             keys: Controls::default(),
             time: 0.,
             brake: false,
+            throttle: 0.,
         }
     }
     fn tick(&mut self, dt: f32) {
@@ -48,10 +51,19 @@ impl Play {
         }
         self.time += dt;
         self.brake = input.brake > 0.;
-        self.game.step(&self.route, dt, input, &[]);
+        self.throttle = input.throttle;
+        let traffic = oeffi_arcade::life::obstacles(&self.route, self.time);
+        self.game.step(&self.route, dt, input, &traffic);
     }
     fn key(&mut self, key: KeyCode) {
         self.keys.press(key, &mut self.game, &self.route);
+        if matches!(
+            key,
+            KeyCode::Digit1 | KeyCode::Digit2 | KeyCode::KeyR | KeyCode::Enter
+        ) {
+            self.time = 0.;
+            self.brake = false;
+        }
     }
     fn viewpoint(&self) -> View {
         let bus = &self.game.bus;
@@ -79,6 +91,7 @@ impl Play {
 
     fn draw(&self, gfx: &mut Renderer, output: &wgpu::TextureView) -> wgpu::CommandEncoder {
         let mut objects = Mesh::default();
+        oeffi_arcade::life::draw(&mut objects, &self.route, &self.game, self.time);
         vehicle::draw(
             &mut objects,
             &self.game.bus,
@@ -87,7 +100,16 @@ impl Play {
             self.brake,
             self.game.travel,
         );
-        gfx.draw(output, self.viewpoint(), &objects)
+        let mut encoder = gfx.draw(output, self.viewpoint(), &objects);
+        gfx.hud.draw(
+            &gfx.device,
+            &gfx.queue,
+            &mut encoder,
+            output,
+            gfx.size,
+            self,
+        );
+        encoder
     }
 }
 
@@ -163,6 +185,7 @@ struct App {
     play: Play,
     screen: Option<Screen>,
     pad: Option<Pad>,
+    sound: Option<oeffi_arcade::sound::Sound>,
     last: Instant,
     dragging: bool,
     cursor: Option<Vec2>,
@@ -204,14 +227,21 @@ impl App {
             self.play.tick(0.05);
         } else if screen.focused {
             if let Some(pad) = &mut self.pad {
-                pad.update(
-                    &mut self.play.keys,
-                    &mut self.play.game,
-                    &self.play.route,
-                    dt,
-                );
+                let keys = pad.update(&mut self.play.keys, dt);
+                for key in keys {
+                    self.play.key(key);
+                }
             }
             self.play.tick(dt);
+        }
+        if let Some(sound) = &mut self.sound {
+            let k = &self.play.keys;
+            sound.update(
+                &self.play.game,
+                self.play.throttle,
+                k.horn || k.held.contains(&KeyCode::KeyH),
+                !screen.focused || k.paused || k.silent || self.smoke.is_some(),
+            );
         }
         screen.render(&self.play)?;
         if screen.focused || self.smoke.is_some() {
@@ -323,6 +353,9 @@ fn main() -> Result<()> {
         screen: None,
         play,
         pad,
+        sound: oeffi_arcade::sound::Sound::open(&sdl)
+            .map_err(|e| eprintln!("Ton nicht verfügbar: {e}"))
+            .ok(),
         last: Instant::now(),
         dragging: false,
         cursor: None,
@@ -334,4 +367,26 @@ fn main() -> Result<()> {
         return Err(err);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restart_rewinds_traffic_but_keeps_preferences() {
+        let mut p = Play::new(false, false);
+        p.tick(0.06);
+        p.key(KeyCode::KeyR);
+        assert_eq!(p.time, 0.);
+        assert!(!p.game.auto);
+    }
+    #[test]
+    fn pause_stops_traffic_and_pedals() {
+        let mut p = Play::new(true, true);
+        p.keys.held.insert(KeyCode::KeyW);
+        p.key(KeyCode::KeyP);
+        p.tick(0.05);
+        assert_eq!(p.time, 0.);
+        assert_eq!(p.game.bus.speed, 0.);
+    }
 }

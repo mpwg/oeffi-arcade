@@ -50,5 +50,189 @@ pub fn city(route: &Route) -> Mesh {
             m.tri(xyz(a, h), xyz(b, h), roof, 0x726768);
         }
     }
+    oeffi_arcade::street::dress(&mut m, route);
+    for (i, &s) in route.at.iter().enumerate() {
+        let (p, f) = route.frame(s);
+        station(&mut m, p, f, i);
+    }
+    for &[a, b] in &route.gates {
+        barrier(&mut m, a, b, route);
+    }
     m
+}
+
+fn station(m: &mut Mesh, pos: Vec2, f: Vec2, index: usize) {
+    let u = Vec3::Y;
+    let x = xyz(f.perp(), 0.);
+    let z = xyz(f, 0.);
+    let head = f.x.atan2(-f.y);
+    let at = |side, h, d| xyz(pos, h) + side * x + z * d;
+    let p = at(2.45, 0., 3.2);
+    m.cylinder(p, p + 3.46 * u, 0.043, 10, 0x44484c);
+    m.cylinder(
+        p + 2.99 * u - z * 0.055,
+        p + 2.99 * u + z * 0.055,
+        0.44,
+        30,
+        0xdc1933,
+    );
+    m.cylinder(
+        p + 2.99 * u - z * 0.06,
+        p + 2.99 * u + z * 0.06,
+        0.364,
+        30,
+        0xfffcf6,
+    );
+    m.text(
+        p + 3.255 * u - z * 0.067 - x * 0.165,
+        x * 0.066,
+        -u * 0.071,
+        "H",
+        LIT | 0xc6001d,
+    );
+    m.cuboid(p + 2.255 * u, Vec3::new(0.82, 0.36, 0.09), head, 0xc61127);
+    m.text(
+        p + 2.39 * u - z * 0.052 - x * 0.30,
+        x * 0.035,
+        -u * 0.037,
+        "13A",
+        LIT | 0xfff8e6,
+    );
+    m.cuboid(p + 1.49 * u, Vec3::new(0.48, 0.73, 0.08), head, 0xe8eced);
+    for k in 0..15 {
+        m.cuboid(
+            p + (1.8 - 0.042 * k as f32) * u - z * 0.046,
+            Vec3::new(0.37, 0.017, 0.012),
+            head,
+            0x566879,
+        );
+    }
+    let steel = 0x343b41;
+    for d in [-5.2, -7.7, -10.2] {
+        let foot = at(4.2, 0., d);
+        m.cylinder(foot, foot + 2.54 * u, 0.045, 8, steel);
+    }
+    m.cuboid(
+        at(4.0, 2.52, -7.7),
+        Vec3::new(1.74, 0.13, 5.45),
+        head,
+        steel,
+    );
+    m.cuboid(
+        at(3.12, 2.51, -7.7),
+        Vec3::new(0.04, 0.09, 5.46),
+        head,
+        LIT | 0xfbead0,
+    );
+    m.cuboid(
+        at(4.18, 1.14, -7.7),
+        Vec3::new(0.025, 1.93, 4.96),
+        head,
+        GLASS | 0x758e97,
+    );
+    m.cuboid(
+        at(3.89, 0.49, -7.7),
+        Vec3::new(0.46, 0.1, 4.4),
+        head,
+        0xa86a3c,
+    );
+    for d in [-5.9, -9.5] {
+        m.cuboid(at(3.96, 0.21, d), Vec3::new(0.19, 0.44, 0.1), head, steel);
+    }
+    m.cuboid(
+        at(3.47, 1.32, -10.17),
+        Vec3::new(1.23, 2.2, 0.10),
+        head,
+        steel,
+    );
+    m.cuboid(
+        at(3.47, 1.32, -10.23),
+        Vec3::new(1.10, 2.04, 0.04),
+        head,
+        [0x284466, 0x8c1f37, 0x255e64][index],
+    );
+    m.text(
+        at(3.0, 1.8, -10.26),
+        x * 0.04,
+        -u * 0.07,
+        "WIEN",
+        LIT | 0xffecd4,
+    );
+    m.text(
+        at(3.0, 1.1, -10.26),
+        x * 0.046,
+        -u * 0.055,
+        "13A",
+        LIT | 0xc0ebe7,
+    );
+    for i in 0..12 {
+        let c = at(1.16, 0.021, 2.7 - i as f32 * 1.5);
+        m.prism(c, 0.045 * x, 0.45 * z, 0.012, LIT | 0xf9d066);
+    }
+    m.prism(at(0., 0.02, 2.7), 1.25 * x, 0.08 * z, 0.01, LIT | 0xf9d066);
+}
+
+fn barrier(m: &mut Mesh, a: Vec2, b: Vec2, route: &Route) {
+    let mid = (a + b) * 0.5;
+    let axis = (b - a).normalize();
+    let x = xyz(axis, 0.);
+    let n = xyz(axis.perp(), 0.);
+    let u = Vec3::Y;
+    let dir = route.frame(route.project(mid).0).1;
+    let sign = if dir.dot(axis) < 0. { -1. } else { 1. };
+    let width = a.distance(b);
+    let origin = xyz(mid, 1.02);
+    m.prism(origin, x * width * 0.5, n * 0.075, 0.96, 0x222e39);
+    for height in [-0.46, 0.46] {
+        m.prism(
+            origin + u * height,
+            x * width * 0.5,
+            n * 0.085,
+            0.04,
+            LIT | 0xfa8f20,
+        );
+    }
+    for i in 0..(width / 1.26) as usize {
+        for side in [-1., 1.] {
+            let t = origin + x * ((i as f32 + 0.65) * 1.26 - width * 0.5) + n * (side * 0.086);
+            let d = x * sign;
+            for k in [-0.37, 0.37] {
+                m.quad(
+                    t - d * 0.04,
+                    t + d * 0.30,
+                    t + u * k - d * 0.11,
+                    t + u * k - d * 0.45,
+                    LIT | 0xffb324,
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn has_light_near(m: &Mesh, p: Vec3, r: f32) -> bool {
+        m.vertices
+            .iter()
+            .any(|v| v.color >> 24 == 1 && Vec3::from(v.position).distance(p) < r)
+    }
+    #[test]
+    fn scheduled_stops_and_closed_exits_have_visible_markers() {
+        let route = Route::vienna();
+        let city = city(&route);
+        for (i, p) in route.stops.iter().enumerate() {
+            let marker = xyz(*p, 3.);
+            assert!(
+                has_light_near(&city, marker, 5.0),
+                "Halt {i} ohne Markierung"
+            );
+        }
+        for [a, b] in route.gates {
+            assert!(
+                has_light_near(&city, xyz(a.lerp(b, 0.5), 1.), 2.),
+                "Sperre bei {a} unsichtbar"
+            );
+        }
+    }
 }

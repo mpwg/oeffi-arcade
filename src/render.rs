@@ -44,6 +44,7 @@ impl Batch {
 }
 
 pub struct Renderer {
+    pub hud: crate::hud::Hud,
     pub device: Device,
     pub queue: Queue,
     pub format: TextureFormat,
@@ -58,7 +59,7 @@ pub struct Renderer {
     depth: TextureView,
     city: Batch,
     objects: Batch,
-    size: [u32; 2],
+    pub size: [u32; 2],
 }
 
 fn extent([width, height]: [u32; 2]) -> Extent3d {
@@ -218,6 +219,7 @@ impl Renderer {
         let city = Batch::new(&device, city);
         let objects = Batch::new(&device, &Mesh::default());
         Ok(Self {
+            hud: crate::hud::Hud::new(&device, format),
             device,
             queue,
             format,

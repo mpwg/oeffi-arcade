@@ -118,7 +118,8 @@ impl Pad {
             println!("Controller · {}", pad.name().unwrap_or_default());
         }
     }
-    pub fn update(&mut self, c: &mut Controls, game: &mut Game, route: &Route, dt: f32) {
+    pub fn update(&mut self, c: &mut Controls, dt: f32) -> Vec<KeyCode> {
+        let mut actions = Vec::new();
         use sdl3::event::Event;
         let mut refresh = false;
         for event in self.pump.poll_iter() {
@@ -127,7 +128,7 @@ impl Pad {
                 Event::GamepadButtonDown { button, .. } => {
                     if let Some(key) = Controls::controller_button(button) {
                         c.pad = true;
-                        c.press(key, game, route);
+                        actions.push(key);
                     }
                 }
                 _ => {}
@@ -155,6 +156,7 @@ impl Pad {
                 c.pad = true;
             }
         }
+        actions
     }
 }
 #[cfg(test)]

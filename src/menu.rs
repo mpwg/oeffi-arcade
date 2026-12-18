@@ -1,3 +1,6 @@
+mod details;
+pub use details::{Choice, Field};
+
 use crate::{
     Play, Quality,
     settings::{Scale, Settings},
@@ -11,6 +14,7 @@ pub const SCALES: [Scale; 4] = [Scale::Auto, Scale::Full, Scale::Balanced, Scale
 pub enum Page {
     #[default]
     Graphics,
+    Details,
     Help,
     Quit,
 }
@@ -21,6 +25,8 @@ pub enum Action {
     Show(Page),
     SetQuality(Quality),
     SetScale(Scale),
+    Detail(Choice),
+    ResetDetails,
     Dlss,
     Fps,
     Continue,
@@ -32,6 +38,8 @@ pub enum Action {
 pub enum Row {
     #[default]
     Quality,
+    Detail(Field),
+    ResetDetails,
     Scale,
     Dlss,
     Fps,
@@ -98,29 +106,40 @@ impl Menu {
 
     fn show(&mut self, page: Page) {
         self.page = page;
-        self.row = if page == Page::Graphics {
-            Row::Quality
-        } else {
-            Row::Continue
+        self.row = match page {
+            Page::Graphics => Row::Quality,
+            Page::Details => Row::Detail(Field::Shadow),
+            _ => Row::Continue,
         };
         self.hover = None;
         self.pressed = None;
     }
 
     fn move_row(&mut self, forward: bool) {
-        let rows = [
-            Row::Quality,
-            Row::Scale,
-            Row::Dlss,
-            Row::Fps,
-            Row::Continue,
-            Row::Quit,
-        ];
+        let rows: &[Row] = match self.page {
+            Page::Graphics => &[
+                Row::Quality,
+                Row::Scale,
+                Row::Dlss,
+                Row::Fps,
+                Row::Continue,
+                Row::Quit,
+            ],
+            Page::Details => &[
+                Row::Detail(Field::Shadow),
+                Row::Detail(Field::Mirror),
+                Row::Detail(Field::Edges),
+                Row::Detail(Field::Range),
+                Row::ResetDetails,
+                Row::Continue,
+                Row::Quit,
+            ],
+            _ => &[Row::Continue, Row::Quit],
+        };
         loop {
-            self.row = cycle(&rows, self.row, forward);
+            self.row = cycle(rows, self.row, forward);
             let visible = match self.row {
-                Row::Continue | Row::Quit => true,
-                _ if self.page != Page::Graphics => false,
+                Row::Detail(f) => f.enabled(self.settings.dlss),
                 Row::Scale => !self.settings.dlss,
                 Row::Dlss => self.dlss_available || self.settings.dlss,
                 _ => true,
@@ -137,11 +156,11 @@ impl Menu {
         match key {
             Escape if self.page == Page::Quit => Some(Action::Cancel),
             Escape | KeyP => Some(Action::Continue),
-            Tab if self.page != Page::Quit => Some(Action::Show(if self.page == Page::Graphics {
-                Page::Help
-            } else {
-                Page::Graphics
-            })),
+            Tab if self.page != Page::Quit => Some(Action::Show(cycle(
+                &[Page::Graphics, Page::Details, Page::Help],
+                self.page,
+                true,
+            ))),
             ArrowUp | ArrowDown => {
                 self.move_row(key == ArrowDown);
                 None
@@ -162,6 +181,12 @@ impl Menu {
                     ))),
                     Row::Dlss => Some(Action::Dlss),
                     Row::Fps => Some(Action::Fps),
+                    Row::Detail(f) => {
+                        let choices = f.choices();
+                        let current = choices[f.selected(self.settings.details).index()];
+                        Some(Action::Detail(cycle(choices, current, forward).0))
+                    }
+                    Row::ResetDetails => select.then_some(Action::ResetDetails),
                     _ if !select => {
                         self.row = if self.row == Row::Quit {
                             Row::Continue
@@ -230,6 +255,14 @@ impl Play {
                 m.row = Row::Quit;
             }
             Exit => m.quit = true,
+            Detail(choice) if choice.field().enabled(m.settings.dlss) => {
+                choice.apply(&mut m.settings.details);
+                m.row = Row::Detail(choice.field());
+            }
+            ResetDetails => {
+                m.settings.details = Default::default();
+                m.row = Row::Detail(Field::Shadow);
+            }
             SetQuality(q) => {
                 m.row = Row::Quality;
                 m.settings.quality = Some(q);
@@ -259,12 +292,16 @@ impl Play {
 
     pub fn menu_key(&mut self, key: KeyCode) -> bool {
         use KeyCode::*;
-        if key == F3 && self.menu.page == Page::Graphics {
+        if key == F3 && matches!(self.menu.page, Page::Graphics | Page::Details) {
+            let row = self.menu.row;
             self.activate(Action::SetQuality(cycle(
                 &PROFILES,
                 self.menu.quality(),
                 true,
             )));
+            if self.menu.page == Page::Details {
+                self.menu.row = row;
+            }
         } else if self.keys.paused {
             if matches!(key, KeyC | KeyM | KeyT) && self.menu.page != Page::Quit {
                 return false;
@@ -285,6 +322,74 @@ impl Play {
 mod tests {
     use crate::{Play, Quality, settings::Scale};
     use winit::keyboard::KeyCode::*;
+
+    #[test]
+    fn independent_choices_survive_the_quick_switch_and_reset_separately() {
+        use crate::render::{Details, Distance, Reflections, Shadows};
+        let mut p = Play::new(false, true);
+        for key in [
+            KeyP, Tab, ArrowRight, ArrowDown, ArrowLeft, ArrowDown, ArrowLeft, ArrowDown, Enter,
+        ] {
+            p.key(key);
+        }
+        let mut wanted = Details {
+            shadows: Some(Shadows::Off),
+            reflections: Some(Reflections::Full),
+            msaa: Some(true),
+            distance: Some(Distance::M80),
+        };
+        assert_eq!(p.menu.settings.details, wanted);
+        for key in [Escape, F3, KeyP, Tab, ArrowLeft] {
+            p.key(key);
+        }
+        wanted.shadows = None;
+        assert_eq!(p.menu.settings.details, wanted);
+        assert_eq!(p.menu.quality(), Quality::Tablet);
+        for key in [ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter] {
+            p.key(key);
+        }
+        assert_eq!(p.menu.settings.details, Details::default());
+        assert_eq!(p.menu.quality(), Quality::Tablet);
+        assert!(p.keys.paused);
+    }
+
+    #[test]
+    fn dlss_skips_msaa_without_destroying_its_setting() {
+        let mut p = Play::new(false, true);
+        p.menu.settings.details.msaa = Some(false);
+        p.menu.settings.dlss = true;
+        for key in [KeyP, Tab, ArrowDown, ArrowDown, ArrowRight] {
+            p.key(key);
+        }
+        assert_eq!(
+            p.menu.settings.details.distance,
+            Some(crate::render::Distance::M80)
+        );
+        assert_eq!(p.menu.settings.details.msaa, Some(false));
+    }
+
+    #[test]
+    fn touch_targets_on_details_only_affect_their_own_row() {
+        let mut p = Play::new(false, true);
+        p.key(KeyP);
+        let mut tap = |x, y| {
+            for pressed in [true, false] {
+                p.pointer([1280, 720], Some(0), glam::vec2(x, y), pressed);
+            }
+        };
+        tap(1030., 118.);
+        tap(944., 210.);
+        tap(1200., 295.);
+        tap(1150., 380.);
+        tap(945., 469.);
+        let fx = p.menu.settings.details.resolve(p.menu.quality());
+        assert_eq!(
+            (fx.shadow, fx.mirror, fx.samples, fx.distance),
+            (0, 1, 4, 80)
+        );
+        assert_eq!(p.menu.quality(), Quality::Hoch);
+        assert!(!p.menu.settings.fps && !p.menu.settings.dlss);
+    }
 
     #[test]
     fn a_tap_requires_the_same_pointer_and_the_same_visible_button() {
@@ -373,6 +478,7 @@ mod tests {
     fn help_and_quit_require_explicit_navigation() {
         let mut p = Play::new(true, true);
         p.key(Escape);
+        p.key(Tab);
         p.key(Tab);
         assert_eq!(p.menu.page, super::Page::Help);
         p.key(Tab);

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    menu::{Action, Menu, PROFILES, Page, Row, SCALES},
+    menu::{Action, Field, Menu, PROFILES, Page, Row, SCALES},
     render::Quality,
 };
 
@@ -42,8 +42,15 @@ impl Layout {
         };
         match action {
             Action::Pause => self.pause,
-            Action::Show(Page::Graphics) => segment(0, 2, 72.),
-            Action::Show(Page::Help) => segment(1, 2, 72.),
+            Action::Show(Page::Graphics) => segment(0, 3, 72.),
+            Action::Show(Page::Details) => segment(1, 3, 72.),
+            Action::Show(Page::Help) => segment(2, 3, 72.),
+            Action::Detail(c) => segment(
+                c.index(),
+                c.field().choices().len(),
+                164. + 86. * c.field() as usize as f32,
+            ),
+            Action::ResetDetails => self.rect(24., 491., 254., 50.),
             Action::SetQuality(q) => {
                 segment(PROFILES.iter().position(|v| *v == q).unwrap(), 3, 164.)
             }
@@ -77,12 +84,22 @@ impl Layout {
         }
         let common = [
             Show(Page::Graphics),
+            Show(Page::Details),
             Show(Page::Help),
             Continue,
             Show(Page::Quit),
         ];
         if let Some(action) = common.into_iter().find(|&a| over(a)) {
             return Some(action);
+        }
+        if m.page == Page::Details {
+            return Field::ALL
+                .into_iter()
+                .filter(|f| f.enabled(m.settings.dlss))
+                .flat_map(|f| f.choices())
+                .map(|&(c, _)| Detail(c))
+                .chain([ResetDetails])
+                .find(|&action| over(action));
         }
         if m.page != Page::Graphics {
             return None;
@@ -185,7 +202,14 @@ impl Options<'_> {
         };
         self.p.rect_filled(r, 9, bg);
         self.border(r, focused || hover);
-        center(self.p, r.center().x, r.center().y, label, 18., fg);
+        center(
+            self.p,
+            r.center().x,
+            r.center().y,
+            label,
+            if r.width() < 90. { 16. } else { 18. },
+            fg,
+        );
     }
     fn toggle(
         &self,
@@ -254,6 +278,9 @@ impl Options<'_> {
         self.label(
             230.,
             match m.quality() {
+                _ if s.details != Default::default() => {
+                    "Individuelle Einstellungen unter „Details“"
+                }
                 Quality::Tablet => "Weniger Details für schwächere Geräte",
                 Quality::Mittel => "Detaillierte Fassaden und einfachere Schatten",
                 Quality::Hoch => "Spiegelungen, feine Schatten und Lichtschein",
@@ -340,6 +367,86 @@ impl Options<'_> {
         );
     }
 
+    fn details(&self) {
+        let m = &self.play.menu;
+        let d = m.settings.details;
+        let fx = d.resolve(m.quality());
+        for field in Field::ALL {
+            let enabled = field.enabled(m.settings.dlss);
+            let (label, value) = match field {
+                Field::Shadow => (
+                    "Schatten",
+                    if fx.shadow == 0 {
+                        "Aus".into()
+                    } else {
+                        format!("{} × {} px", fx.shadow, fx.shadow)
+                    },
+                ),
+                Field::Mirror => (
+                    "Spiegelungen",
+                    fx.mirror_size(m.internal)
+                        .map_or_else(|| "Aus".into(), |[w, h]| format!("{w} × {h} px")),
+                ),
+                Field::Edges => (
+                    "Kantenglättung",
+                    if !enabled {
+                        "Durch DLSS geregelt"
+                    } else if fx.samples == 4 {
+                        "4× MSAA"
+                    } else {
+                        "Aus"
+                    }
+                    .to_owned(),
+                ),
+                Field::Range => ("Sichtweite", format!("{} m", fx.distance)),
+            };
+            let y = 145. + 86. * field as usize as f32;
+            self.label(y, label, 18., WHITE);
+            text(
+                self.p,
+                self.layout.card.min + vec2(WIDTH - 24., y),
+                Align2::RIGHT_CENTER,
+                value,
+                15.,
+                SOFT,
+            );
+            for &(choice, name) in field.choices() {
+                let selected = enabled && choice == field.selected(d);
+                self.choice(
+                    Action::Detail(choice),
+                    name,
+                    selected,
+                    selected && m.row == Row::Detail(field),
+                    enabled,
+                );
+            }
+        }
+        self.choice(
+            Action::ResetDetails,
+            "Details zurücksetzen",
+            false,
+            m.row == Row::ResetDetails,
+            true,
+        );
+        let corner = self.layout.card.min + vec2(WIDTH - 24., 516.);
+        text(
+            self.p,
+            corner - vec2(0., 11.),
+            Align2::RIGHT_CENTER,
+            format!("Profil {:?}", m.quality()),
+            15.,
+            SOFT,
+        );
+        text(
+            self.p,
+            corner + vec2(0., 11.),
+            Align2::RIGHT_CENTER,
+            fps(m),
+            18.,
+            TURQUOISE,
+        );
+    }
+
     fn help(&self) {
         let pad = self.play.keys.pad;
         let rows = [
@@ -417,7 +524,11 @@ impl Options<'_> {
             self.label(306., "Die aktuelle Fahrt geht dabei verloren.", 18., SOFT);
             self.label(336., "Deine Grafikoptionen bleiben erhalten.", 17., SOFT);
         } else {
-            for (page, name) in [(Page::Graphics, "Grafik"), (Page::Help, "Steuerung")] {
+            for (page, name) in [
+                (Page::Graphics, "Grafik"),
+                (Page::Details, "Details"),
+                (Page::Help, "Steuerung"),
+            ] {
                 let b = self.layout.bounds(Action::Show(page));
                 let active = m.page == page;
                 let hovered = m.hover == Some(Action::Show(page));
@@ -439,6 +550,8 @@ impl Options<'_> {
             }
             if m.page == Page::Graphics {
                 self.graphics();
+            } else if m.page == Page::Details {
+                self.details();
             } else {
                 self.help();
             }

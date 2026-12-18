@@ -43,15 +43,22 @@ pub struct Effects {
     pub distance: u32,
 }
 
+impl Effects {
+    pub fn mirror_size(self, internal: [u32; 2]) -> Option<[u32; 2]> {
+        let divisor = std::num::NonZeroU32::new(self.mirror)?;
+        Some(internal.map(|n| (n / divisor).max(1)))
+    }
+}
+
 impl Details {
     pub fn resolve(self, q: Quality) -> Effects {
         Effects {
             shadow: match self.shadows {
                 None => q.shadow(),
                 Some(Shadows::Off) => 0,
-                Some(Shadows::Low) => 768,
-                Some(Shadows::Medium) => 1280,
-                Some(Shadows::High) => 2048,
+                Some(Shadows::Low) => Quality::Tablet.shadow(),
+                Some(Shadows::Medium) => Quality::Mittel.shadow(),
+                Some(Shadows::High) => Quality::Hoch.shadow(),
             },
             mirror: match self.reflections {
                 None => {

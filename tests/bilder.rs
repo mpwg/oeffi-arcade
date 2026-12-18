@@ -29,6 +29,18 @@ fn shot(view: &str) -> Vec<u8> {
 }
 
 #[test]
+fn graphics_details_show_four_profile_choices_and_a_live_preview() {
+    let pixels = shot("details");
+    for y in [210, 296, 382, 468] {
+        let cyan = (y - 16..y + 16)
+            .flat_map(|row| (838..894).map(move |x| (row * 1280 + x) * 4))
+            .filter(|&i| pixels[i] < 100 && pixels[i + 1] > 175 && pixels[i + 2] > 200)
+            .count();
+        assert!(cyan > 900, "Profilfeld bei y={y} fehlt");
+    }
+}
+
+#[test]
 fn options_leave_the_bus_and_the_live_street_visible() {
     let standard = shot("route");
     let menu = shot("optionen");

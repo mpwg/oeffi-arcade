@@ -135,6 +135,8 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     button(Button::North, true)?;
     play.frame(Some(&mut pad), dt);
     assert!(!play.game.practice && !play.game.auto && play.keys.cockpit);
+    button(Button::RightShoulder, false)?;
+    button(Button::DPadRight, false)?;
     let raw = |v: f32, dead: f32| {
         if v == 0. {
             0.
@@ -230,7 +232,19 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     button(Button::Start, false)?;
     play.frame(Some(&mut pad), dt);
     let before = (play.game.travel, play.game.bus.pos, play.time);
-    for b in [Button::DPadLeft, Button::DPadDown, Button::South] {
+    for b in [
+        Button::DPadLeft,
+        Button::DPadDown,
+        Button::South,
+        Button::RightShoulder,
+        Button::DPadRight,
+        Button::DPadDown,
+        Button::DPadLeft,
+        Button::DPadDown,
+        Button::DPadLeft,
+        Button::DPadDown,
+        Button::South,
+    ] {
         button(b, true)?;
         play.frame(Some(&mut pad), dt);
         button(b, false)?;
@@ -239,6 +253,16 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     assert_eq!((play.game.travel, play.game.bus.pos, play.time), before);
     assert_eq!(play.menu.quality(), render::Quality::Mittel);
     assert_eq!(play.menu.settings.scale, crate::settings::Scale::Full);
+    let effects = play.menu.settings.details.resolve(play.menu.quality());
+    assert_eq!(
+        (
+            effects.shadow,
+            effects.mirror,
+            effects.samples,
+            effects.distance
+        ),
+        (0, 1, 4, 80)
+    );
     assert!(play.keys.paused && play.game.practice);
     button(Button::Start, true)?;
     button(Button::West, true)?;

@@ -295,7 +295,7 @@ impl Renderer {
             &pipes,
             &uniform,
             &sun,
-            effects.mirror,
+            effects,
             size,
             resolution.unwrap_or_else(|| quality.internal(size)),
         );
@@ -442,7 +442,7 @@ impl Renderer {
             &self.pipes,
             &self.uniform,
             &self.sun,
-            self.effects.mirror,
+            self.effects,
             self.size,
             internal,
         );
@@ -945,9 +945,26 @@ mod tests {
         draw(&mut gfx);
         assert!(gfx.dlss_active());
         assert!(gfx.internal_size()[0] < 960);
+        let custom = Details {
+            msaa: Some(true),
+            shadows: Some(Shadows::Off),
+            reflections: Some(Reflections::Quarter),
+            distance: Some(Distance::M160),
+        };
+        gfx.apply_graphics(&play.route, Quality::Hoch, true, custom);
+        draw(&mut gfx);
+        assert!(gfx.dlss_active());
+        assert_eq!(gfx.pipes.samples, 1);
+        assert_eq!(gfx.sun.texture().width(), 1);
+        assert_eq!(
+            gfx.targets.mirror.texture().width(),
+            gfx.internal_size()[0] / 4
+        );
         gfx.resize([512, 288]);
         assert!(!gfx.dlss_available());
         assert!(!gfx.dlss_active());
+        assert_eq!(gfx.pipes.samples, 4);
+        assert_eq!(gfx.effects.distance, 160);
         draw(&mut gfx);
         gfx.resize([1280, 720]);
         draw(&mut gfx);

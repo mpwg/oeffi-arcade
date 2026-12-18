@@ -29,7 +29,7 @@ impl Targets {
         p: &Passes,
         uniform: &Buffer,
         sun: &TextureView,
-        mirror_divisor: u32,
+        effects: Effects,
         size: [u32; 2],
         internal: [u32; 2],
     ) -> Self {
@@ -51,11 +51,7 @@ impl Targets {
                 TextureUsages::empty()
             },
         );
-        let small = if mirror_divisor != 0 {
-            internal.map(|x| (x / mirror_divisor).max(1))
-        } else {
-            [1, 1]
-        };
+        let small = effects.mirror_size(internal).unwrap_or([1, 1]);
         let mirror = view(small, HDR, 1, sampled);
         let mirror_depth = view(small, DEPTH, 1, TextureUsages::empty());
         let linear = device.create_sampler(&SamplerDescriptor {

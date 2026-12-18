@@ -346,7 +346,33 @@ impl App {
                     self.play.key(KeyCode::Escape);
                     println!("DLSS live umgeschaltet");
                 }
-                27 => {
+                19 => {
+                    use KeyCode::*;
+                    for key in [
+                        KeyP, Tab, ArrowRight, ArrowDown, ArrowLeft, ArrowDown, ArrowRight,
+                        ArrowDown, ArrowRight,
+                    ] {
+                        self.play.key(key);
+                    }
+                }
+                20 => {
+                    let fx = screen.applied.details.resolve(screen.gfx.quality);
+                    ensure!(
+                        (fx.shadow, fx.mirror, fx.samples, fx.distance) == (0, 1, 1, 80),
+                        "Grafikdetails nicht übernommen"
+                    );
+                    self.play.key(KeyCode::ArrowDown);
+                    self.play.key(KeyCode::Enter);
+                }
+                21 => {
+                    ensure!(
+                        screen.applied.details == Default::default(),
+                        "Profilwerte nicht wiederhergestellt"
+                    );
+                    self.play.key(KeyCode::Escape);
+                    println!("Grafikdetails live geändert");
+                }
+                30 => {
                     ensure!(
                         self.play.game.travel > 1. && self.play.keys.cockpit,
                         "Keine Bewegung im Cockpit"
@@ -354,7 +380,7 @@ impl App {
                     self.play.keys.held.clear();
                     self.play.key(KeyCode::KeyR);
                 }
-                31 => {
+                34 => {
                     ensure!(self.play.game.travel == 0., "Neustart fehlgeschlagen");
                     println!("Probefahrt beendet");
                     events.exit();
@@ -550,7 +576,10 @@ fn main() -> Result<()> {
             play.game.bus.speed = 6.;
             play.keys.pad = true;
         }
-        let preview = matches!(mode.as_str(), "optionen" | "steuerung" | "optionen-pad");
+        let preview = matches!(
+            mode.as_str(),
+            "optionen" | "details" | "steuerung" | "optionen-pad"
+        );
         let mut gfx = Renderer::for_route(
             &Gpu::new(dlss || preview),
             None,
@@ -565,6 +594,9 @@ fn main() -> Result<()> {
             play.menu.read_renderer(&gfx);
             play.key(KeyCode::KeyP);
             play.keys.pad = mode == "optionen-pad";
+            if mode == "details" || mode == "steuerung" {
+                play.key(KeyCode::Tab);
+            }
             if mode == "steuerung" {
                 play.key(KeyCode::Tab);
             }

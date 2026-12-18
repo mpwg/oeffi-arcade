@@ -35,7 +35,16 @@ struct Shop {
 }
 
 #[derive(Deserialize)]
+struct Storefront {
+    model: Model,
+    width: f32,
+    minimum: f32,
+    sign: f32,
+}
+
+#[derive(Deserialize)]
 pub(super) struct Parts {
+    fronts: BTreeMap<String, Storefront>,
     shops: Vec<Shop>,
     pub(super) panel: Model,
     awning: Model,
@@ -45,8 +54,7 @@ pub(super) struct Parts {
     rooms: Vec<Option<Model>>,
     reveals: Vec<Model>,
     sign_slot: u32,
-    windows: [Model; 3],
-    #[serde(default)]
+    windows: Vec<Model>,
     window_patterns: Vec<Vec<usize>>,
     pub(super) height: f32,
     pub(super) portal_width: f32,
@@ -78,6 +86,8 @@ fn load_parts() -> Result<Parts> {
     let data: Parts = assets::load_json("haus/bauteile.json")?;
     ensure!(
         !data.shops.is_empty()
+            && data.fronts.values().all(|f| f.width > 0. && f.minimum > 0.)
+            && !data.window_patterns.is_empty()
             && !data.rooms.is_empty()
             && !data.reveals.is_empty()
             && data.shops.iter().all(|s| s.n >= 2 && s.n <= 100)
@@ -235,16 +245,11 @@ impl Front<'_> {
         let data = parts();
         let style = &self.style.facade;
         let width = self.width / bays as f32;
-        let variant = if level > 0 || id.is_multiple_of(5) {
-            0
-        } else {
-            1 + id % 2
-        };
-        let pattern = data.window_patterns.get(variant);
+        let pattern = &data.window_patterns[id % data.window_patterns.len()];
         let span = width * style.sill_width_ratio / data.window_width;
         for i in 0..bays {
             let x = (i as f32 + 0.5) * width - self.width * 0.5;
-            let index = pattern.map_or(variant, |p| window_index(p, i, bays));
+            let index = window_index(pattern, i, bays);
             data.windows[index].place_tinted(
                 m,
                 self.transform(x, y, span, step / data.window_height),
@@ -278,6 +283,7 @@ impl Front<'_> {
                 clear: false,
             },
             self.style.shops.pick(id),
+            None,
         );
     }
 
@@ -292,7 +298,7 @@ impl Front<'_> {
         };
         let store = self.style.shops.pick(id);
         if self.width < portal.min_front_m {
-            self.business(m, floor, store);
+            self.business(m, floor, store, None);
             return;
         }
         let side = if id % 6 < 3 { -1. } else { 1. };
@@ -313,10 +319,10 @@ impl Front<'_> {
             width: self.width - w,
             ..*self
         };
-        shop.business(m, floor, store);
+        shop.business(m, floor, store, None);
     }
 
-    pub(super) fn business(&self, m: &mut Mesh, floor: Floor, shop: &Tenant) {
+    pub(super) fn business(&self, m: &mut Mesh, floor: Floor, shop: &Tenant, source: Option<&str>) {
         let Floor {
             height: h,
             seed: id,
@@ -342,6 +348,16 @@ impl Front<'_> {
         } else {
             shop.color.0
         };
+        if let Some(front) = source
+            .and_then(|s| data.fronts.get(s))
+            .filter(|f| !light && self.width >= f.minimum)
+        {
+            front
+                .model
+                .place(m, self.transform(0., 0., self.width / front.width, sy));
+            self.letters(m, shop, id, front.sign * sy, sy, false);
+            return;
+        }
         model.place_tinted(
             m,
             self.transform(0., 0., sx, sy),

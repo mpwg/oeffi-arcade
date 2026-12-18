@@ -288,7 +288,7 @@
     {"until": 1.0,"source": "node/1467238436/history/14","shop": {"name": "Vello Bike","display": "products","color": "#333d49","awning": false,"lettering": "gold"}}
   ]},
   {"edge": [[-6.08,16.4],[-6.93,0.21]], "units": [
-    {"until": 0.66,"source": "node/1467238456/history/13","shop": {"name": "Mastnak","display": "books","color": "#394537","awning": false,"lettering": "gold"}},
+    {"until": 0.66,"source": "node/1467238456/history/13","shop": {"name": "Mastnak","display": "books","color": "#c52932","awning": false,"lettering": "ivory"}},
     {"until": 1.0,"source": "node/7499502523/history/8","shop": {"name": "Eisfuchs","display": "cafe","color": "#33373d","awning": true,"lettering": "gold"}}
   ]},
   {"edge": [[8.11,-3.54],[9.49,31.13]], "units": [
@@ -403,10 +403,10 @@
   {"edge": [[57.69,281.41],[63.49,296.33]], "units": [
     {"until": 0.1874},
     {"until": 0.6778,"source": "node/1467262898/history/6","shop": {"name": "Hair & Nail","display": "products","color": "#bd8538","awning": false,"lettering": "ivory"}},
-    {"until": 1.0,"source": "node/1467262888/history/5","shop": {"name": "Stehcafe & Teekontor","display": "cafe","color": "#543127","awning": true,"lettering": "gold"}}
+    {"until": 1.0,"source": "node/1467262888/history/5","shop": {"name": "Stehcafe & Teekontor","display": "cafe","color": "#543127","awning": true,"lettering": "ivory"}}
   ]},
   {"edge": [[50.09,303.41],[44.38,288.89]], "units": [
-    {"until": 0.8141,"source": "node/1460955893/history/11","shop": {"name": "Blue Tomato","display": "fashion","color": "#252829","awning": false,"lettering": "ivory"}},
+    {"until": 0.8141,"source": "node/1460955893/history/11","shop": {"name": "Blue Tomato","display": "fashion","color": "#efedea","awning": false,"lettering": "ink"}},
     {"until": 1.0}
   ]},
   {"edge": [[53.82,312.57],[50.09,303.41]], "units": [

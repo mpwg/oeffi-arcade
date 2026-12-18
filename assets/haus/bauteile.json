@@ -41,12 +41,27 @@
       0,
       1,
       0
+    ],
+    [
+      3,
+      0,
+      3
+    ],
+    [
+      4
+    ],
+    [
+      2,
+      3,
+      1
     ]
   ],
   "windows": [
     "haus/fenster-0.mesh",
     "haus/fenster-1.mesh",
-    "haus/fenster-2.mesh"
+    "haus/fenster-2.mesh",
+    "haus/stock-0.mesh",
+    "haus/stock-1.mesh"
   ],
   "shops": [
     {
@@ -143,6 +158,50 @@
       "color": 25685980,
       "lean": 0.19,
       "tracking": 48
+    }
+  },
+  "fronts": {
+    "node/1467238456/history/13": {
+      "model": "haus/papier.mesh",
+      "width": 10.7,
+      "minimum": 6.42,
+      "sign": 3.44
+    },
+    "node/1460955715/history/12": {
+      "model": "haus/brot.mesh",
+      "width": 5.5,
+      "minimum": 3.3,
+      "sign": 3.44
+    },
+    "node/4793224954/history/7": {
+      "model": "haus/turek.mesh",
+      "width": 17.2,
+      "minimum": 10.32,
+      "sign": 3.44
+    },
+    "node/4793224955/history/9": {
+      "model": "haus/uhrenhaus.mesh",
+      "width": 13.6,
+      "minimum": 8.16,
+      "sign": 3.44
+    },
+    "node/1467262898/history/6": {
+      "model": "haus/salon.mesh",
+      "width": 7.9,
+      "minimum": 4.74,
+      "sign": 3.44
+    },
+    "node/1467262888/history/5": {
+      "model": "haus/tee.mesh",
+      "width": 5.1,
+      "minimum": 3.06,
+      "sign": 3.44
+    },
+    "node/1460955893/history/11": {
+      "model": "haus/boards.mesh",
+      "width": 12.6,
+      "minimum": 7.56,
+      "sign": 3.44
     }
   }
 }

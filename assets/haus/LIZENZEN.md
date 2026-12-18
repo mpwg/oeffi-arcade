@@ -36,3 +36,7 @@ Datenquelle: Stadt Wien – data.wien.gv.at. Die beiden dargestellten Straßenba
 ## Eigene Gestaltung
 
 Die [Fassadenbauteile](bauteile.json), ihre Farbzuordnung und alle `.mesh`-Modelle in diesem Verzeichnis sind eigene Arbeiten von Öffi Arcade unter AGPL-3.0-or-later. Dazu gehören die vertieften Auslagen mit warmen Laibungen und Oberlichtern, Gebäckregale, Kaffeehaustische, Kleiderständer und Uhren sowie die geöffneten Fenster, Rollos und Vorhänge. Das vorhandene eigene Hausportal wurde mit einem beleuchteten Oberlicht, einem Klingelbrett und einem Briefschlitz ergänzt. Sie werden an den Hausfronten der beiden Spielkarten eingesetzt. Zu den Gebäudeankern und den übrigen Paketbestandteilen siehe [Lizenzen des Spiels](../LIZENZEN.md).
+
+## Einzelportale und Obergeschosse
+
+Die Mitwirkenden von Öffi Arcade haben papier, brot, turek, uhrenhaus, salon, tee und boards als eigene Meshes für sieben Wiener Geschäftslokale modelliert. stock-0 und stock-1 erweitern das eigene Grundfenster um Giebel und Läden. Modelle und Gestaltung in bauteile.json stehen unter AGPL-3.0-or-later. Die Standortzuordnung folgt den oben genannten OSM-Einträgen, die Farbangaben in lokale.json wurden angepasst. Orientierung für die Farbgebung boten [Mastnak im Kurier](https://kurier.at/chronik/wien/wiener-traditionsgeschaeft-mastnak-und-der-elefant-im-papierladen/401812456) und [Blue Tomato in Mein Kaufstadt Wien](https://meinkaufstadt.wien/unternehmen/674dddb0245cc39864daae7e/blue-tomato). Waren, Einteilung und Maße sind frei gestaltet.

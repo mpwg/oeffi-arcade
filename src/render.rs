@@ -1017,6 +1017,10 @@ mod tests {
         };
         let full = gfx.city.count;
         let detailed_vertices = gfx.city.vertices.clone();
+        // Der erste Frame initialisiert HUD und Grafikpipelines. Auch ohne
+        // Profilwechsel kann er auf Metal um eine Farbstufe abweichen.
+        // Auf beiden Seiten den zweiten Frame weiterhin bytegenau prüfen.
+        draw(&mut gfx);
         let initial = draw(&mut gfx);
         gfx.apply_graphics(&play.route, Quality::Mittel, false, Details::default());
         assert_eq!(gfx.internal_size(), [704, 396]);
@@ -1043,6 +1047,7 @@ mod tests {
                 "Beim Zurückwechseln am PC soll der vorhandene Stadtpuffer wiederverwendet werden"
             );
         }
+        draw(&mut gfx);
         assert!(
             draw(&mut gfx) == initial,
             "Profil Hoch nicht wiederhergestellt"

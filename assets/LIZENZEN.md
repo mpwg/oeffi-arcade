@@ -45,3 +45,9 @@ Die Wiedergabe der Gebäudedetails ist eine Annäherung. Das Foto zeigt auch and
 ## Bildrecherche entlang der Linie
 
 Die [Übersicht der 18 Halte und ihrer Verbindungen](STRECKENBILDER.md) nennt Urheber, Jahre, Lizenzen und offene Perspektiven. Das [Straßenbild der Neubaugasse](https://commons.wikimedia.org/wiki/File:Wien_07_Neubaugasse_013.jpg) von Gugerell, 13. März 2020, CC0 1.0, diente der Orientierung bei Erdgeschossen und Markisen. Die Baustelle zeigt einen früheren Zustand vor Abschluss der [Umgestaltung zur Begegnungszone](https://www.wien.gv.at/stadtplanung/begegnungszone-neubaugasse). Aus den nur als Vorlagen bezeichneten Bildern und den Stadtpanoramen sind keine Bilddaten im Paket enthalten.
+
+## Ultra auf dem Mac
+
+Die Mitwirkenden an Öffi Arcade haben die folgenden Ergänzungen für dieses Spiel erstellt und stellen sie unter AGPL-3.0-or-later bereit. Es wurden keine fremden Inhalte hinzugefügt.
+
+- `bus/lamellen.mesh` und `bus/wischer.mesh` sind eigene Dreieckslisten für Kühlgitter, Befestigungen, Positionsleuchten und Scheibenwischer. `bus/modell.json` ordnet sie dem Nachläufer und dem Fahrerplatz zu.

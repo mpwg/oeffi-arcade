@@ -306,3 +306,20 @@ fn in_a_tight_turn_door_leaves_swing_into_their_own_body() {
     }
     assert!(hits.into_iter().all(|open| open));
 }
+
+#[test]
+fn fine_meshes_follow_their_parent_in_both_views() {
+    let mut bus = Bus::new(Vec2::ZERO, 0.);
+    for cockpit in [false, true] {
+        let mut a = Mesh::default();
+        draw_fine(&mut a, &bus, cockpit);
+        assert!(!a.vertices.is_empty());
+        bus.pos.x += 10.;
+        let mut b = Mesh::default();
+        draw_fine(&mut b, &bus, cockpit);
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        for (u, v) in a.vertices.iter().zip(b.vertices) {
+            assert!((v.position[0] - u.position[0] - 10.).abs() < 1e-4);
+        }
+    }
+}

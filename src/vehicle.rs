@@ -55,6 +55,7 @@ struct Display {
 #[serde(deny_unknown_fields)]
 struct Part {
     mesh: Model,
+    fine: Option<Model>,
     mount: Mount,
     view: View,
     #[serde(default)]
@@ -140,6 +141,22 @@ pub fn draw(m: &mut Mesh, bus: &Bus, door: f32, cockpit: bool, brake: bool, trav
     rig()
         .expect("Busmodell vor der Fahrt prüfen")
         .draw(m, bus, door, cockpit, brake, travel);
+}
+
+pub fn draw_fine(m: &mut Mesh, bus: &Bus, cockpit: bool) {
+    let rig = rig().expect("Busmodell vor der Fahrt prüfen");
+    let front = frame(bus.pos, bus.heading);
+    let rear = frame(bus.joint(), bus.rear_heading);
+    for part in &rig.parts {
+        if let Some(model) = &part.fine
+            && (part.view == View::Both || (part.view == View::Cockpit) == cockpit)
+        {
+            model.place(
+                m,
+                rig.dimensions.mount(part.mount, front, rear) * Mat4::from_translation(part.offset),
+            );
+        }
+    }
 }
 
 impl Rig {

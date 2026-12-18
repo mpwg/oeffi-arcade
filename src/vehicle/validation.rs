@@ -41,6 +41,10 @@ impl Rig {
 
         let mut doors = [false; drive::DOORS.len()];
         for (i, part) in self.parts.iter().enumerate() {
+            ensure!(
+                part.fine.is_none() || (part.show_if.is_none() && part.rotations.is_empty()),
+                "Zusatzgeometrie benötigt einen festen Träger"
+            );
             ensure!(part.offset.is_finite(), "Ungültiger Versatz an Teil {i}");
             for r in &part.rotations {
                 ensure!(

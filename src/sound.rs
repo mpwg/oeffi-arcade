@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Synthetische Fahrtgeräusche für die beiden Stereokanäle.
 use crate::game::Game;
 

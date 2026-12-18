@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Standortbezogene Details im Korridor des 13A. Quellen in assets/QUELLEN.md.
 use crate::{
     mesh::{LIT, Mesh, xyz},

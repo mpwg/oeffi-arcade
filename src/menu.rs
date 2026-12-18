@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 mod details;
 pub use details::{Choice, Field};
 

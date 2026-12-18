@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use oeffi_arcade::{
     game::{Game, Input},
     route::Route,

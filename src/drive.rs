@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Gelenkbus in der Kartenebene. X zeigt nach Osten, Y nach Süden.
 //! Winkel laufen von Norden im Uhrzeigersinn, Entfernungen in Metern.
 

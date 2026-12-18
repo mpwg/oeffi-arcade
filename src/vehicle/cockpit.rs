@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Fahrerplatz. Das Glas der Außensicht ist opak. Hier bleiben die Scheiben frei.
 use super::{
     ALLOY, AMBER, BLACK, Bus, DRIVER, Frame, LIT, METAL, Mesh, PI, Panel, TAU, TRIM, Vec3, disc,

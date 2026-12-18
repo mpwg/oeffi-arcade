@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use serde::Deserialize;
 
 pub(super) const SOURCE: &str = include_str!("../../assets/architektur.json");

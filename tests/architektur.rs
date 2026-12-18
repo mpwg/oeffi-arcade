@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Ein eigenes Verzeichnis pro Versuch, damit auch die Suche nach einer
 //! unaufgeforderten architektur.json im Arbeitsverzeichnis auffällt.
 use std::{

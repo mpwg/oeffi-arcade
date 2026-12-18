@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Geprüfte, unindizierte Dreieckslisten. Das Dateiformat verwendet Little Endian.
 use crate::{
     assets,

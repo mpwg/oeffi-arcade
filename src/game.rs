@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Ablauf und Wertung der Fahrt auf dem 13A.
 
 use crate::{

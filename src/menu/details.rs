@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use crate::render::{Details, Distance, Reflections, Shadows};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

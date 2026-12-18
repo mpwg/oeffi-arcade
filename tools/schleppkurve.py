@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Schleppkurve eines 18-m-Gelenkbusses entlang der Vorderachslinie."""
 
 from math import hypot

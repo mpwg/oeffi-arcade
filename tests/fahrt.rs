@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Die Probefahrt verwendet ausschließlich die normalen Pedal-, Lenk- und Türbefehle.
 use oeffi_arcade::{
     game::{Game, Input},

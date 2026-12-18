@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Fahrtablauf und Wertung unabhängig von der Lenkung.
 use oeffi_arcade::{
     drive::Bus,

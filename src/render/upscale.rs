@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Optionaler Zugang zum NVIDIA-SDK über die sichere Schnittstelle von dlss_wgpu.
 use anyhow::Result;
 use dlss_wgpu::{

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Articulated city bus. All dimensions below are in metres, relative to the
 //! steering axle for the front part and to the turntable for the trailer.
 

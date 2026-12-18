@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use super::{Front, GLASS, LIT, Mesh, Vec3, style::Goods};
 
 impl Front<'_> {

@@ -158,3 +158,7 @@ Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwisch
 ```sh
 OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1920x1080 cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
 ```
+
+## Lizenz
+
+Öffi Arcade steht unter der [GNU GPL Version 3 oder höher](LICENSE) (`GPL-3.0-or-later`). Für Modelle, Fotos, Texturen und Karten beachte die [Asset-Lizenzen und Urheberangaben](assets/LIZENZEN.md).

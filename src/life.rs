@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Wartende, Fahrgastwechsel und Straßenverkehr auf dem 13A.
 
 use crate::{

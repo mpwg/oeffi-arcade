@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use crate::{
     menu::{Action, Field, Menu, PROFILES, Page, Row, SCALES},

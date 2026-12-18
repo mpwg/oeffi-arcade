@@ -1,7 +1,9 @@
+pub mod assets;
 pub mod drive;
 pub mod game;
 pub mod life;
 pub mod mesh;
+pub mod model;
 pub mod route;
 pub mod sound;
 pub mod street;

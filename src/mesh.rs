@@ -13,9 +13,9 @@ const VEHICLE_SHADOW: u32 = 14 << 24;
 #[repr(C)]
 pub struct Vertex {
     pub position: [f32; 3],
-    normal: [f32; 3],
+    pub normal: [f32; 3],
     pub color: u32,
-    uv: [f32; 2],
+    pub uv: [f32; 2],
 }
 
 #[derive(Default)]

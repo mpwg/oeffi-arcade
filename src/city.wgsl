@@ -51,8 +51,14 @@ fn noise(p:vec2f)->f32{
     let u=smoothstep(vec2f(0.),vec2f(1.),fract(p));
     return mix(mix(hash(b),hash(b+vec2f(1.,0.)),u.x),mix(hash(b+vec2f(0.,1.)),hash(b+1.),u.x),u.y);
 }
+// Explizite Stufen beziehen sich auf das 1024er Original mit elf Stufen.
+// Beim verkleinerten Atlas dieselbe Filterbreite in der Welt beibehalten.
+fn atlas_level(level:f32)->f32 {
+    return max(0.,level + f32(textureNumLevels(atlas)) - 11.);
+}
+
 fn leaf_mask(uv:vec2f,p:vec3f)->f32{
-    return textureSampleLevel(atlas,tiles,uv,7,1.).a-.49;
+    return textureSampleLevel(atlas,tiles,uv,7,atlas_level(1.)).a-.49;
 }
 fn sky_color(dir:vec3f)->vec3f{
     let h=clamp(dir.y,0.,1.);
@@ -127,7 +133,7 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
     let mark=q*vec2f(1.,.51);
     if max(mark.x,mark.y)<1.45 {
         let mip=clamp(log2(max(.01,distance_to_eye)*.68),0.,8.);
-        coverage=max(coverage,textureSampleLevel(atlas,tiles,mark/2.9+.5,8,mip).a);
+        coverage=max(coverage,textureSampleLevel(atlas,tiles,mark/2.9+.5,8,atlas_level(mip)).a);
     }
     return mix(road,paint,max(band,coverage));
 }

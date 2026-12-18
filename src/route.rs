@@ -114,7 +114,10 @@ mod tests {
             for t in 0..=10 {
                 let p = a.lerp(b, t as f32 / 10.);
                 let (s, _) = v.project(p);
-                assert!(v.frame(s.min(v.at[2])).0.distance(p) > 3., "Fahrspur blockiert bei {p}");
+                assert!(
+                    v.frame(s.min(v.at[2])).0.distance(p) > 3.,
+                    "Fahrspur blockiert bei {p}"
+                );
             }
         }
     }

@@ -4,6 +4,9 @@
 //!
 //! OEFFI_STATION_CAPTURES=/tmp/oeffi-halte cargo test --release --locked \
 //!     --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
+//!
+//! Für Stationsbilder und Film wählen OEFFI_STORY=42 und OEFFI_MANUAL_DOORS=1
+//! eine feste zweite Besetzung und manuelle Türbefehle der Probefahrt.
 
 use crate::{
     Play,
@@ -138,6 +141,32 @@ fn reference_drive() -> Result<()> {
     Ok(())
 }
 
+fn capture_play() -> Result<Play> {
+    let manual = env::var_os("OEFFI_MANUAL_DOORS");
+    let story = env::var_os("OEFFI_STORY");
+    capture_settings(manual.as_deref(), story.as_deref())
+}
+
+fn capture_settings(
+    manual: Option<&std::ffi::OsStr>,
+    story: Option<&std::ffi::OsStr>,
+) -> Result<Play> {
+    let auto = match manual.map(|s| s.to_string_lossy()).as_deref() {
+        None | Some("0") => true,
+        Some("1") => false,
+        _ => bail!("OEFFI_MANUAL_DOORS erwartet 0 oder 1"),
+    };
+    let mut play = Play::line(false, auto);
+    if let Some(seed) = story {
+        let seed = seed
+            .to_string_lossy()
+            .parse()
+            .context("OEFFI_STORY erwartet eine ganze Zahl ab 0")?;
+        play.stories = oeffi_arcade::life::Stories::new(&play.route, &play.game, seed);
+    }
+    Ok(play)
+}
+
 #[test]
 #[ignore = "fotografiert Anfahrt und Fahrgastwechsel an allen 18 Halten mit der GPU"]
 fn station_captures() -> Result<()> {
@@ -147,14 +176,7 @@ fn station_captures() -> Result<()> {
         .context("OEFFI_STATION_CAPTURES muss ein Zielverzeichnis angeben")?;
     std::fs::create_dir_all(&dir)?;
 
-    let mut play = Play::line(false, true);
-    if let Some(seed) = env::var_os("OEFFI_STORY") {
-        let seed = seed
-            .to_string_lossy()
-            .parse()
-            .context("OEFFI_STORY erwartet eine ganze Zahl ab 0")?;
-        play.stories = oeffi_arcade::life::Stories::new(&play.route, &play.game, seed);
-    }
+    let mut play = capture_play()?;
     let stretches = env::var_os("OEFFI_STRETCHES").is_some();
     assert_eq!(play.route.at.len(), 18);
     // Jede Ansicht ist ein Einzelbild ohne temporale Rekonstruktion.
@@ -166,7 +188,7 @@ fn station_captures() -> Result<()> {
     );
     let image = gfx.canvas();
     let view = image.create_view(&Default::default());
-    let mut capture = |play: &mut Play, phase: &str| -> Result<()> {
+    station_views(&mut play, stretches, |play, phase| {
         let stop = play.game.next;
         println!(
             "{:02} · {} · {phase} · {:.2} m",
@@ -185,38 +207,71 @@ fn station_captures() -> Result<()> {
             )?;
         }
         Ok(())
-    };
+    })
+}
 
+fn station_views(
+    play: &mut Play,
+    stretches: bool,
+    mut capture: impl FnMut(&mut Play, &str) -> Result<()>,
+) -> Result<()> {
     for stop in 0..play.route.at.len() {
         if stretches && stop > 0 {
             let middle = (play.route.at[stop - 1] + play.route.at[stop]) * 0.5;
             while play.route.project(play.game.bus.pos).0 < middle {
-                advance(&mut play);
+                advance(play);
             }
             assert_eq!(play.game.next, stop);
-            capture(&mut play, "strecke")?;
+            capture(play, "strecke")?;
         }
         // Am ersten Halt beginnt die Fahrt bereits in der Haltezone.
         let target = play.route.at[stop] - 25.;
         while play.route.project(play.game.bus.pos).0 < target {
-            advance(&mut play);
+            advance(play);
         }
         assert_eq!(play.game.next, stop);
         assert!(play.game.boarding().is_none());
-        capture(&mut play, "anfahrt")?;
+        capture(play, "anfahrt")?;
 
         // Auch am Hauptbahnhof vor dem Schließen der Türen aufnehmen.
         while play.game.next == stop && play.game.boarding().is_none_or(|t| t < 0.5) {
-            advance(&mut play);
+            advance(play);
         }
         assert_eq!(play.game.next, stop, "Halt {} verpasst", stop + 1);
         assert_eq!(play.game.door, 1.);
-        capture(&mut play, "halt")?;
+        capture(play, "halt")?;
     }
     while !play.game.finished {
-        advance(&mut play);
+        advance(play);
     }
     assert_eq!(play.game.done, [true; 18]);
+    Ok(())
+}
+
+#[test]
+fn station_views_include_every_exchange_in_both_door_modes() -> Result<()> {
+    for (manual, story) in [("0", Some("42".as_ref())), ("1", None)] {
+        let mut play = capture_settings(Some(manual.as_ref()), story)?;
+        assert_eq!(play.game.auto, manual == "0");
+        let mut served = 0;
+        station_views(&mut play, true, |play, phase| {
+            assert_eq!(play.game.next, served);
+            if phase == "halt" {
+                assert!(
+                    play.game
+                        .boarding()
+                        .is_some_and(|t| (0.50..0.51).contains(&t))
+                );
+                assert_eq!(play.game.door, 1.);
+                served += 1;
+            } else {
+                assert_eq!(play.game.door, 0.);
+            }
+            Ok(())
+        })?;
+        assert_eq!(served, 18);
+        assert_eq!(play.game.door, 0.);
+    }
     Ok(())
 }
 
@@ -246,59 +301,98 @@ fn report(name: &str, ms: &mut [f64]) {
     );
 }
 
-// In gleicher Reihenfolge und mit exakt 30 Bildern pro Spielsekunde.
-// Die Simulation läuft zwischen den Ausschnitten ohne Zeitsprung weiter.
 #[test]
-#[ignore = "zeichnet fünf Abschnitte einer vollständigen Fahrt mit der GPU auf"]
+#[ignore = "zeichnet sechs Abschnitte einer vollständigen Fahrt mit der GPU auf"]
 fn neighbourhoods() -> Result<()> {
     let dir = env::var_os("OEFFI_FRAMES")
         .filter(|s| !s.is_empty())
         .map(std::path::PathBuf::from)
         .context("OEFFI_FRAMES muss ein Zielverzeichnis angeben")?;
     std::fs::create_dir_all(&dir)?;
-    let mut play = Play::line(false, true);
+    let mut play = capture_play()?;
     let gpu = Gpu::new(false);
     let mut gfx = Renderer::for_route(&gpu, None, [1280, 720], &play.route, Some(Quality::Hoch))?;
     let image = gfx.canvas();
     let view = image.create_view(&Default::default());
+    film(&mut play, |play, frame| {
+        let path = dir.join(format!("{frame:04}.png"));
+        let encoder = play.draw(&mut gfx, &view);
+        gfx.save(
+            encoder,
+            &image,
+            path.to_str().context("Ungültiger Aufnahmepfad")?,
+        )
+    })
+}
+
+// Exakt 30 Bilder pro Spielsekunde. Die Simulation läuft zwischen den
+// Ausschnitten ohne Zeitsprung weiter. Positive Offsets betreffen Abfahrten.
+fn film(play: &mut Play, mut capture: impl FnMut(&mut Play, usize) -> Result<()>) -> Result<()> {
     let mut frame = 0;
-    for (stop, distance, cockpit) in [
+    for (stop, offset, cockpit) in [
         (0, 0., false),
-        (6, 6., false),
-        (9, 18., true),
-        (12, 22., false),
-        (17, 10., false),
+        (1, 3., true),
+        (6, -6., false),
+        (9, -18., true),
+        (12, -22., false),
+        (17, -10., false),
     ] {
-        let start = play.route.at[stop] - distance;
+        let start = play.route.at[stop] + offset;
         while play.route.project(play.game.bus.pos).0 < start && stop != 0 {
-            advance(&mut play);
+            advance(play);
         }
-        assert_eq!(play.game.next, stop);
+        assert_eq!(play.game.next, stop + usize::from(offset > 0.));
         play.keys.cockpit = cockpit;
         println!(
             "{} · {frame} · {:.2} m",
             play.route.names[stop], play.game.travel
         );
         for _ in 0..120 {
-            let path = dir.join(format!("{frame:04}.png"));
-            let encoder = play.draw(&mut gfx, &view);
-            gfx.save(
-                encoder,
-                &image,
-                path.to_str().context("Ungültiger Aufnahmepfad")?,
-            )?;
+            capture(play, frame)?;
             frame += 1;
             for _ in 0..2 {
                 if !play.game.finished {
-                    advance(&mut play);
+                    advance(play);
                 }
             }
         }
     }
     while !play.game.finished {
-        advance(&mut play);
+        advance(play);
     }
     assert_eq!(play.game.done, [true; 18]);
     assert_eq!(play.game.combo, 37);
+    Ok(())
+}
+
+#[test]
+fn film_crosses_both_tracks_after_serving_laudongasse_in_both_door_modes() -> Result<()> {
+    for (manual, story) in [(None, None), (Some("1".as_ref()), Some("42".as_ref()))] {
+        let mut play = capture_settings(manual, story)?;
+        assert_eq!(play.game.auto, manual.is_none());
+        let mut frames = 0;
+        film(&mut play, |play, frame| {
+            assert_eq!(frame, frames);
+            frames += 1;
+            if (120..240).contains(&frame) {
+                assert!(play.keys.cockpit && play.game.done[1]);
+                assert_eq!(play.game.next, 2);
+                assert_eq!(play.game.door, 0.);
+                let offset = play.route.project(play.game.bus.pos).0 - play.route.at[1];
+                if frame == 120 {
+                    assert!((3.0..3.2).contains(&offset) && play.game.bus.speed > 0.);
+                }
+                if frame == 239 {
+                    // Die vier Schienen liegen rund 22 m nach dem Haltepunkt.
+                    assert!(
+                        offset > 26.,
+                        "Gleise bei {offset:.2} m noch nicht überquert"
+                    );
+                }
+            }
+            Ok(())
+        })?;
+        assert_eq!(frames, 720);
+    }
     Ok(())
 }

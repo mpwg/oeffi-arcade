@@ -66,6 +66,8 @@ struct Locations {
     #[serde(default)]
     common: Vec<Placement>,
     extra: Vec<Placement>,
+    #[serde(default)]
+    spans: Vec<Placement>,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +126,7 @@ impl Scene {
             .flatten()
             .chain(&locations.common)
             .chain(&locations.extra)
+            .chain(&locations.spans)
         {
             ensure!(
                 item.at.is_finite() && item.yaw.is_finite() && !item.parts.is_empty(),
@@ -287,7 +290,7 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
         item.place(mesh, models, Mat4::IDENTITY);
     }
     if route.is_full() {
-        for item in &locations.extra {
+        for item in locations.extra.iter().chain(&locations.spans) {
             item.place(mesh, models, Mat4::IDENTITY);
         }
     }
@@ -347,6 +350,66 @@ pub fn barrier(mesh: &mut Mesh, a: Vec2, b: Vec2, route: &Route) {
 mod tests {
     use super::*;
     use crate::mesh::LIT;
+
+    #[test]
+    fn four_tram_crossings_have_two_tracks_and_overhead_clearance() {
+        let route = Route::full();
+        let mut mesh = Mesh::default();
+        dress_light(&mut mesh, &route);
+        let scene = scene();
+        for item in &scene.locations.spans {
+            let mut span = Mesh::default();
+            item.place(&mut span, &scene.models, Mat4::IDENTITY);
+            for tri in span.vertices.as_chunks::<3>().0 {
+                assert!(
+                    tri.iter().all(|v| v.position[1] < 0.15)
+                        || tri.iter().all(|v| v.position[1] > 5.2),
+                    "Hindernis bei {}",
+                    item.at
+                );
+            }
+        }
+        for (index, location) in [(1, 22.), (2, 17.), (3, 26.), (13, 27.)] {
+            let (center, forward) = route.frame(route.at[index] + location);
+            let mut hits = [Vec::new(), Vec::new()];
+            for tri in mesh.vertices.as_chunks::<3>().0 {
+                let [x, h, z] = tri[0].position;
+                let wire = (5.2..6.3).contains(&h);
+                if (!wire && (tri[0].color >> 24 != 10 || !(0.001..0.02).contains(&h)))
+                    || center.distance(Vec2::new(x, z)) > 55.
+                {
+                    continue;
+                }
+                // Schnitt der Fahrlinie mit allen vier Schienenköpfen und den Fahrdrähten.
+                let points = tri.map(|v| Vec2::new(v.position[0], v.position[2]) - center);
+                for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
+                    let u = a.perp_dot(forward);
+                    let v = b.perp_dot(forward);
+                    if (u > 0.) != (v > 0.) {
+                        let at = a.lerp(*b, u / (u - v)).dot(forward);
+                        if at.abs() < 5. {
+                            hits[usize::from(wire)].push(at);
+                        }
+                    }
+                }
+            }
+            for (values, expected) in hits.iter_mut().zip([4, 2]) {
+                values.sort_by(f32::total_cmp);
+                values.dedup_by(|a, b| (*a - *b).abs() < 0.2);
+                assert_eq!(
+                    values.len(),
+                    expected,
+                    "{} bei {:?}",
+                    route.names[index],
+                    values
+                );
+            }
+            for (pair, wire) in hits[0].as_chunks::<2>().0.iter().zip(&hits[1]) {
+                assert!((1.4..1.7).contains(&(pair[1] - pair[0])));
+                assert!(((pair[0] + pair[1]) * 0.5 - wire).abs() < 0.3);
+            }
+        }
+    }
 
     #[test]
     fn stations_and_construction_sites_leave_the_road_clear() {

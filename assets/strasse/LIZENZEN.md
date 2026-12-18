@@ -54,3 +54,16 @@ Die Platzierungen sind an die Straßenbreiten, Gebäudeflächen und freien Wege 
 - Bei der Pilgramgasse markiert der grüne Linienhinweis den [Zugang zur U4](https://www.openstreetmap.org/node/653143739). Der Zaun an der Rechten Wienzeile gehört zur künftigen U2. Die [Wiener Linien](https://www.wienerlinien.at/u2xu5/stationen/pilgramgasse) beschreiben den Ausbau, der [Umgebungsplan der WKO Wien](https://www.wko.at/wien/verkehr-betriebsstandort/umgebungsplan-u2-u4-pilgramgasse.pdf) zeigt den räumlichen Zusammenhang.
 
 Die Baustellen zeigen typische Arbeiten für die betreffende Phase. Zaunverlauf, Geräte, Aushänge und Wegweiser wurden für das Spiel platziert und sind keine vermessene Bestandsaufnahme.
+
+## Straßenbahngleise und Fahrdrähte
+
+Die Modelle enthalten jeweils zwei Gleise mit Rillen, metallischen Schienenköpfen, zwei Fahrdrähten sowie Querverspannungen mit Isolatoren. Alle Modellteile und Materialien sind eigene Entwürfe der Mitwirkenden an Öffi Arcade unter AGPL-3.0-or-later. Die kartierten Gleisachsen und die Spurweite von 1.435 mm stammen von © [OpenStreetMap-Mitwirkenden](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+| Modell | Querstraße | Verwendete OSM-Wege und Fassungen |
+| --- | --- | --- |
+| `gleise-02.mesh` | Laudongasse | [211294620](https://www.openstreetmap.org/way/211294620/history/8), [211294622](https://www.openstreetmap.org/way/211294622/history/9), [211294623](https://www.openstreetmap.org/way/211294623/history/10), [211294631](https://www.openstreetmap.org/way/211294631/history/9) |
+| `gleise-03.mesh` | Josefstädter Straße | [234101661](https://www.openstreetmap.org/way/234101661/history/13), [234103158](https://www.openstreetmap.org/way/234103158/history/20) |
+| `gleise-04.mesh` | Lerchenfelder Straße | [146678759](https://www.openstreetmap.org/way/146678759/history/25), [228708557](https://www.openstreetmap.org/way/228708557/history/10) |
+| `gleise-14.mesh` | Wiedner Hauptstraße | [210604213](https://www.openstreetmap.org/way/210604213/history/21), [220620255](https://www.openstreetmap.org/way/220620255/history/15), [1104774778](https://www.openstreetmap.org/way/1104774778/history/3) |
+
+Die vier Ausschnitte verwenden die gemeinsamen Knoten des jeweiligen Wegs vom 15. Juni 2026 und des später abgerufenen Kartenstands. Die Punktkoordinaten stammen aus dem späteren Abruf. Entfernte Knoten wurden übersprungen und die Linien dazwischen interpoliert. Die Gleise sind auf jeweils rund 46 Meter vor und nach der Busspur beschnitten und vereinfacht. Die Schienenflächen an der Wiedner Hauptstraße haben außerhalb der Kreuzung im Spiel ein leicht erhöhtes Bett. Höhen, Breiten der Metallprofile, Querdrähte und Isolatoren sind gestalterische Annäherungen. Für die Aufhängungen wurden die Fassaden der [Spielkarte](../QUELLEN.md) herangezogen. Datenquelle: Stadt Wien – data.wien.gv.at, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de).

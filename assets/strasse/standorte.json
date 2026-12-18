@@ -179,6 +179,12 @@
     {"at": [79.42, 358.65], "yaw": 63.2, "parts": ["pflanztrog"]},
     {"at": [90.38, 358.53], "yaw": 51.9, "parts": ["radbuegel"]}
   ],
+  "spans": [
+    {"at": [-44.69, -1313.18], "parts": ["gleise-02"]},
+    {"at": [-21.69, -914.96], "parts": ["gleise-03"]},
+    {"at": [20.09, -556.56], "parts": ["gleise-04"]},
+    {"at": [1248.75, 1308.46], "parts": ["gleise-14"]}
+  ],
   "extra": [
     {"at": [-73.62, -1462.95], "yaw": 103.7, "parts": ["stadtrad"]},
     {"at": [-82.13, -1468.0], "yaw": 110.5, "parts": ["pflanztrog"]},

@@ -645,7 +645,7 @@ impl Renderer {
         fx.models &= level < 5;
         let changed = self.effects.mirror != fx.mirror;
         self.effects = fx;
-        let scale = limit.min([1., 1., 0.88, 0.75, 0.62, 0.5][level as usize]);
+        let scale = limit.min([1., 1., 0.83, 0.74, 0.62, 0.5][level as usize]);
         let before = self.targets.internal;
         self.rescale(scale);
         if changed && before == self.targets.internal {

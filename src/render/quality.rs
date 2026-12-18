@@ -511,6 +511,7 @@ pub struct MetalBudget {
     reserve: bool,
     cooldown: u16,
     elapsed: f32,
+    retries: [u16; 6],
 }
 #[cfg(target_os = "macos")]
 impl MetalBudget {
@@ -536,12 +537,15 @@ impl MetalBudget {
         if mean > 1. / 75. || late >= 3 {
             if self.level < limit {
                 self.level += 1;
-                self.cooldown = (self.cooldown + 2).min(16);
+                // Pro Stufe länger warten, wenn ein Versuch mit mehr Details
+                // gleich wieder zur Absenkung geführt hat.
+                let wait = &mut self.retries[self.level as usize];
+                *wait = (*wait * 3).clamp(8, 240);
             }
             self.stable = 0;
         } else if late <= 1 && mean < 0.0105 && self.level > 0 {
             self.stable += 1;
-            if self.stable >= self.cooldown.max(6) {
+            if self.stable >= self.retries[self.level as usize] {
                 self.level -= 1;
                 self.stable = 0;
             }
@@ -646,4 +650,16 @@ fn ultra_avoids_cascading_resizes_on_display_jitter() {
         .filter_map(|i| budget.ultra(if i % 5 == 0 { 1. / 60. } else { 1. / 120. }))
         .collect::<Vec<_>>();
     assert_eq!(changes, [1, 2]);
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn ultra_backs_off_after_a_failed_return_to_native_resolution() {
+    let mut budget = MetalBudget::default();
+    let mut feed = |n, dt| (0..n).filter_map(|_| budget.ultra(dt)).collect::<Vec<_>>();
+    assert_eq!(feed(60, 0.016), [1]);
+    assert_eq!(feed(480, 0.008), [0]);
+    assert_eq!(feed(60, 0.016), [1]);
+    assert!(feed(480, 0.008).is_empty());
+    assert_eq!(feed(960, 0.008), [0]);
 }

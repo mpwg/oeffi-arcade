@@ -741,7 +741,7 @@ mod tests {
             );
             assert_eq!(
                 hit(&play, 1190., 211. + delta),
-                Some(Action::SetQuality(Quality::Hoch))
+                Some(Action::SetQuality(*crate::menu::PROFILES.last().unwrap()))
             );
             assert_eq!(
                 hit(&play, 1180., 392. + delta),

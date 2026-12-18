@@ -235,7 +235,70 @@ pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct Particles {
+    mesh: oeffi_arcade::model::Model,
+    count: u32,
+    span: f32,
+    height: f32,
+    wind: Vec3,
+    spin: f32,
+    wake: f32,
+}
+impl Renderer {
+    pub fn particles(&self, m: &mut Mesh, eye: Vec3, bus: &oeffi_arcade::drive::Bus, time: f32) {
+        let Some(p) = &self.lighting.particles else {
+            return;
+        };
+        let center = oeffi_arcade::mesh::xyz(bus.pos, 0.);
+        // Weltfestes periodisches Feld. Die Teilchen schrumpfen am Rand vor dem Umbruch.
+        for i in 0..p.count {
+            let unit = |prime: u32| (i.wrapping_mul(prime) as f32) / 4294967296.;
+            let seed = Vec3::new(unit(2654435769), unit(362437913), unit(1794246737));
+            let mut pos = seed * Vec3::new(p.span, p.height, p.span) + p.wind * time;
+            for k in [0, 2] {
+                pos[k] =
+                    eye[k] + (pos[k] - eye[k] + p.span * 0.5).rem_euclid(p.span) - p.span * 0.5;
+            }
+            pos.y = pos.y.rem_euclid(p.height);
+            let scale = (p.span * 0.5 - pos.distance(eye))
+                .min(pos.y * 5.)
+                .min((p.height - pos.y) * 5.)
+                .min(pos.distance(eye) - 1.)
+                .clamp(0., 1.);
+            if scale <= 0. {
+                continue;
+            }
+            let delta = pos - center;
+            let wake = p.wake * bus.speed.abs() / (1. + delta.length_squared() * 0.13);
+            let angle = p.spin * time + seed.x * std::f32::consts::TAU;
+            pos += Vec3::new(angle.cos(), wake, angle.sin()) * 0.27;
+            p.mesh.place(
+                m,
+                Mat4::from_scale_rotation_translation(
+                    Vec3::splat(scale),
+                    glam::Quat::from_rotation_y(angle)
+                        * glam::Quat::from_rotation_x(angle.sin() + wake),
+                    pos,
+                ),
+            );
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LightingVariant {
+    direct: Vec3,
+    ground: Vec3,
+    sky: Vec3,
+    reflections: Vec3,
+    puddles: Vec2,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Light {
+    ultra: Option<LightingVariant>,
+    particles: Option<Particles>,
     pub sun: Vec3,
     direct: Vec3,
     ground: Vec3,
@@ -250,6 +313,12 @@ pub(super) struct Light {
     haze: f32,
     #[serde(default)]
     pub relief: Vec3,
+    #[serde(default)]
+    pub fine_relief: Vec3,
+    #[serde(default)]
+    pub depth: f32,
+    #[serde(default)]
+    pub sway: Vec3,
 }
 impl Light {
     pub fn load() -> Result<Self> {
@@ -260,24 +329,45 @@ impl Light {
                 && data.puddles.x < data.puddles.y
                 && data.haze >= 0.
                 && data.relief.min_element() >= 0.
-                && data.relief.max_element() <= 1.,
+                && data.relief.max_element() <= 1.
+                && data.fine_relief.min_element() >= 0.
+                && data.fine_relief.max_element() <= 1.
+                && (0.0..=0.25).contains(&data.depth),
             "Ungültige Sonne oder Oberfläche in material/licht.json"
         );
+        if let Some(v) = &data.ultra {
+            ensure!(
+                v.puddles.x < v.puddles.y
+                    && v.direct.min_element() >= 0.
+                    && v.sky.min_element() >= 0.
+                    && v.ground.min_element() >= 0.
+                    && v.reflections.min_element() >= 0.,
+                "Ungültige Ultra-Beleuchtung"
+            );
+        }
+        if let Some(p) = &data.particles {
+            ensure!(
+                p.span > 0. && p.height > 0. && p.count <= 2048 && p.wake >= 0.,
+                "Ungültiges Partikelfeld"
+            );
+        }
         data.sun = data.sun.normalize();
         Ok(data)
     }
 
-    pub fn uniforms(&self) -> [[f32; 4]; 9] {
+    pub fn uniforms(&self, ultra: bool) -> [[f32; 4]; 9] {
+        let v = self.ultra.as_ref().filter(|_| ultra);
+        let wet = v.map_or(self.puddles, |v| v.puddles);
         [
-            self.direct.extend(self.haze),
-            self.ground.extend(self.relief.x),
-            self.sky.extend(self.relief.y),
-            self.asphalt.extend(self.puddles.x),
-            self.granite.extend(self.puddles.y),
+            v.map_or(self.direct, |v| v.direct).extend(self.haze),
+            v.map_or(self.ground, |v| v.ground).extend(self.relief.x),
+            v.map_or(self.sky, |v| v.sky).extend(self.relief.y),
+            self.asphalt.extend(wet.x),
+            self.granite.extend(wet.y),
             self.paving.extend(self.relief.z),
             self.approaching.extend(0.),
             self.boarding.extend(0.),
-            self.reflections.extend(0.),
+            v.map_or(self.reflections, |v| v.reflections).extend(0.),
         ]
         .map(|v| v.to_array())
     }

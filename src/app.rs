@@ -170,6 +170,12 @@ impl Play {
             self.game.wheel_travel,
         );
         let view = self.viewpoint();
+        if gfx.effects.models {
+            vehicle::draw_fine(&mut objects, &self.game.bus, self.keys.cockpit);
+        }
+        if gfx.effects.particles {
+            gfx.particles(&mut objects, view.eye, &self.game.bus, self.time);
+        }
         #[cfg(target_os = "android")]
         {
             objects.view = gfx.actor_view(&view);
@@ -183,6 +189,7 @@ impl Play {
         );
         let zone = self.game.zone(&self.route);
         let marking = (!self.game.finished).then(|| (zone, zone.in_position(&self.game.bus)));
+        gfx.scene_time = self.time;
         let mut encoder = gfx.draw(output, view, &objects, marking);
         gfx.frame_mesh = objects;
         gfx.hud.draw(
@@ -301,6 +308,18 @@ impl Screen {
             }
             return;
         }
+        #[cfg(target_os = "macos")]
+        if self.gfx.quality == Quality::Ultra {
+            if !play.keys.paused
+                && !play.game.finished
+                && let Some(level) = self.metal.ultra(elapsed)
+            {
+                let s = play.menu.settings;
+                self.gfx.adapt_ultra(s.details, s.scale.factor(), level);
+                println!("Ultra · Stufe {level} · {:?}", self.gfx.internal_size());
+            }
+            return;
+        }
         if !play.keys.paused
             && !play.game.finished
             && play.menu.settings.scale == Scale::Auto
@@ -369,6 +388,10 @@ impl Screen {
             self.budget = Self::frame_budget(&self.window);
             menu.reset_meter();
             if !self.gfx.dlss_active() {
+                #[cfg(target_os = "macos")]
+                if self.gfx.quality == Quality::Ultra {
+                    self.gfx.adapt_ultra(next.details, next.scale.factor(), 0);
+                }
                 self.gfx.rescale(next.scale.factor());
             }
         }
@@ -426,6 +449,7 @@ struct App {
     cursor: Option<Vec2>,
     smoke: Option<usize>,
     drive: Option<measurement::Drive>,
+    fullscreen: bool,
     error: Option<anyhow::Error>,
 }
 #[cfg(not(target_os = "android"))]
@@ -513,6 +537,11 @@ impl App {
                         (fx.shadow, fx.mirror, fx.samples, fx.distance) == (0, 1, 1, 80),
                         "Grafikdetails nicht übernommen"
                     );
+                    if screen.gfx.quality == Quality::Ultra {
+                        for _ in 0..3 {
+                            self.play.key(KeyCode::ArrowDown);
+                        }
+                    }
                     self.play.key(KeyCode::ArrowDown);
                     self.play.key(KeyCode::Enter);
                 }
@@ -571,7 +600,7 @@ impl App {
         }
         if screen.render(&mut self.play, self.smoke.is_none() && self.drive.is_none())?
             && let Some(drive) = &mut self.drive
-            && drive.presented(&screen.gfx)
+            && drive.presented(&screen.gfx, &self.play)
         {
             events.exit();
             return Ok(());
@@ -589,7 +618,7 @@ impl ApplicationHandler for App {
         if self.screen.is_some() {
             return;
         }
-        match Screen::new(events, &mut self.play, self.drive.is_some()) {
+        match Screen::new(events, &mut self.play, self.fullscreen) {
             Ok(screen) => {
                 self.last = Instant::now();
                 screen.window.request_redraw();
@@ -720,6 +749,10 @@ impl Play {
             .as_nanos() as u64;
         self.stories = Stories::new(&self.route, &self.game, seed);
         self.menu.settings = Settings::load();
+        #[cfg(not(target_os = "macos"))]
+        if self.menu.settings.quality == Some(Quality::Ultra) {
+            self.menu.settings.quality = Some(Quality::Hoch);
+        }
     }
 }
 
@@ -738,13 +771,18 @@ fn main() -> Result<()> {
         match a.as_str() {
             "--grafik=tablet" => quality = Some(Quality::Tablet),
             "--grafik=mittel" => quality = Some(Quality::Mittel),
+            #[cfg(target_os = "macos")]
+            "--grafik=ultra" => quality = Some(Quality::Ultra),
             "--grafik=hoch" => quality = Some(Quality::Hoch),
             "--dlss" => dlss = true,
             s if let Some(path) = s.strip_prefix("--architektur=") => {
                 architecture::load(std::path::Path::new(path))?;
             }
             s if s.starts_with("--grafik=") => {
-                anyhow::bail!("Grafikprofil unbekannt. Verwende tablet, mittel oder hoch.")
+                anyhow::bail!(
+                    "Grafikprofil unbekannt. Verfügbar sind {:?}",
+                    menu::PROFILES
+                )
             }
             _ => {}
         }
@@ -851,6 +889,7 @@ fn main() -> Result<()> {
     let pad = Pad::open(&sdl)
         .map_err(|e| eprintln!("Controller nicht verfügbar: {e}"))
         .ok();
+    let ultra = settings.quality == Some(Quality::Ultra);
     let mut app = App {
         screen: None,
         play,
@@ -861,6 +900,14 @@ fn main() -> Result<()> {
         last: Instant::now(),
         dragging: false,
         cursor: None,
+        fullscreen: drive.is_some()
+            || (cfg!(target_os = "macos")
+                && smoke.is_none()
+                && !args.iter().any(|a| a == "--fenster")
+                && (ultra
+                    || std::env::current_exe().is_ok_and(|path| {
+                        path.parent().is_some_and(|p| p.ends_with("Contents/MacOS"))
+                    }))),
         smoke,
         drive,
         error: None,

@@ -51,3 +51,4 @@ Die [Übersicht der 18 Halte und ihrer Verbindungen](STRECKENBILDER.md) nennt Ur
 Die Mitwirkenden an Öffi Arcade haben die folgenden Ergänzungen für dieses Spiel erstellt und stellen sie unter AGPL-3.0-or-later bereit. Es wurden keine fremden Inhalte hinzugefügt.
 
 - `bus/lamellen.mesh` und `bus/wischer.mesh` sind eigene Dreieckslisten für Kühlgitter, Befestigungen, Positionsleuchten und Scheibenwischer. `bus/modell.json` ordnet sie dem Nachläufer und dem Fahrerplatz zu.
+- `material/blatt.mesh` ist ein eigenes beidseitiges Blattmodell. `material/licht.json` enthält die Bewegung von Laub und Baumkronen im Wind und am Bus sowie eine eigene Lichtstimmung für Ultra, zusätzliche Reliefstärken und die optische Fenstertiefe. Der Shader nutzt dafür die vorhandenen, unveränderten Materialkarten.

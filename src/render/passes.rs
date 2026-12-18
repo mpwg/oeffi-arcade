@@ -166,7 +166,13 @@ impl Passes {
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
             mipmap_filter: MipmapFilterMode::Linear,
-            anisotropy_clamp: if settings == Quality::Hoch { 4 } else { 1 },
+            anisotropy_clamp: if settings == Quality::Ultra {
+                8
+            } else if settings == Quality::Hoch {
+                4
+            } else {
+                1
+            },
             ..Default::default()
         });
         let with_material = |pipeline| CameraPass {

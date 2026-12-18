@@ -142,7 +142,7 @@ Bei jeder neuen Fahrt ändert sich, wer zusammen unterwegs ist, eine Auslage ans
 Öffne **Optionen → Grafik** mit der Menütaste des Xbox-Controllers, mit **P** oder über das Pause-Symbol rechts oben. Während die Fahrt pausiert, bleibt die Straße als Live-Vorschau sichtbar. Mit **Y** oder **C** kannst du auch im Menü die Kamera wechseln. Jede Änderung wirkt sofort.
 
 - **Steuerkreuz hoch und runter** wählt die Zeile, links und rechts ändern den Wert. **A** schaltet weiter oder bestätigt eine Schaltfläche. **B** fährt weiter. Am PC funktionieren dafür auch Pfeiltasten, Eingabe und Esc.
-- **LB** oder **F3** wechselt direkt beim Fahren zwischen Tablet, Mittel und Hoch. Das Spiel blendet das neue Profil und die 3D-Auflösung kurz ein. Beim ersten Wechsel zur anderen Stadtgeometrie kann es kurz ruckeln.
+- **LB** oder **F3** wechselt direkt beim Fahren zwischen Tablet, Mittel, Hoch und auf dem Mac auch Ultra. Das Spiel blendet das neue Profil und die 3D-Auflösung kurz ein. Beim ersten Wechsel zur anderen Stadtgeometrie kann es kurz ruckeln.
 - **3D-Auflösung** bietet Auto und feste Werte von 100 %, 85 % oder 70 % der Profilmaße. Die Anzeige im Menü zeigt die tatsächlich berechneten Pixel und die aktuelle Bildrate. **Bildrate anzeigen** blendet die FPS auch während der Fahrt ein.
 - **NVIDIA DLSS** aktiviert bei verfügbarer Hardware und passendem Build das Profil Hoch. Die feste Auflösung lässt sich wieder wählen, sobald DLSS aus ist. Ein Wechsel zu Mittel oder Tablet schaltet DLSS ab.
 
@@ -157,7 +157,7 @@ Drücke im Optionsmenü einmal **RB** oder **Tab**, um **Details** zu öffnen. P
 | Kantenglättung | Aus, 4× MSAA | Bei aktivem DLSS übernimmt dieses die Kantenglättung. Die MSAA-Auswahl bleibt für danach gespeichert. |
 | Sichtweite | 80, 160, 240 oder 400 m | Die Stadt blendet vor der gewählten Entfernung weich aus. Die Fahrstrecke und die Haltestellen bleiben gleich. |
 
-Für flüssigeres Fahren mit detaillierten Fassaden kannst du beispielsweise **Hoch** wählen, die Spiegelungen auf **25 %** stellen und die Sichtweite auf **160 m** verkürzen. **Details zurücksetzen** stellt alle vier Zeilen auf **Profil**. Die Auswahl im Reiter Grafik bleibt dabei erhalten.
+Für flüssigeres Fahren mit detaillierten Fassaden kannst du beispielsweise **Hoch** wählen, die Spiegelungen auf **25 %** stellen und die Sichtweite auf **160 m** verkürzen. **Details zurücksetzen** stellt alle Detailzeilen auf **Profil**. Die Auswahl im Reiter Grafik bleibt dabei erhalten.
 
 ### Profile und Speicherung
 
@@ -165,13 +165,28 @@ Beim ersten Start wählt das Spiel ein Profil anhand der Grafikkarte. Änderunge
 
 | Startoption | Automatische Auswahl | Darstellung der Stadt |
 | --- | --- | --- |
-| `--grafik=hoch` | Apple Silicon ab M4 oder separate Grafikkarte | Auf dem Mac bis zur Fensterauflösung in physischen Pixeln, sonst bis 1920 × 1080, vierfache Kantenglättung, dynamische Spiegelungen, Kontaktschatten und Lichtschein |
+| `--grafik=ultra` | Apple M4 Pro unter macOS | Native Auflösung als Ausgangspunkt, 8× anisotrope Filterung, 3072er-Schattenkarte, zusätzliche Oberflächen- und Busdetails sowie Partikel |
+| `--grafik=hoch` | Sonst Apple Silicon ab M4 oder separate Grafikkarte | Auf dem Mac bis zur Fensterauflösung in physischen Pixeln, sonst bis 1920 × 1080, vierfache Kantenglättung, dynamische Spiegelungen, Kontaktschatten und Lichtschein |
 | `--grafik=mittel` | Integrierte Grafik | 88 % der Fenstermaße, höchstens 1600 × 900, detaillierte Fassaden, kleinere Schattenkarte |
 | `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 1280 × 800 auf Android und 960 × 540 am Desktop, je nach Gerät vereinfachte oder entfernungsabhängige Gebäude und Bäume, einfachere Schatten |
 
-Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung.
+Alle Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung.
 
-### Metal auf Apple Silicon
+### Ultra und Spielmodus auf dem Mac
+
+Die paketierte App startet im Vollbild, damit macOS den [Spielmodus](https://developer.apple.com/videos/play/wwdc2025/209/) aktivieren kann. Eine gespeicherte Profilwahl bleibt erhalten. Für eine Fahrt mit Ultra starte die App über den Finder und wähle **Optionen → Grafik → Ultra** oder verwende für eine einzelne Sitzung
+
+```sh
+open -n "target/macos/Öffi Arcade.app" --args --grafik=ultra
+```
+
+Mit `--fenster` startest du im Fenster. Die automatische Messfahrt bleibt im Vollbild.
+
+Unter **Details** kannst du zusätzlich **Shaderdetails** (Materialrelief, Fenstertiefe und bewegtes Laub), **Partikel** (Blätter im Fahrtwind) und **Modelldetails** (Lüftungsgitter, Leuchten und Scheibenwischer) einzeln ein- und ausschalten. Der markierte Knopf zeigt deinen Wunschwert, rechts steht der aktive Wert.
+
+In Ultra hat flüssige Bewegung Vorrang. Bei Last sinkt zuerst die Auflösung der Spiegelungen, danach die interne 3D-Auflösung. Bei Bedarf entfallen vorübergehend auch einzelne Effekte. Die Auswahl ist eine Obergrenze, auch bei einer festen Auflösung. Die Automatik verändert die gespeicherten Werte nicht und stellt die Qualität nach stabilen Abschnitten stufenweise wieder her. Eine ausgeschaltete Option bleibt aus.
+
+### Metal im Profil Hoch auf Apple Silicon
 
 Im Profil **Hoch** startet die 3D-Szene auf dem Mac mit der vollen Fensterauflösung in physischen Pixeln. Unter **Optionen → Grafik** zeigt die Zeile **Apple Metal** die gerade verwendeten Spiegelungen und die Kantenglättung an.
 
@@ -180,7 +195,7 @@ Im Profil **Hoch** startet die 3D-Szene auf dem Mac mit der vollen Fensterauflö
 - Die Automatik hebt die Qualität wieder an, wenn mindestens fünf Messfenster mit höchstens einem langsamen Bild pro Fenster und Renderzeiten unter 11 ms in den Stichproben vergangen sind. Nach wiederholtem Absenken wartet sie länger.
 - Feste Auflösungen bleiben fest. Du kannst die Spiegelungen unter **Details** separat ausschalten.
 
-Außerhalb von **Hoch** auf macOS und **Tablet** auf Android senkt das Spiel im Modus **Auto** bei anhaltend langsamen Bildern die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
+Außerhalb von **Hoch** und **Ultra** auf macOS und **Tablet** auf Android senkt das Spiel im Modus **Auto** bei anhaltend langsamen Bildern die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
 
 Auf diesem PC kannst du das Tablet-Profil in der ersten Kurve ausprobieren.
 

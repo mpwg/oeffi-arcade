@@ -15,7 +15,7 @@ mod upscale;
 #[path = "render/portable.rs"]
 mod upscale;
 use passes::{Passes, attachment, depth};
-use quality::Effects;
+pub(super) use quality::Effects;
 #[cfg(target_os = "macos")]
 pub use quality::MetalBudget;
 pub use quality::{Details, Distance, FrameBudget, Quality, Reflections, Shadows};
@@ -34,7 +34,7 @@ use wgpu::{util::DeviceExt, *};
 
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
-type SceneUniform = [[f32; 4]; 31];
+type SceneUniform = [[f32; 4]; 32];
 
 pub struct View {
     pub eye: Vec3,
@@ -136,7 +136,7 @@ pub struct Renderer {
     pub quality: Quality,
     #[cfg(target_os = "macos")]
     ray_tracing: bool,
-    effects: Effects,
+    pub(super) effects: Effects,
     adapter: Adapter,
     uniform: Buffer,
     pipes: Passes,
@@ -144,6 +144,7 @@ pub struct Renderer {
     sun: TextureView,
     materials: TextureView,
     lighting: materials::Light,
+    pub(super) scene_time: f32,
     city: City,
     pub(super) detail_radius: f32,
     alternate_city: Option<City>,
@@ -387,7 +388,13 @@ impl Renderer {
         }))
         .context("Kein passendes Grafikgerät gefunden")?;
         let info = adapter.get_info();
-        let quality = quality.unwrap_or_else(|| Quality::automatic(info.device_type));
+        let quality = quality.unwrap_or_else(|| {
+            if cfg!(target_os = "macos") && info.name == "Apple M4 Pro" && surface.is_some() {
+                Quality::Ultra
+            } else {
+                Quality::automatic(info.device_type)
+            }
+        });
         let format = match surface {
             None => TextureFormat::Rgba8Unorm,
             Some(s) => s
@@ -444,7 +451,7 @@ impl Renderer {
         );
         Ok(Self {
             #[cfg(target_os = "macos")]
-            ray_tracing: city.rays.is_some() && quality == Quality::Hoch && effects.mirror > 0,
+            ray_tracing: city.rays.is_some() && quality.reflect() && effects.mirror > 0,
             hud: super::hud::Hud::new(&device, format),
             device,
             queue,
@@ -459,6 +466,7 @@ impl Renderer {
             sun,
             materials,
             lighting,
+            scene_time: 0.,
             city,
             detail_radius: 120.,
             alternate_city: None,
@@ -485,10 +493,8 @@ impl Renderer {
 
     #[cfg(target_os = "macos")]
     pub fn set_rays(&mut self, enable: bool) {
-        self.ray_tracing = enable
-            && self.quality == Quality::Hoch
-            && self.effects.mirror > 0
-            && self.city.rays.is_some();
+        self.ray_tracing =
+            enable && self.quality.reflect() && self.effects.mirror > 0 && self.city.rays.is_some();
     }
 
     #[cfg(all(test, target_os = "macos"))]
@@ -627,6 +633,25 @@ impl Renderer {
         self.effects.distance
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn adapt_ultra(&mut self, details: Details, limit: f32, level: u8) {
+        let mut fx = details.resolve(Quality::Ultra);
+        // Weniger Strahlen, bevor die gesamte Szene an Schärfe verliert.
+        if level >= 1 && fx.mirror != 0 {
+            fx.mirror = 4;
+        }
+        fx.particles &= level < 4;
+        fx.relief &= level < 4;
+        fx.models &= level < 5;
+        let changed = self.effects.mirror != fx.mirror;
+        self.effects = fx;
+        let scale = limit.min([1., 1., 0.88, 0.75, 0.62, 0.5][level as usize]);
+        let before = self.targets.internal;
+        self.rescale(scale);
+        if changed && before == self.targets.internal {
+            self.rebuild_targets(before);
+        }
+    }
     pub fn rescale(&mut self, factor: f32) {
         self.scale_world(factor, false);
     }
@@ -643,7 +668,7 @@ impl Renderer {
             .map(|n| ((n as f32 * factor).round() as u32).max(1));
         #[cfg(target_os = "macos")]
         {
-            let use_fx = temporal && self.quality == Quality::Hoch && (0.5..1.).contains(&factor);
+            let use_fx = temporal && self.quality.reflect() && (0.5..1.).contains(&factor);
             if use_fx != self.up.metal.is_some() || (use_fx && internal != self.targets.internal) {
                 self.up.metal = if use_fx {
                     apple_gpu::Temporal::new(&self.device, &self.queue, internal, self.size)
@@ -776,7 +801,17 @@ impl Renderer {
             },
             self.effects.distance as f32,
         ];
-        matrix[22..].copy_from_slice(&self.lighting.uniforms());
+        matrix[22..31].copy_from_slice(&self.lighting.uniforms(self.quality == Quality::Ultra));
+        if self.effects.relief {
+            matrix[30][3] = self.lighting.depth;
+            matrix[31] = self.lighting.sway.extend(self.scene_time).to_array();
+            for (row, v) in [23, 24, 27]
+                .into_iter()
+                .zip(self.lighting.fine_relief.to_array())
+            {
+                matrix[row][3] = v;
+            }
+        }
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&matrix));
         let t = &self.targets;
@@ -1136,6 +1171,7 @@ mod tests {
             reflections: Some(Reflections::Quarter),
             msaa: Some(true),
             distance: Some(Distance::M160),
+            ..Default::default()
         };
         gfx.apply_graphics(route, Quality::Tablet, false, d);
         gfx.resize([1280, 720]);
@@ -1307,6 +1343,7 @@ mod tests {
             shadows: Some(Shadows::Off),
             reflections: Some(Reflections::Quarter),
             distance: Some(Distance::M160),
+            ..Default::default()
         };
         gfx.apply_graphics(&play.route, Quality::Hoch, true, custom);
         draw(&mut gfx);

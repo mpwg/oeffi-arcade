@@ -18,12 +18,14 @@ pub(super) fn screen_scale([w, h]: [u32; 2]) -> f32 {
 
 // Positionen für Maus, Touch und Darstellung verwenden immer denselben Maßstab.
 struct Layout {
+    ultra: bool,
     card: Rect,
     pause: Rect,
 }
 impl Layout {
     fn new(w: f32, h: f32) -> Self {
         Self {
+            ultra: false,
             card: Rect::from_min_size(
                 pos2(w - WIDTH - 24., (h - HEIGHT) / 2.),
                 vec2(WIDTH, HEIGHT),
@@ -49,12 +51,19 @@ impl Layout {
             Action::Detail(c) => segment(
                 c.index(),
                 c.field().choices().len(),
-                164. + 86. * c.field() as usize as f32,
-            ),
+                if self.ultra {
+                    145. + 49. * c.field() as usize as f32
+                } else {
+                    164. + 86. * c.field() as usize as f32
+                },
+            )
+            .shrink2(vec2(0., if self.ultra { 9. } else { 0. })),
             Action::ResetDetails => self.rect(24., 491., 254., 50.),
-            Action::SetQuality(q) => {
-                segment(PROFILES.iter().position(|v| *v == q).unwrap(), 3, 164.)
-            }
+            Action::SetQuality(q) => segment(
+                PROFILES.iter().position(|v| *v == q).unwrap(),
+                PROFILES.len(),
+                164.,
+            ),
             Action::SetScale(s) => segment(SCALES.iter().position(|v| *v == s).unwrap(), 4, 282.),
             Action::Dlss => self.rect(24., 341., INNER, 66.),
             Action::Fps => self.rect(24., 412., INNER, 61.),
@@ -96,7 +105,7 @@ impl Layout {
         if m.page == Page::Details {
             return Field::ALL
                 .into_iter()
-                .filter(|f| f.enabled(m.settings.dlss))
+                .filter(|f| f.visible(m.quality()) && f.enabled(m.settings.dlss))
                 .flat_map(|f| f.choices())
                 .map(|&(c, _)| Detail(c))
                 .chain([ResetDetails])
@@ -126,7 +135,11 @@ pub fn hit(play: &Play, size: [u32; 2], position: glam::Vec2) -> Option<Action> 
     }
     let scale = screen_scale(size);
     let point = position / scale;
-    Layout::new(size[0] as f32 / scale, size[1] as f32 / scale).hit(play, pos2(point.x, point.y))
+    Layout {
+        ultra: play.menu.quality() == Quality::Ultra,
+        ..Layout::new(size[0] as f32 / scale, size[1] as f32 / scale)
+    }
+    .hit(play, pos2(point.x, point.y))
 }
 
 pub(super) fn during_drive(p: &Painter, play: &Play, w: f32, h: f32) {
@@ -305,6 +318,7 @@ impl Options<'_> {
                 }
                 Quality::Tablet => "Weniger Details für schwächere Geräte",
                 Quality::Mittel => "Detaillierte Fassaden und einfachere Schatten",
+                Quality::Ultra => "Feine Oberflächen, Modelldetails und Partikel",
                 Quality::Hoch => "Spiegelungen, feine Schatten und Lichtschein",
             },
             15.,
@@ -433,10 +447,20 @@ impl Options<'_> {
     fn details(&self) {
         let m = &self.play.menu;
         let d = m.settings.details;
-        let fx = d.resolve(m.quality());
-        for field in Field::ALL {
+        let fx = m.active.unwrap_or_else(|| d.resolve(m.quality()));
+        for field in Field::ALL.into_iter().filter(|f| f.visible(m.quality())) {
+            let state = |on: bool| {
+                if on {
+                    "Ein".to_owned()
+                } else {
+                    "Aus".to_owned()
+                }
+            };
             let enabled = field.enabled(m.settings.dlss);
             let (label, value) = match field {
+                Field::Relief => ("Shaderdetails", state(fx.relief)),
+                Field::Particles => ("Partikel", state(fx.particles)),
+                Field::Models => ("Modelldetails", state(fx.models)),
                 Field::Shadow => (
                     "Schatten",
                     if fx.shadow == 0 && fx.contact_shadows {
@@ -462,8 +486,12 @@ impl Options<'_> {
                 }
                 Field::Range => ("Sichtweite", format!("{} m", fx.distance)),
             };
-            let y = 145. + 86. * field as usize as f32;
-            self.label(y, label, 18., WHITE);
+            let y = if self.layout.ultra {
+                143. + 49. * field as usize as f32
+            } else {
+                145. + 86. * field as usize as f32
+            };
+            self.label(y, label, if self.layout.ultra { 15. } else { 18. }, WHITE);
             text(
                 self.p,
                 self.layout.card.min + vec2(WIDTH - 24., y),
@@ -695,7 +723,10 @@ impl Options<'_> {
 }
 
 pub(super) fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
-    let layout = Layout::new(w, h);
+    let layout = Layout {
+        ultra: play.menu.quality() == Quality::Ultra,
+        ..Layout::new(w, h)
+    };
     let s = play.route.project(play.game.bus.pos).0;
     stop_badge(p, play, "FAHRT PAUSIERT", next_target(play, s).0);
     Options { p, play, layout }.draw();

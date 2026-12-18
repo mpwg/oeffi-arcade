@@ -8,6 +8,14 @@ use super::{
 };
 use winit::keyboard::KeyCode;
 
+#[cfg(target_os = "macos")]
+pub const PROFILES: [Quality; 4] = [
+    Quality::Tablet,
+    Quality::Mittel,
+    Quality::Hoch,
+    Quality::Ultra,
+];
+#[cfg(not(target_os = "macos"))]
 pub const PROFILES: [Quality; 3] = [Quality::Tablet, Quality::Mittel, Quality::Hoch];
 pub const SCALES: [Scale; 4] = [Scale::Auto, Scale::Full, Scale::Balanced, Scale::Fast];
 
@@ -61,6 +69,7 @@ pub struct Menu {
     pub metalfx: bool,
     pub rays: bool,
     pub internal: [u32; 2],
+    pub active: Option<super::render::Effects>,
     pub save_failed: bool,
     pub toast: f32,
     pub fps: Option<u32>,
@@ -83,6 +92,7 @@ impl Menu {
         self.metalfx = cfg!(target_os = "macos") && gfx.temporal_active();
         self.rays = gfx.tracing();
         self.internal = gfx.internal_size();
+        self.active = Some(gfx.effects);
     }
     pub fn quality(&self) -> Quality {
         self.settings.quality.unwrap_or(Quality::Hoch)
@@ -135,6 +145,9 @@ impl Menu {
                 Row::Detail(Field::Mirror),
                 Row::Detail(Field::Edges),
                 Row::Detail(Field::Range),
+                Row::Detail(Field::Relief),
+                Row::Detail(Field::Particles),
+                Row::Detail(Field::Models),
                 Row::ResetDetails,
                 Row::Continue,
                 Row::Quit,
@@ -144,7 +157,7 @@ impl Menu {
         loop {
             self.row = cycle(rows, self.row, forward);
             let visible = match self.row {
-                Row::Detail(f) => f.enabled(self.settings.dlss),
+                Row::Detail(f) => f.visible(self.quality()) && f.enabled(self.settings.dlss),
                 Row::Scale => !self.settings.dlss,
                 Row::Dlss => self.dlss_available || self.settings.dlss,
                 _ => true,
@@ -307,7 +320,10 @@ impl Play {
                 true,
             )));
             if self.menu.page == Page::Details {
-                self.menu.row = row;
+                self.menu.row = match row {
+                    Row::Detail(f) if !f.visible(self.menu.quality()) => Row::Detail(Field::Shadow),
+                    _ => row,
+                };
             }
         } else if self.keys.paused {
             if matches!(key, KeyC | KeyM | KeyT) && self.menu.page != Page::Quit {
@@ -344,9 +360,13 @@ mod tests {
             reflections: Some(Reflections::Full),
             msaa: Some(true),
             distance: Some(Distance::M80),
+            ..Default::default()
         };
         assert_eq!(p.menu.settings.details, wanted);
-        for key in [Escape, F3, KeyP, Tab, ArrowLeft] {
+        p.key(Escape);
+        #[cfg(target_os = "macos")]
+        p.key(F3);
+        for key in [F3, KeyP, Tab, ArrowLeft] {
             p.key(key);
         }
         wanted.shadows = None;
@@ -465,6 +485,11 @@ mod tests {
         let mut p = Play::new(false, true);
         p.menu.dlss_available = true;
         p.key(F3);
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(p.menu.quality(), Quality::Ultra);
+            p.key(F3);
+        }
         assert_eq!(p.menu.quality(), Quality::Tablet);
         assert!(!p.keys.paused);
         p.key(KeyP);
@@ -474,6 +499,8 @@ mod tests {
         assert!(p.menu.settings.dlss);
         assert_eq!(p.menu.quality(), Quality::Hoch);
         p.key(KeyP);
+        p.key(F3);
+        #[cfg(target_os = "macos")]
         p.key(F3);
         assert!(!p.menu.settings.dlss && !p.keys.paused);
         assert_eq!(p.menu.quality(), Quality::Tablet);
@@ -500,4 +527,30 @@ mod tests {
         p.key(Enter);
         assert!(p.menu.quit);
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn ultra_controls_preserve_manual_choices_across_profiles() {
+    let mut play = Play::new(false, true);
+    play.activate(Action::SetQuality(Quality::Ultra));
+    play.key(KeyCode::KeyP);
+    play.key(KeyCode::Tab);
+    for _ in 0..4 {
+        play.key(KeyCode::ArrowDown);
+    }
+    for field in [Field::Relief, Field::Particles, Field::Models] {
+        assert_eq!(play.menu.row, Row::Detail(field));
+        play.key(KeyCode::ArrowRight);
+        assert_eq!(field.selected(play.menu.settings.details).index(), 1);
+        play.key(KeyCode::ArrowDown);
+    }
+    let json = serde_json::to_string(&play.menu.settings).unwrap();
+    let saved: Settings = serde_json::from_str(&json).unwrap();
+    assert_eq!(saved, play.menu.settings);
+    play.key(KeyCode::F3);
+    assert_eq!(play.menu.quality(), Quality::Tablet);
+    assert_eq!(play.menu.settings.details, saved.details);
+    play.key(KeyCode::Enter);
+    assert_eq!(play.menu.settings.details, Default::default());
 }

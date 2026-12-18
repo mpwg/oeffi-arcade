@@ -24,11 +24,12 @@ const SAMPLES: usize = 60;
 fn reference_drive() -> Result<()> {
     let profile = env::var_os("OEFFI_BENCH").unwrap_or_else(|| "hoch".into());
     let (quality, dlss) = match profile.to_str() {
+        Some("ultra") => (Quality::Ultra, false),
         Some("hoch" | "metalfx" | "rays") => (Quality::Hoch, false),
         Some("mittel") => (Quality::Mittel, false),
         Some("tablet") => (Quality::Tablet, false),
         Some("dlss") => (Quality::Hoch, true),
-        _ => bail!("OEFFI_BENCH erwartet hoch, mittel, tablet, rays, metalfx oder dlss"),
+        _ => bail!("OEFFI_BENCH erwartet ultra, hoch, mittel, tablet, rays, metalfx oder dlss"),
     };
     let size = env::var_os("OEFFI_BENCH_SIZE").unwrap_or_else(|| "1280x720".into());
     let (w, h) = size
@@ -393,6 +394,86 @@ fn film_crosses_both_tracks_after_serving_laudongasse_in_both_door_modes() -> Re
             Ok(())
         })?;
         assert_eq!(frames, 720);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "Vergleicht einzelne Ultra-Effekte am gleichen Ort mit GPU-Wartezeit"]
+fn ultra_costs() -> Result<()> {
+    use crate::render::{Details, Reflections, Shadows};
+    let mut play = Play::new(false, true);
+    let mut gfx = Renderer::for_route(
+        &Gpu::new(false),
+        None,
+        [3456, 2168],
+        &play.route,
+        Some(Quality::Ultra),
+    )?;
+    gfx.enable_rays(&play.route);
+    ensure!(gfx.tracing(), "Raytracing fehlt");
+    let image = gfx.canvas();
+    let view = image.create_view(&Default::default());
+    let all = Details::default();
+    for (name, q, d) in [
+        ("Hoch", Quality::Hoch, all),
+        ("Ultra", Quality::Ultra, all),
+        (
+            "ohne Shaderdetails",
+            Quality::Ultra,
+            Details {
+                relief: Some(false),
+                ..all
+            },
+        ),
+        (
+            "ohne Partikel",
+            Quality::Ultra,
+            Details {
+                particles: Some(false),
+                ..all
+            },
+        ),
+        (
+            "ohne Modelldetails",
+            Quality::Ultra,
+            Details {
+                models: Some(false),
+                ..all
+            },
+        ),
+        (
+            "Schatten 2048",
+            Quality::Ultra,
+            Details {
+                shadows: Some(Shadows::High),
+                ..all
+            },
+        ),
+        (
+            "Spiegelungen 25 %",
+            Quality::Ultra,
+            Details {
+                reflections: Some(Reflections::Quarter),
+                ..all
+            },
+        ),
+        ("Ultra erneut", Quality::Ultra, all),
+    ] {
+        gfx.apply_graphics(&play.route, q, false, d);
+        let mut times = Vec::new();
+        for i in 0..150 {
+            play.time = i as f32 / 120.;
+            let start = Instant::now();
+            let encoder = play.draw(&mut gfx, &view);
+            gfx.queue.submit([encoder.finish()]);
+            gfx.device.poll(wgpu::PollType::wait_indefinitely())?;
+            if i >= 30 {
+                times.push(start.elapsed().as_secs_f64() * 1000.);
+            }
+        }
+        report(name, &mut times);
     }
     Ok(())
 }

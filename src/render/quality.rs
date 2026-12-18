@@ -76,10 +76,16 @@ pub struct Details {
     pub reflections: Option<Reflections>,
     pub msaa: Option<bool>,
     pub distance: Option<Distance>,
+    pub relief: Option<bool>,
+    pub particles: Option<bool>,
+    pub models: Option<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Effects {
+    pub relief: bool,
+    pub particles: bool,
+    pub models: bool,
     pub shadow: u32,
     pub contact_shadows: bool,
     /// Teiler der internen Kantenlängen, 0 deaktiviert die Spiegelung.
@@ -102,6 +108,9 @@ impl Details {
 
     fn resolve_for(self, q: Quality, platform: Platform) -> Effects {
         let mut effects = Effects {
+            relief: q == Quality::Ultra && self.relief.unwrap_or(true),
+            particles: q == Quality::Ultra && self.particles.unwrap_or(true),
+            models: q == Quality::Ultra && self.models.unwrap_or(true),
             // Die vorhandenen Kontaktflächen brauchen keinen zweiten Geometriedurchgang.
             contact_shadows: self.shadows != Some(Shadows::Off),
             shadow: match self.shadows {
@@ -195,6 +204,7 @@ pub enum Quality {
     Tablet,
     Mittel,
     Hoch,
+    Ultra,
 }
 
 impl Quality {
@@ -235,6 +245,7 @@ impl Quality {
             Self::Tablet if platform == Platform::Android => (1280., 800., 0.75f32),
             Self::Tablet => (960., 540., 0.75f32),
             Self::Mittel => (1600., 900., 0.88),
+            Self::Ultra => return [w.max(1), h.max(1)],
             Self::Hoch if cfg!(target_os = "macos") => return [w.max(1), h.max(1)],
             Self::Hoch => (1920., 1080., 1.),
         };
@@ -243,17 +254,22 @@ impl Quality {
     }
 
     pub fn samples(self) -> u32 {
-        if self == Self::Hoch { 4 } else { 1 }
+        if matches!(self, Self::Hoch | Self::Ultra) {
+            4
+        } else {
+            1
+        }
     }
     pub fn shadow(self) -> u32 {
         match self {
+            Self::Ultra => 3072,
             Self::Hoch => 2048,
             Self::Mittel => 1280,
             Self::Tablet => 768,
         }
     }
     pub fn reflect(self) -> bool {
-        self == Self::Hoch
+        matches!(self, Self::Hoch | Self::Ultra)
     }
 }
 
@@ -497,6 +513,37 @@ pub struct MetalBudget {
 }
 #[cfg(target_os = "macos")]
 impl MetalBudget {
+    // Bei 120 Hz kostet ein verpasstes Intervall bereits 16,67 ms.
+    pub fn ultra(&mut self, seconds: f32) -> Option<u8> {
+        if !(0.0..0.25).contains(&seconds) {
+            return None;
+        }
+        self.frames += 1;
+        self.late += u16::from(seconds >= 0.014);
+        if self.frames < 30 && self.late < 3 {
+            return None;
+        }
+        let before = self.level;
+        if self.late >= 3 {
+            self.level = (self.level + 1).min(5);
+            self.stable = 0;
+            if self.level != before {
+                self.cooldown = (self.cooldown + 3).min(40);
+            }
+        } else if self.late == 0 && seconds < 0.011 && self.level > 0 {
+            self.stable += 1;
+            if self.stable >= self.cooldown.max(10) {
+                self.level -= 1;
+                self.stable = 0;
+            }
+        } else {
+            self.stable = 0;
+        }
+        self.frames = 0;
+        self.late = 0;
+        (before != self.level).then_some(self.level)
+    }
+
     pub fn sample_due(&self) -> bool {
         self.level > 0 && self.frames == 89
     }
@@ -554,4 +601,32 @@ fn metal_recovers_only_with_sustained_headroom() {
     }
     assert_eq!(window(0, 0.009), [1]);
     assert!(window(1, 0.009).is_empty());
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn ultra_respects_disabled_effects_and_recovers_after_55_fps() {
+    let manual = Details {
+        particles: Some(false),
+        relief: Some(true),
+        ..Default::default()
+    };
+    let mut b = MetalBudget::default();
+    assert_eq!(b.ultra(0.03), None);
+    for _ in 0..30 {
+        assert_eq!(b.ultra(0.008), None);
+    }
+    assert_eq!(
+        (0..30)
+            .filter_map(|_| b.ultra(1. / 55.))
+            .collect::<Vec<_>>(),
+        [1, 2, 3, 4, 5]
+    );
+    assert_eq!(
+        (0..3000).filter_map(|_| b.ultra(0.008)).collect::<Vec<_>>(),
+        [4, 3, 2, 1, 0]
+    );
+    let fx = manual.resolve(Quality::Ultra);
+    assert!(!fx.particles && fx.relief && fx.models);
+    assert!(!manual.resolve(Quality::Hoch).relief);
 }

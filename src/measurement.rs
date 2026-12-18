@@ -12,6 +12,7 @@ pub struct Drive {
     moving: f64,
     changes: usize,
     runs: u32,
+    previous_pose: Option<(glam::Vec2, glam::Vec3)>,
 }
 
 impl Drive {
@@ -19,21 +20,26 @@ impl Drive {
         if play.game.finished {
             return;
         }
-        let before = play.game.bus.pos;
-        let eye = play.viewpoint().eye;
         play.step(support::input_for(&play.game, &play.route), dt);
-        if play.game.bus.speed.abs() > 1. && !self.frames.is_empty() {
-            self.moving += f64::from(dt);
-            self.changes += usize::from(before != play.game.bus.pos && eye != play.viewpoint().eye);
-        }
     }
 
-    pub fn presented(&mut self, gfx: &Renderer) -> bool {
+    pub fn presented(&mut self, gfx: &Renderer, play: &Play) -> bool {
         let now = Instant::now();
         let start = *self.start.get_or_insert(now);
+        if self.runs == 3 {
+            return now.duration_since(start) >= Duration::from_secs(2);
+        }
         let previous = self.previous.replace(now).unwrap_or(now);
+        let pose = (play.game.bus.pos, play.viewpoint().eye);
+        let prior = self.previous_pose.replace(pose);
         if now.duration_since(start) < Duration::from_secs(30) {
             return false;
+        }
+        if play.game.bus.speed.abs() > 1.
+            && let Some((pos, eye)) = prior
+        {
+            self.moving += now.duration_since(previous).as_secs_f64();
+            self.changes += usize::from(pos != pose.0 && eye != pose.1);
         }
         self.frames
             .push(now.duration_since(previous).as_secs_f64() * 1000.);
@@ -64,7 +70,7 @@ impl Drive {
         self.changes = 0;
         self.frames.clear();
         self.start = None;
-        self.runs == 3
+        false
     }
 }
 

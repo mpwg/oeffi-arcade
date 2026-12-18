@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use super::super::render::{Details, Distance, Reflections, Shadows};
+use super::super::render::{Details, Distance, Quality, Reflections, Shadows};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Field {
@@ -7,6 +7,9 @@ pub enum Field {
     Mirror,
     Edges,
     Range,
+    Relief,
+    Particles,
+    Models,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -15,10 +18,28 @@ pub enum Choice {
     Mirror(Option<Reflections>),
     Edges(Option<bool>),
     Range(Option<Distance>),
+    Relief(Option<bool>),
+    Particles(Option<bool>),
+    Models(Option<bool>),
 }
 
 impl Field {
-    pub const ALL: [Self; 4] = [Self::Shadow, Self::Mirror, Self::Edges, Self::Range];
+    pub const ALL: [Self; 7] = [
+        Self::Shadow,
+        Self::Mirror,
+        Self::Edges,
+        Self::Range,
+        Self::Relief,
+        Self::Particles,
+        Self::Models,
+    ];
+    pub fn visible(self, q: Quality) -> bool {
+        q == Quality::Ultra
+            || matches!(
+                self,
+                Self::Shadow | Self::Mirror | Self::Edges | Self::Range
+            )
+    }
 
     // Tasten, Zeichnen und Trefferflächen verwenden dieselbe Reihenfolge.
     pub fn choices(self) -> &'static [(Choice, &'static str)] {
@@ -43,6 +64,21 @@ impl Field {
                 (Edges(Some(false)), "Aus"),
                 (Edges(Some(true)), "4× MSAA"),
             ],
+            Self::Models => &[
+                (Models(None), "Profil"),
+                (Models(Some(false)), "Aus"),
+                (Models(Some(true)), "Ein"),
+            ],
+            Self::Particles => &[
+                (Particles(None), "Profil"),
+                (Particles(Some(false)), "Aus"),
+                (Particles(Some(true)), "Ein"),
+            ],
+            Self::Relief => &[
+                (Relief(None), "Profil"),
+                (Relief(Some(false)), "Aus"),
+                (Relief(Some(true)), "Ein"),
+            ],
             Self::Range => &[
                 (Range(None), "Profil"),
                 (Range(Some(Distance::M80)), "80 m"),
@@ -58,6 +94,9 @@ impl Field {
             Self::Shadow => Choice::Shadow(d.shadows),
             Self::Mirror => Choice::Mirror(d.reflections),
             Self::Edges => Choice::Edges(d.msaa),
+            Self::Models => Choice::Models(d.models),
+            Self::Particles => Choice::Particles(d.particles),
+            Self::Relief => Choice::Relief(d.relief),
             Self::Range => Choice::Range(d.distance),
         }
     }
@@ -73,6 +112,9 @@ impl Choice {
             Self::Shadow(_) => Field::Shadow,
             Self::Mirror(_) => Field::Mirror,
             Self::Edges(_) => Field::Edges,
+            Self::Models(_) => Field::Models,
+            Self::Particles(_) => Field::Particles,
+            Self::Relief(_) => Field::Relief,
             Self::Range(_) => Field::Range,
         }
     }
@@ -90,6 +132,9 @@ impl Choice {
             Self::Shadow(v) => d.shadows = v,
             Self::Mirror(v) => d.reflections = v,
             Self::Edges(v) => d.msaa = v,
+            Self::Models(v) => d.models = v,
+            Self::Particles(v) => d.particles = v,
+            Self::Relief(v) => d.relief = v,
             Self::Range(v) => d.distance = v,
         }
     }

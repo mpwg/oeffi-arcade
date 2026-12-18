@@ -4,7 +4,7 @@ struct Camera {
     vp:mat4x4f, inv:mat4x4f, light:mat4x4f, eye:vec4f, sun:vec4f,
     stop:vec4f, zone:vec4f, prev:mat4x4f, screen:vec4f, options:vec4f,
     daylight:vec4f, ground:vec4f, sky:vec4f, asphalt:vec4f, granite:vec4f,
-    paving:vec4f, approaching:vec4f, boarding:vec4f, reflections:vec4f
+    paving:vec4f, approaching:vec4f, boarding:vec4f, reflections:vec4f, sway:vec4f
 }
 @group(0) @binding(0) var<uniform> cam:Camera;
 @group(0) @binding(1) var atlas:texture_2d_array<f32>;
@@ -23,13 +23,21 @@ struct Pixel {
     @location(3) uv:vec2f,
     @location(4) previous:vec4f
 }
-@vertex fn shadow_depth(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+fn wind(p:vec3f,color:u32)->vec3f {
+    if color>>24u!=8u || cam.sway.x==0. {return p;}
+    let phase=cam.sway.w*cam.sway.y+(p.x+p.z)*cam.sway.z;
+    let amount=cam.sway.x*smoothstep(1.,6.,p.y);
+    return p+vec3f(sin(phase),0.,.5*cos(phase*1.3))*amount;
+}
+@vertex fn shadow_depth(@location(0) original:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+    let p=wind(original,color);
     return Pixel(cam.light*vec4f(p,1.),p,n,color,uv,vec4f(0.));
 }
 @fragment fn cutout(i:Pixel) {
     if i.color>>24u==8u && leaf_mask(i.uv,i.pos)<0. {discard;}
 }
-@vertex fn vertex(@location(0) p:vec3f,@location(1) normal:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+@vertex fn vertex(@location(0) original:vec3f,@location(1) normal:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+    let p=wind(original,color);
     var o:Pixel;
     o.clip=cam.vp*vec4f(p-cam.eye.xyz,1.);
     o.pos=p; o.normal=normal; o.color=color; o.uv=uv;
@@ -39,7 +47,8 @@ struct Pixel {
 @vertex fn moving(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f,@location(4) old:vec3f)->Pixel {
     return Pixel(cam.vp*vec4f(p-cam.eye.xyz,1.),p,n,color,uv,cam.prev*vec4f(old-cam.eye.xyz,1.));
 }
-@vertex fn mirror(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+@vertex fn mirror(@location(0) original:vec3f,@location(1) n:vec3f,@location(2) color:u32,@location(3) uv:vec2f)->Pixel {
+    let p=wind(original,color);
     return Pixel(cam.vp*vec4f(vec3f(p.x,-p.y,p.z)-cam.eye.xyz,1.),p,n,color,uv,vec4f(0.));
 }
 fn hash(p:vec2f)->f32{
@@ -190,7 +199,9 @@ fn surface(i:Pixel)->vec4f {
     var n=face;
     var occlusion=1.;
     var roughness=1.;
-    if (drivable || pavement || wall) && d<62. {
+    let detail=cam.reflections.w;
+    let reach=select(62.,94.,detail>0.);
+    if (drivable || pavement || wall) && d<reach {
         var m=vec4f(.5,.5,1.,1.);
         var u=vec3f(1.,0.,0.);
         var v=vec3f(0.,0.,-1.);
@@ -208,7 +219,15 @@ fn surface(i:Pixel)->vec4f {
                 v=normalize(vec3f(-.216,0.,-1.));
             }
         }
-        let weight=strength*(1.-smoothstep(24.,62.,d));
+        let weight=strength*(1.-smoothstep(24.,reach,d));
+        // Eine zweite Frequenz aus derselben Materialkarte bricht Wiederholungen im Nahbereich.
+        if detail>0. && d<22. {
+            let tile=select(uv,i.uv*.88,wall);
+            let micro=textureSampleGrad(atlas,tiles,tile*3.7,select(select(10,9,mat==2u),11,wall),
+                select(du,dx*.88,wall)*3.7,select(dv,dy*.88,wall)*3.7);
+            let blend=.26*(1.-smoothstep(6.,22.,d));
+            m=vec4f(m.xy+(micro.xy-vec2f(128./255.))*blend,m.z*mix(1.,micro.z,blend),m.w);
+        }
         let slope=(m.xy*255.-128.)/127.;
         let offset=(u*slope.x+v*slope.y)*weight;
         n=normalize(face+offset-dot(offset,face)*face);
@@ -262,6 +281,14 @@ fn surface(i:Pixel)->vec4f {
     }
     if wall {
         let finish=facade(i.uv,base,mat,dx,dy);
+        // Die zweite Schicht verschiebt sich nur hinter der Glasmaske.
+        if detail>0. && d<48. && finish.a>0. {
+            let along=vec2f(dot(dir,cross(vec3f(0.,1.,0.),face)),dir.y);
+            let shift=along*detail*(1.-smoothstep(18.,48.,d))/max(.35,facing);
+            let behind=textureSampleGrad(atlas,tiles,i.uv*vec2f(1.,-1.)+shift,facade_layer(base,mat),dx*vec2f(1.,-1.),dy*vec2f(1.,-1.));
+            light*=mix(1.,.61+.39*behind.a,finish.a);
+            emit+=behind.rgb*finish.a*.085;
+        }
         let room=hash(floor(i.uv*vec2f(.5,1.))+base.xy*100.);
         c=finish.rgb*(.96+noise(p.xz*.6+p.y*.4)*.068+grain*.022);
         c*=1.-finish.a*(.10+.42*room);
@@ -282,6 +309,10 @@ fn surface(i:Pixel)->vec4f {
     }
     if mat==4u {
         emit+=glazing(reflection,p)*(.22+.53*fresnel);
+        if detail>0. {
+            // Der Himmel erscheint vor allem bei flachem Blickwinkel im Glas.
+            emit+=sky_color(reflection)*(.025+.14*fresnel)*smoothstep(-.05,.35,reflection.y);
+        }
         emit+=light_color*pow(spec,240.)*vis*3.;
         c*=.73;
     }

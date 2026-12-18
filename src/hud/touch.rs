@@ -276,7 +276,10 @@ mod tests {
         assert!(play.keys.paused);
         assert_eq!(play.keys.touch.throttle, 0.);
         tap(&mut play, 1190., 210.);
-        assert_eq!(play.menu.settings.quality, Some(crate::Quality::Hoch));
+        assert_eq!(
+            play.menu.settings.quality,
+            crate::menu::PROFILES.last().copied()
+        );
         tap(&mut play, 942., 616.);
         assert!(!play.keys.paused);
         play.touch(size, 1, gas, Moved);

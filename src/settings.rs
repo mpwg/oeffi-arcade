@@ -130,6 +130,7 @@ mod tests {
             reflections: Some(Reflections::Quarter),
             msaa: Some(true),
             distance: Some(Distance::M160),
+            ..Default::default()
         };
         let encoded = serde_json::to_string(&s).unwrap();
         assert_eq!(serde_json::from_str::<Settings>(&encoded).unwrap(), s);

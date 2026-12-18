@@ -14,6 +14,7 @@ use crate::{
     route::Route,
 };
 
+mod crossings;
 mod plants;
 mod terrain;
 use plants::{Greenery, Plants};
@@ -76,7 +77,7 @@ struct Station {
 struct Scene {
     models: Models,
     locations: Locations,
-    crossings: Vec<Crossing>,
+    crossings: crossings::Survey,
     fittings: Fittings,
     long: Greenery,
     short: Greenery,
@@ -122,8 +123,9 @@ impl Scene {
                 "Fehlendes Haltestellenschild für {name} in strasse/standorte.json"
             );
         }
-        let crossings: Vec<Crossing> = assets::load_json("strasse/querungen.json")?;
+        let crossings = crossings::Survey::load(&full, &locations.crossings)?;
         for &(a, b, width) in crossings
+            .extra
             .iter()
             .chain(&locations.crossings)
             .chain(&full.crossings)
@@ -188,13 +190,14 @@ fn scale(x: f32, y: f32, z: f32) -> Mat4 {
 pub fn crossings(route: &Route) -> impl Iterator<Item = Crossing> {
     let scene = scene();
     let extra: &[Crossing] = if route.is_full() {
-        &scene.crossings
+        &scene.crossings.extra
     } else {
         &[]
     };
     route
         .crossings
         .iter()
+        .filter(|&&c| scene.crossings.keep(c))
         .chain(&scene.locations.crossings)
         .chain(extra)
         .copied()
@@ -234,15 +237,8 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
         &scene.short
     };
     survey.plant(mesh, route, detail);
-    for (a, b, width) in crossings(route) {
-        let count = (a.distance(b) / models.stripe_spacing).round().max(1.);
-        let step = (b - a) / count;
-        let size = scale(step.length(), 1., width);
-        let direction = step.normalize();
-        for stripe in 0..count as usize {
-            let center = a + step * (stripe as f32 + 0.5);
-            models.stripe.place(mesh, pose(center, direction) * size);
-        }
+    for crossing in crossings(route) {
+        scene.crossings.paint(mesh, route, models, crossing);
     }
     for &foot in route.lamps.iter().chain(&locations.lamps) {
         let (s, _) = route.project(foot);

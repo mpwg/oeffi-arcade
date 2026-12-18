@@ -1,4 +1,5 @@
 {
+  "encounters": "leben/begegnungen.json",
   "reader": {"position": [1084.66, 1289.66], "toward": [1084.02, 1288.84]},
   "platforms": {
     "Alser Straße, Skodagasse": {

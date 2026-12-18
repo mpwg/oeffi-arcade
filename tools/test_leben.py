@@ -78,6 +78,29 @@ class StreetLifeTest(unittest.TestCase):
                 self.assertTrue(all(walk.distance(p) > 0.75 for p in lines), name)
                 lines.append(walk)
 
+    def test_skodagasse_walk_stays_between_the_fence_and_the_kerb(self):
+        scene = read(read("leben/alltag.json")["encounters"])["Alser Straße, Skodagasse"]
+        walk = sh.LineString(scene["path"])
+        self.pavement(walk, 0.55)
+        self.assertGreater(walk.length, 3.5)
+        for path in read("leben/wege.json")["paths"]:
+            ends = np.array(path["ends"])
+            self.assertGreater(walk.distance(sh.LineString(ends)), 0.85)
+            if "companion" in path:
+                self.assertGreater(walk.distance(sh.LineString(ends + path["companion"])), 0.85)
+        fence = read("strasse/szene.json")["equipment"]["bauzaun"]
+        file = Path(__file__).resolve().parents[1] / "assets" / fence
+        feet = np.fromfile(file, dtype="<f4").reshape(-1, 9)[:, [0, 2]]
+        pieces = []
+        for item in read("strasse/standorte.json")["extra"]:
+            if "bauzaun" in item["parts"]:
+                angle = np.deg2rad(item["yaw"])
+                c, s = np.cos(angle), np.sin(angle)
+                pieces.append(sh.MultiPoint(feet @ [[c, s], [-s, c]] + item["at"]).convex_hull)
+        clearance = walk.distance(sh.union_all(pieces))
+        self.assertGreater(clearance, 0.7)
+        self.assertLess(clearance, 1.3)
+
     def test_walking_pairs_and_window_shoppers(self):
         companions = windows = 0
         for path in read("leben/wege.json")["paths"]:

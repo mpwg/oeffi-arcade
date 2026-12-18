@@ -5,10 +5,12 @@ use super::{
     PAVEMENT, Pose,
     actors::{self, Person},
     approach,
-    rig::{Carry, Gesture},
+    rig::{Carry, Gesture, Motion, Rig},
+    transform,
 };
 use crate::{
     assets,
+    drive::Bus,
     game::Game,
     mesh::{Mesh, xyz},
     route::Route,
@@ -48,6 +50,70 @@ struct Reader {
 struct Script {
     platforms: HashMap<String, Platform>,
     reader: Reader,
+    #[serde(default, deserialize_with = "encounters")]
+    encounters: HashMap<String, Encounter>,
+}
+
+/// Einmaliger Weg ab der Annäherung an einen Halt. Auch bei offenen
+/// Türen oder beim Zurücksetzen beginnt die Begegnung kein zweites Mal.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Encounter {
+    path: [Vec2; 2],
+    duration: f32,
+    greeting: [f32; 4],
+    range: f32,
+    person: Rig,
+}
+
+fn encounters<'de, D: serde::Deserializer<'de>>(
+    source: D,
+) -> Result<HashMap<String, Encounter>, D::Error> {
+    let path = String::deserialize(source)?;
+    assets::load_json(&path).map_err(|error| serde::de::Error::custom(format!("{error:#}")))
+}
+
+impl Encounter {
+    fn pose(&self, elapsed: f32, bus: &Bus) -> (Pose, Gesture) {
+        let [a, b] = self.path;
+        let progress = (elapsed / self.duration).clamp(0., 1.);
+        let at = a.lerp(b, progress);
+        let axis = (b - a).normalize();
+        let mut pose = Pose::standing(at, axis);
+        pose.stride = (progress < 1.).then_some(progress * a.distance(b));
+        let focus = (bus.pos - at).normalize_or(axis);
+        let [start, up, down, end] = self.greeting;
+        let attention = ease(2. * (1. - at.distance(bus.pos) / self.range));
+        let raise = ease((elapsed - start) / (up - start));
+        let lower = ease((elapsed - down) / (end - down));
+        let greet = raise * (1. - lower) * attention;
+        pose.turn_to(focus, greet);
+        let glance = pose.facing.perp_dot(focus) * attention * (1. - lower);
+        (
+            pose,
+            Gesture {
+                glance,
+                greet,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn draw(&self, mesh: &mut Mesh, bus: &Bus, elapsed: f32) {
+        let (pose, gesture) = self.pose(elapsed, bus);
+        self.person.draw(
+            mesh,
+            transform(pose.feet, pose.facing),
+            0,
+            Motion {
+                distance: pose.stride,
+                range: self.path[1].distance(bus.pos),
+                clock: elapsed,
+                gesture,
+                ..Default::default()
+            },
+        );
+    }
 }
 
 fn script() -> Result<&'static Script> {
@@ -63,6 +129,16 @@ pub(super) fn validate() -> Result<()> {
         names: Vec<String>,
     }
     let script = script()?;
+    for (name, scene) in &script.encounters {
+        ensure!(
+            script.platforms.contains_key(name)
+                && scene.path[0].distance(scene.path[1]) > 0.1
+                && scene.range > 0.
+                && scene.duration > 0.
+                && scene.greeting.windows(2).all(|pair| pair[0] < pair[1]),
+            "Ungültige Begegnung bei {name}"
+        );
+    }
     let mut ids = std::collections::HashSet::new();
     for name in assets::load_json::<Stops>("13a.json")?.names {
         let p = script
@@ -251,6 +327,13 @@ impl Stories {
                 continue;
             }
             let name = &route.names[stop];
+            if let Some(scene) = script.encounters.get(name) {
+                scene.draw(
+                    mesh,
+                    &game.bus,
+                    visit.arrival.map_or(0., |start| time - start),
+                );
+            }
             let stage = &script.platforms[name];
             let (_, f) = route.frame(route.at[stop]);
             let progress = if game.done[stop] {
@@ -391,6 +474,28 @@ impl Pose {
 mod tests {
     use super::*;
     use crate::{drive::Bus, game::Input};
+
+    #[test]
+    fn skodagasse_worker_walks_then_acknowledges_the_bus_once() {
+        let route = Route::full();
+        let game = Game::new(&route, false, true);
+        let scene = &script().unwrap().encounters[&route.names[0]];
+        let (start, _) = scene.pose(0., &game.bus);
+        let (walking, _) = scene.pose(1.2, &game.bus);
+        let (rest, greeting) = scene.pose(3.1, &game.bus);
+        assert!(walking.feet.distance(start.feet) > 1.);
+        assert!(walking.stride.is_some());
+        assert!(rest.stride.is_none());
+        assert!(rest.feet.distance(start.feet) > 3.5);
+        assert!(rest.facing.dot((game.bus.pos - scene.path[1]).normalize()) > 0.9);
+        assert!(greeting.greet > 0.9);
+        let (late, gesture) = scene.pose(42., &game.bus);
+        assert_eq!(late.feet, rest.feet);
+        assert_eq!(gesture.greet, 0.);
+        let mut distant = game.bus;
+        distant.pos += Vec2::X * 50.;
+        assert_eq!(scene.pose(3.1, &distant).1.greet, 0.);
+    }
 
     #[test]
     fn passengers_and_friends_at_the_same_stop_have_distinct_looks() {

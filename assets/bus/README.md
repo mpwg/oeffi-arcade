@@ -25,3 +25,7 @@ Eine Drehung verwendet die normierte Achse `axis`. Der Winkel ist das Produkt au
 | `door` | Öffnungsgrad von 0 bis 1 |
 
 `speed_display` platziert die zehn Ziffernmodelle von 0 bis 9 um `center`. `step` verschiebt zur nächsten Ziffer. Beide Vektoren verwenden das Koordinatensystem des Vorderwagens.
+
+## Dach
+
+Die beiden eigenen Auflagen `dach-vorn.mesh` und `dach-hinten.mesh` folgen den jeweiligen Wagenteilen. Sie ergänzen Fugen, Verschlüsse, Rinnen und dezente Ablaufspuren an den Klimageräten. Die Modelle orientieren sich an der vorhandenen Geometrie, ohne fahrzeugspezifische Vermessung. Die Fahreransicht lädt keine sichtbaren Dachflächen.

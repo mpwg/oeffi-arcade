@@ -46,6 +46,8 @@
   },
   "parts": [
     {"mesh": "bus/spiegel.mesh", "view": "both", "mount": "front"},
+    {"mesh": "bus/dach-vorn.mesh", "view": "outside", "mount": "front"},
+    {"mesh": "bus/dach-hinten.mesh", "view": "outside", "mount": "rear"},
     {"mesh": "bus/vorderwagen.mesh", "view": "outside", "mount": "front"},
     {"mesh": "bus/nachlaeufer.mesh", "view": "outside", "mount": "rear"},
     {"mesh": "bus/rad-links.mesh", "view": "outside", "mount": "front", "offset": [-1.064, 0.48, 0], "rotations": [{"input": "steer_angle", "axis": [0, -1, 0], "ratio": 1}]},

@@ -29,6 +29,10 @@ Du kannst die App als Ganzes verschieben. Sie enthält eine Kopie der mit Homebr
 
 Die Test-App startet den 13A im Querformat mit der ganzen Strecke. Sie ist für **ARM64-Geräte ab Android 9 (API 28) mit Vulkan 1.1 und Multitouch** ausgelegt. Das Profil **Tablet** ist voreingestellt. Die App lädt die Daten offline aus dem APK und speichert `grafik.json` im privaten Dateiverzeichnis. Ton und Controller über SDL3 gibt es bisher nur am Desktop.
 
+Im Android-Profil **Tablet** hält die Automatik die 3D-Auflösung bei 1920 × 1200 Bildschirmpixeln auf 864 × 540. Sie zielt auf 45 FPS. Bei anhaltender Last sinkt die Sichtweite weich von 400 über 320 auf mindestens 240 m. Nach stabilen Messfenstern steigt sie wieder. Bei 240 m Sichtweite beginnt die Ausblendung nach 180 m. Tacho, Karte, Lenkrad und Beschriftungen der Bedienoberfläche bleiben in Bildschirmauflösung.
+
+Unter **Details → Schatten → Profil** bleiben die Kontaktschatten von Personen und Autos erhalten. **Niedrig** aktiviert zusätzlich die dynamische Schattenkarte. Bereits gespeicherte feste Einstellungen gelten weiter. Für die Automatik **Grafik → 3D-Auflösung → Auto** und **Details → Sichtweite → Profil** wählen.
+
 - **Fahren** geht mit beiden Daumen. Drehe links das Lenkrad mit dem Daumen und halte rechts Gas oder Bremse. Eine Vierteldrehung entspricht dem vollen Einschlag. Beim Loslassen zentriert sich das Lenkrad. Du kannst direkt von einem Pedal zum anderen gleiten. Halte die Bremse im Stand zum Rückwärtsfahren.
 - **Umsehen** geht durch Ziehen im Fahrbild. **Kamera** wechselt zwischen Cockpit und Außenansicht. Tippe auf **Türen auto**, um auf Handbetrieb umzuschalten. Dann erscheint die Taste **Türen**.
 - **Pause** rechts oben öffnet die Optionen. Nach einem App-Wechsel kannst du mit **Weiterfahren** fortsetzen, solange Android die laufende Fahrt im Speicher behält. Nach der Auswertung stehen **Kurve üben** und **Ganze Fahrt** zur Wahl.
@@ -64,7 +68,13 @@ cargo test --locked --bin oeffi-arcade hud::touch
 
 Die Touch-Tests laufen auf dem Entwicklungsrechner. Für die Funktionsprüfung im Emulator oder am Gerät wechsle beim Fahren ins Cockpit, ändere die 3D-Auflösung, gehe zum Startbildschirm und kehre ins Spiel zurück. Prüfe, ob die Fahrt pausiert ist und nach **Weiterfahren** kein Pedal gedrückt bleibt. Beende die App über das Menü und starte sie erneut. Die Auflösung soll erhalten bleiben und die Fahrt wieder an der Skodagasse beginnen.
 
-Die Vorabversion wurde auf macOS gebaut und im ARM64-Emulator mit Android 17 (API 37) und Vulkan erprobt. Im Emulator ließen sich Lenken und Gasgeben mit zwei simulierten Berührungen gleichzeitig steuern. Eine vollständige Linienfahrt auf Android sowie Bedienung und Leistung auf echter Hardware sind noch offen.
+### Automatische Android-Messfahrt
+
+`env RUSTUP_TOOLCHAIN=stable uv run tools/paket_android.py --messfahrt` erzeugt `target/android/oeffi-messfahrt-arm64.apk`. Die App **Öffi Messfahrt** hat eine eigene Paket-ID und fährt mit Profilvorgaben. Sie lässt die spielbare App und deren Einstellungen unangetastet.
+
+Die Messfahrt prüft zwei Abschnitte des 13A bei der Laudongasse und am Hauptbahnhof. Die Simulation läuft dazwischen im Schnellvorlauf. Pro Abschnitt werden nach 60 Aufwärmbildern 540 Abstände zwischen Bildübergaben ausgewertet. Das Protokoll enthält 3D-Auflösung, Sichtweite, FPS, das 95. Perzentil der Bildzeiten und die Zahl der Überschreitungen des 45-FPS-Budgets. Die Werte beschreiben die Übergabe an Android. Die Ausgabe auf dem Display ist separat zu messen.
+
+Der [Skill zur Android-Optimierung](.agents/skills/oeffi-android-performance/SKILL.md) beschreibt den Lauf auf einem ausgewählten Emulator, die Messung der sichtbaren Stadtgeometrie und den Vergleich auf echter Hardware.
 
 ## Losfahren unter Linux und macOS
 
@@ -134,7 +144,7 @@ Bei jeder neuen Fahrt ändert sich, wer zusammen unterwegs ist, eine Auslage ans
 
 ### Einzelne Grafikdetails ändern
 
-Drücke im Optionsmenü einmal **RB** oder **Tab**, um **Details** zu öffnen. Pro Zeile zeigt die rechte Seite den wirksamen Wert. Mit **Profil** folgt die Einstellung wieder dem gewählten Grafikprofil. Eine eigene Auswahl bleibt auch bei einem Profilwechsel mit LB oder F3 erhalten.
+Drücke im Optionsmenü einmal **RB** oder **Tab**, um **Details** zu öffnen. Pro Zeile zeigt die rechte Seite den wirksamen Wert oder den Bereich der Automatik. Mit **Profil** folgt die Einstellung wieder dem gewählten Grafikprofil. Eine eigene Auswahl bleibt auch bei einem Profilwechsel mit LB oder F3 erhalten.
 
 | Einstellung | Eigene Werte | Wirkung |
 | --- | --- | --- |
@@ -166,7 +176,7 @@ Im Profil **Hoch** startet die 3D-Szene auf dem Mac mit der vollen Fensterauflö
 - Die Automatik hebt die Qualität wieder an, wenn mindestens fünf Messfenster mit höchstens einem langsamen Bild pro Fenster und Renderzeiten unter 11 ms in den Stichproben vergangen sind. Nach wiederholtem Absenken wartet sie länger.
 - Feste Auflösungen bleiben fest. Du kannst die Spiegelungen unter **Details** separat ausschalten.
 
-Auf den übrigen Plattformen und in den kleineren Profilen senkt das Spiel im Modus **Auto** bei anhaltend langsamen Bildern die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
+Außerhalb von **Hoch** auf macOS und **Tablet** auf Android senkt das Spiel im Modus **Auto** bei anhaltend langsamen Bildern die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
 
 Auf diesem PC kannst du das Tablet-Profil in der ersten Kurve ausprobieren.
 

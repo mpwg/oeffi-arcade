@@ -1,0 +1,72 @@
+---
+name: oeffi-android-performance
+description: Optimiere und prüfe die Android-Grafik von Öffi Arcade mit Rust, wgpu und Vulkan. Verwende den Skill für ruckelnde Fahrten, Sichtweite, GPU-Speicher, Texturen, Stadtgeometrie und reproduzierbare Vergleiche im Emulator oder auf einem freigegebenen Gerät.
+---
+
+# Öffi Arcade auf Android optimieren
+
+Vom Repository-Stamm aus arbeiten. Die [Android-Bauanleitung](../../../README.md#android-vorabversion) nennt SDK, NDK, JDK und Rust-Ziel. Für das Redmi Pad SE zuerst die [Messwerte und Grenzen](references/redmi-pad-se.md) lesen. Prüfe bei neuen Fahrten den aktuellen Stand. Alte Messungen sind Vergleichswerte.
+
+## Woran eine Änderung zu messen ist
+
+- Auf dem Redmi Pad SE sind 45 Bilder pro Sekunde das Ziel. Pro Bild bleiben 22,22 ms. Die aktive Displayfrequenz **während** des Spiels erfassen. Bei 90 Hz passen zwei Displayintervalle pro Bild, bei 60 Hz können 45 FPS ungleichmäßig aussehen. Die Automatik regelt die Last und begrenzt die Ausgabe nicht auf 45 FPS. Siehe [Bildwiederholrate](https://developer.android.com/games/optimize/display-refresh-rate-change) und [Frame Pacing](https://developer.android.com/games/sdk/frame-pacing).
+- Das Profil Tablet soll bei 1920 × 1200 die Welt in 864 × 540 zeichnen, die Bedienung in Bildschirmauflösung. Vergleiche FPS nur zusammen mit effektiver Auflösung, Sichtweite und Schatten. Gespeicherte Einzelwerte können den Profilwert übersteuern. Ein alter Test mit 80 m und 70 % Auflösung ist kein Vergleich für die Automatik.
+- Die Fernsicht hat Vorrang. Mit der aktuellen Automatik sind 400, 320 und 240 m vorgesehen. Ab drei Vierteln dieser Entfernung blendet die Stadt weich aus. Am unteren Ende bleiben 180 m bis zum Beginn der Ausblendung. 80 und 160 m sind manuelle Optionen. Bei gleicher Szene Wegweiser, Ampeln, Haltesymbole und flimmernde Kanten in beiden Kameras ansehen.
+
+## Die Messfahrt reproduzieren
+
+1. Prüfe mit `adb devices -l` das Ziel. Für einen reinen Emulatortest jeden Aufruf mit der gewählten Emulator-ID adressieren. Keine Aktion auf einem USB- oder WLAN-Tablet. Die folgenden Beispiele gelten für den lokalen ARM64-AVD `OeffiTest` und einen freien Port 5580. Vor dem Start SDK- und AVD-Pfade mit dem vorhandenen Setup abgleichen. Ein bereits laufender AVD braucht keinen zweiten Start.
+2. Starte für isolierte Vergleiche eine schreibgeschützte Instanz. Im Projekt wurden diese Befehle mit dem SDK unter `target/` geprüft.
+
+```sh
+env ANDROID_HOME="$PWD/target/android-sdk" ANDROID_USER_HOME="$PWD/target/android-user" ANDROID_AVD_HOME="$PWD/target/android-user/avd" target/android-sdk/emulator/emulator -list-avds
+env ANDROID_HOME="$PWD/target/android-sdk" ANDROID_USER_HOME="$PWD/target/android-user" ANDROID_AVD_HOME="$PWD/target/android-user/avd" target/android-sdk/emulator/emulator -avd OeffiTest -port 5580 -no-window -no-audio -no-snapshot -read-only -gpu host -memory 4096
+```
+
+3. In einem zweiten Terminal auf `sys.boot_completed=1` warten. Bei diesem Hochformat-AVD ergibt die Größe 1200 × 1920 im Spiel 1920 × 1200. Nur die eigene Testinstanz umstellen. Die effektive Größe im Startprotokoll prüfen.
+
+```sh
+adb -s emulator-5580 shell getprop sys.boot_completed
+adb -s emulator-5580 shell wm size 1200x1920
+adb -s emulator-5580 shell wm dismiss-keyguard
+env RUSTUP_TOOLCHAIN=stable uv run tools/paket_android.py --messfahrt
+adb -s emulator-5580 install -r target/android/oeffi-messfahrt-arm64.apk
+adb -s emulator-5580 shell am start -W -S -n xyz.gehri.oeffi_arcade.messfahrt/xyz.gehri.oeffi_arcade.ArcadeActivity
+adb -s emulator-5580 shell pidof xyz.gehri.oeffi_arcade.messfahrt
+```
+
+4. Die PID gleich nach dem Start ablesen. In `adb -s emulator-5580 logcat --pid=PID -s RustStdoutStderr` die PID ersetzen. Nach der zweiten Zeile mit „Messfahrt“ den Logleser beenden. Alternativ mit der gesicherten PID und `logcat -d` nach dem Lauf einen einmaligen Auszug lesen. Der Auszug wartet nicht auf weitere Bilder. Auf dem M4 Pro dauerte der Lauf rund 22 Sekunden. Abbruch, Fokusverlust oder fehlende zweite Zeile sind keine vollständige Messung. Die App beendet die Fahrt selbst. Bei einem Fehler die letzte Ausgabe sichern und die Ursache beheben. Eine Signaturkollision rechtfertigt kein Löschen fremder App-Daten.
+5. Die Mess-App verwendet dieselbe Grafik wie das Spiel, eine feste Besetzung und die Steuerung aus `tests/support/mod.rs`. Sie rendert je 600 Bilder bei der Laudongasse und am Hauptbahnhof. Der Vorlauf und jeweils die ersten 60 Bilder werden ausgeklammert. Pro Abschnitt 540 Übergaben, FPS, p95, Überschreitungen und Sichtweite getrennt berichten. Die Simulation macht einen festen Schritt pro Bild. Diese Fahrt misst weder die Eingabelatenz noch die Erwärmung einer durchgehenden Linienfahrt.
+6. Für A/B-Vergleiche denselben AVD, dasselbe Backend, denselben Bildausschnitt und dieselbe Last auf dem Host verwenden. Mehrere Läufe je Variante durchführen. Der [Emulator mit Host-GPU](https://developer.android.com/studio/run/emulator-acceleration) prüft den Vulkan-Pfad und die Darstellung. Rückschlüsse auf Adreno-FPS oder Drosselung erfordern eine Fahrt auf dem Zielgerät.
+
+## Die tatsächliche Ausgabe prüfen
+
+`src/android_drive.rs` misst den Abstand zwischen Rückgaben von `present`. Für die Ausgabe zusätzlich in einer eigenen, ungeteilten Testinstanz [SurfaceFlinger](https://developer.android.com/games/optimize/vitals/slow-session) verwenden. Das Leeren der Statistik wirkt systemweit. Die normale App starten, aufwärmen und ein zusammenhängendes Fahrstück messen. Den Vorlauf zwischen den beiden Abschnitten der Mess-App keinesfalls als Ruckler zählen.
+
+```sh
+adb -s emulator-5580 shell dumpsys SurfaceFlinger --timestats -clear -enable
+# Jetzt die Vergleichsstrecke fahren.
+adb -s emulator-5580 shell dumpsys SurfaceFlinger --timestats -dump
+adb -s emulator-5580 shell dumpsys SurfaceFlinger --timestats -disable
+```
+
+Auch bei Abbruch die selbst gestartete Messung beenden. Im Layer der aktiven ArcadeActivity `totalFrames`, `droppedFrames` und `present2present` bzw. `presentToPresent` ansehen. Die gerundeten Histogrammklassen können bei 60 Hz sogar über 60 FPS ergeben. Daher Dauer und Anzahl der Bilder gegenprüfen. Für Engpässe CPU, GPU und Ausgabe mit einem [System-Trace](https://developer.android.com/agi/sys-trace/system-profiler-gui) trennen.
+
+## Optimierung auswählen
+
+- **Viele Zeichenaufrufe bei großer Sichtweite.** In `src/render/visibility.rs` ganze Dreiecke mit ihren tatsächlichen Grenzen prüfen. Nur benachbarte sichtbare Bereiche bündeln und erst dann an Puffergrenzen teilen. Bei der Indizierung müssen Position, Normale, Farbe und UV übereinstimmen. Speicher inklusive Indizes, Zeichenaufrufe und Bildzeiten getrennt zählen. [CPU- und GPU-Optimierung](https://developer.android.com/games/optimize/optimization-tips)
+- **Eine zweite Szene kostet zu viel.** Schatten und Spiegelungen einzeln bei gleicher Sichtweite testen. Im Tablet-Profil liegen Kontaktschatten bereits als Geometrie vor. Eine kleinere Schattenkarte spart Rasterarbeit, behält aber den zusätzlichen Geometriedurchgang. Bei Spiegelungen auch den Wechsel des Renderpfads in `passes.rs` und `targets.rs` berücksichtigen.
+- **Speicher oder Texturbandbreite.** In `src/render/materials.rs` kleinere gefilterte Stufen hochladen. Manuelle Mip-Zugriffe in `src/city.wgsl` an die neue Stufenzahl anpassen. Laub und Haltemarkierung aus schräger Sicht prüfen. Die Größe des Atlas ist kein Messwert für den gesamten Arbeitsspeicher. [Texturfilterung](https://developer.android.com/games/optimize/textures)
+- **Bildrate schwankt.** Die Sichtweite in `src/render/tablet.rs` über Zeitfenster regeln. Einzelne lange Bilder und Pausen ausklammern, langsam wieder erhöhen und die Rückkehr zur vollen Sicht testen. Projektionsgrenze und Nebel gemeinsam verändern. Feste Benutzerwerte respektieren. Bei einer neuen Optimierung immer auch die visuelle Wirkung im normalen APK prüfen.
+
+## Abschluss
+
+```sh
+cargo +stable test --locked --bin oeffi-arcade render::visibility -- --include-ignored --nocapture
+cargo +stable test --locked --bin oeffi-arcade
+cargo +stable clippy --workspace --locked --target aarch64-linux-android --all-targets -- -D warnings
+cargo +stable clippy --locked -p oeffi-android --features android-messfahrt --target aarch64-linux-android -- -D warnings
+env RUSTUP_TOOLCHAIN=stable uv run tools/paket_android.py
+```
+
+Der 400-m-Test prüft die statische Stadt auf der vollständigen Referenzfahrt. Für den manuellen Test `oeffi-arcade-arm64.apk` verwenden. Lenkrad, Gas, Kamera, Pause, Profilwechsel und gespeicherte Werte prüfen. Nur selbst gestartete Test-Apps und AVDs beenden. Auf dem eigenen AVD etwa `adb -s emulator-5580 emu kill` verwenden und danach prüfen, dass er beendet ist. Temporäre Aufnahmen und Testkopien entfernen. Den Signaturschlüssel und das lokale SDK unter `target/` behalten.

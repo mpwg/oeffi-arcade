@@ -15,6 +15,8 @@ Die 3D-Modelle und ihre Bewegungsdaten wurden für Öffi Arcade erstellt und ste
 
 ## Menschen und Tiere
 
+Für die Nahansicht wurden die eigenen Figuren in `mensch/` entlang gekrümmter Flächen unterteilt und ihre Normalen geglättet. Daumen, Schnürsenkel, Reißverschlussgriff und Taschenknöpfe ergänzen die Modelle. Die vereinfachten Fernmodelle und die Gelenkpunkte bleiben unverändert.
+
 `wege.json` enthält vier geprüfte Warteplätze je Halt, Fußwege sowie Start- und Landepunkte für Tauben. Die Wege sind aus der freien Fläche zwischen den Gebäuden und den Bordsteinen der Spielkarte abgeleitet. Die Zugänge der U-Bahn-Station Neubaugasse haben eigene Gehwege. Die Verteilung der Figuren ist erfunden.
 
 `menschen.json`, `hund.json` und `taube.json` bilden jeweils eine Hierarchie aus Modellteilen. `variants` bestimmt die sichtbaren Zubehörteile, `styles` die Größenskalierung und die Farbersetzungen. Die Animation im Elternteil wirkt auch auf dessen Kinder. Die Rotationsachse ist ein Einheitsvektor, die Winkel sind im Bogenmaß angegeben. `clock` folgt der Spielzeit, `stride` der zurückgelegten Wegstrecke, `flight` der Flügelschlagphase in der Luft und `roll` der Raddrehung. Änderungen an diesen Dateien benötigen keine Neukompilierung.

@@ -1,6 +1,6 @@
 # Wiener Fassaden gestalten
 
-[architektur.json](architektur.json) enthält die Gestaltungsvorlagen für beide Grafikprofile. Die Gebäudeumrisse, Höhen, Baujahre und Geschosszahlen kommen aus [wien.json](wien.json). [QUELLEN.md](QUELLEN.md) erläutert die Herkunft. Farben, Geschäfte und Auslagen sind generiert. Sie beschreiben keine vermessenen Einzelhäuser oder tatsächlichen Filialen.
+[architektur.json](architektur.json) enthält die Gestaltungsvorlagen für die drei Grafikprofile `tablet`, `mittel` und `hoch`. Die Gebäudeumrisse, Höhen, Baujahre und Geschosszahlen kommen aus [wien.json](wien.json). [QUELLEN.md](QUELLEN.md) erläutert die Herkunft. Farben, Geschäfte und Auslagen sind generiert. Sie beschreiben keine vermessenen Einzelhäuser oder tatsächlichen Filialen.
 
 | Abschnitt | Einstellbare Merkmale |
 | --- | --- |
@@ -21,8 +21,24 @@ Ein Eintrag in `shops` kann so aussehen.
 {"name": "KONDITOREI", "color": "#833336", "display": "cakes", "awning": true}
 ```
 
-Die Schrift unterstützt A bis Z, Ziffern, Leerzeichen, Punkt, Bindestrich und Doppelpunkt. Für `display` stehen `books`, `cakes`, `prints`, `flowers`, `products` und `bottles` zur Wahl. Eine Markise erscheint nur bei ausreichendem Platz. Das sparsame Profil übernimmt die Ladenbeschriftung und vereinfacht die Auslagen.
+Die Schrift unterstützt A bis Z, Ziffern, Leerzeichen, Punkt, Bindestrich und Doppelpunkt. Für `display` stehen `books`, `cakes`, `prints`, `flowers`, `products` und `bottles` zur Wahl. Eine Markise erscheint nur bei ausreichendem Platz. Das Profil `tablet` übernimmt die Ladenbeschriftung und vereinfacht die Auslagen. Die Profile `mittel` und `hoch` zeigen zusätzlich die Ware, Markisen und plastischen Fassadendetails.
 
 Die Position des Gebäudes bestimmt die Auswahl aus den Listen. Ändert sich deren Länge oder Reihenfolge, kann sich die Zuordnung entlang der Strecke verschieben. Jede Liste braucht mindestens einen Eintrag.
 
-Cargo bettet die Datei beim Bauen ein. Das Spiel liest und prüft sie einmal beim ersten Gebäude. Nach Änderungen prüft `cargo test --locked --bin oeffi-arcade architecture` die Ressource und die Geometrie. Mit `cargo run --release --locked -- --kurve` sieht man die Fassaden an der Neubaugasse.
+## Änderungen ohne Neubau ausprobieren
+
+Kopiere [architektur.json](architektur.json) als `entwurf.json` in den Projektordner. Setze dort zum Beispiel `facade.walls` auf `["#d2a463"]` für ockerfarbene Fassaden. Starte den vorhandenen Build mit dem Pfad zu deinem Entwurf.
+
+```sh
+./target/release/oeffi-arcade --architektur=entwurf.json --kurve
+```
+
+Der folgende Aufruf speichert die Ansicht als PNG, ohne ein Spielfenster zu öffnen.
+
+```sh
+./target/release/oeffi-arcade --architektur=entwurf.json --grafik=hoch --capture kurve entwurf.png
+```
+
+Das Spiel liest die angegebene Datei einmal beim Start. Starte es nach dem Speichern erneut, um weitere Änderungen zu sehen. Bei fehlenden oder ungültigen Dateien meldet es den Pfad und die Ursache.
+
+Ohne `--architektur` verwendet das Spiel ausschließlich die beim Bauen eingebettete Vorlage. Auch eine gleichnamige Datei im Arbeitsverzeichnis bleibt unberücksichtigt. Um einen Entwurf zum eingebetteten Standard zu machen, übernimm ihn in `assets/architektur.json` und baue das Spiel mit `cargo build --release --locked` neu.

@@ -6,14 +6,39 @@ use oeffi_arcade::{
 
 mod shop;
 mod style;
-use style::{Architecture, STYLE};
+use anyhow::Context;
+use std::{path::Path, sync::OnceLock};
+use style::Architecture;
+
+static STYLE: OnceLock<Architecture> = OnceLock::new();
+
+/// Eine explizite Gestaltung gilt für die gesamte Fahrt und alle Grafikprofile.
+pub fn load(path: &Path) -> anyhow::Result<()> {
+    let source = std::fs::read_to_string(path).with_context(|| {
+        format!(
+            "Architekturdatei „{}“ konnte nicht gelesen werden",
+            path.display()
+        )
+    })?;
+    let data = style::parse(&source)
+        .with_context(|| format!("Ungültige Architekturdatei „{}“", path.display()))?;
+    STYLE
+        .set(data)
+        .map_err(|_| anyhow::anyhow!("Nur eine Architekturdatei pro Start möglich"))
+}
+
+fn current_style() -> &'static Architecture {
+    STYLE.get_or_init(|| {
+        style::parse(style::SOURCE).expect("Ungültige Fassadendaten in assets/architektur.json")
+    })
+}
 
 pub fn build_light(m: &mut Mesh, house: &Building, route: &Route) {
-    building(m, house, route, true, &STYLE);
+    building(m, house, route, true, current_style());
 }
 
 pub fn build(m: &mut Mesh, house: &Building, route: &Route) {
-    building(m, house, route, false, &STYLE);
+    building(m, house, route, false, current_style());
 }
 
 fn building(m: &mut Mesh, house: &Building, route: &Route, light: bool, style: &Architecture) {

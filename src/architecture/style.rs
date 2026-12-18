@@ -1,10 +1,6 @@
 use serde::Deserialize;
-use std::sync::LazyLock;
 
 pub(super) const SOURCE: &str = include_str!("../../assets/architektur.json");
-
-pub(super) static STYLE: LazyLock<Architecture> =
-    LazyLock::new(|| parse(SOURCE).expect("Ungültige Fassadendaten in assets/architektur.json"));
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

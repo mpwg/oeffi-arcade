@@ -397,13 +397,18 @@ fn main() -> Result<()> {
             "--grafik=mittel" => quality = Some(Quality::Mittel),
             "--grafik=hoch" => quality = Some(Quality::Hoch),
             "--dlss" => dlss = true,
+            s if let Some(path) = s.strip_prefix("--architektur=") => {
+                architecture::load(std::path::Path::new(path))?;
+            }
             s if s.starts_with("--grafik=") => {
                 anyhow::bail!("Grafikprofil unbekannt. Verwende tablet, mittel oder hoch.")
             }
             _ => {}
         }
     }
-    args.retain(|a| !a.starts_with("--grafik=") && a != "--dlss");
+    args.retain(|a| {
+        !a.starts_with("--grafik=") && !a.starts_with("--architektur=") && a != "--dlss"
+    });
     if dlss && !available {
         eprintln!("Dieser Build enthält kein DLSS. Starte mit dem normalen Vulkan-Renderer.");
     }

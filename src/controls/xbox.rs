@@ -229,6 +229,17 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
     assert!(play.keys.paused);
     button(Button::Start, false)?;
     play.frame(Some(&mut pad), dt);
+    let before = (play.game.travel, play.game.bus.pos, play.time);
+    for b in [Button::DPadLeft, Button::DPadDown, Button::South] {
+        button(b, true)?;
+        play.frame(Some(&mut pad), dt);
+        button(b, false)?;
+        play.frame(Some(&mut pad), dt);
+    }
+    assert_eq!((play.game.travel, play.game.bus.pos, play.time), before);
+    assert_eq!(play.menu.quality(), render::Quality::Mittel);
+    assert_eq!(play.menu.settings.scale, crate::settings::Scale::Full);
+    assert!(play.keys.paused && play.game.practice);
     button(Button::Start, true)?;
     button(Button::West, true)?;
     button(Button::East, true)?;

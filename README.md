@@ -27,12 +27,16 @@ Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du star
 | Türen manuell öffnen oder schließen | A | Leertaste |
 | Türbetrieb wechseln | RB | T |
 | Hupen | B | H |
-| Pause, Hilfe und Weiterfahren | Menü | P |
+| Optionen und Weiterfahren | Menü | P oder Esc, Pause-Symbol rechts oben |
+| Grafikprofil während der Fahrt wechseln | LB | F3 |
+| Im Menü zwischen Grafik und Steuerung wechseln | RB | Tab |
+| Menü bedienen | Steuerkreuz und A | Pfeiltasten und Eingabe, Maus oder Touch |
+| Zurück | B | Esc |
 | Aktuelle Fahrt neu starten | Ansicht | R oder Eingabe |
 | Kurve üben ab Neubaugasse | Steuerkreuz links | 1 |
 | Ganze Runde ab Siebensterngasse | Steuerkreuz rechts | 2 |
 | Ton ein- und ausschalten | | M |
-| Spiel beenden | | In der Pause Esc |
+| Spiel beenden | Im Menü „Beenden“ bestätigen | Im Menü „Beenden“ bestätigen |
 
 Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende Rechtecke. Beim Trennen des aktiven Controllers pausiert das Spiel. Verbinde ihn wieder und drücke die Menütaste zum Weiterfahren. Du kannst auch mit P auf der Tastatur fortsetzen.
 
@@ -47,7 +51,14 @@ Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende
 
 ## Grafik und Bildrate
 
-Das Spiel wählt beim Start ein Profil anhand der Grafikkarte. Die Konsole zeigt das Gerät, das Profil und die interne Auflösung an. Du kannst das Profil auch selbst festlegen.
+Öffne **Optionen → Grafik** mit der Menütaste des Xbox-Controllers, mit **P** oder über das Pause-Symbol rechts oben. Während die Fahrt pausiert, bleibt die Straße als Live-Vorschau sichtbar. Mit **Y** oder **C** kannst du auch im Menü die Kamera wechseln. Jede Änderung wirkt sofort.
+
+- **Steuerkreuz hoch und runter** wählt die Zeile, links und rechts ändern den Wert. **A** schaltet weiter oder bestätigt eine Schaltfläche. **B** fährt weiter. Am PC funktionieren dafür auch Pfeiltasten, Eingabe und Esc.
+- **LB** oder **F3** wechselt direkt beim Fahren zwischen Tablet, Mittel und Hoch. Das Spiel blendet das neue Profil und die 3D-Auflösung kurz ein. Beim ersten Wechsel zur anderen Stadtgeometrie kann es kurz ruckeln.
+- **3D-Auflösung** bietet Auto und feste Werte von 100 %, 85 % oder 70 % der Profilmaße. Die Anzeige im Menü zeigt die tatsächlich berechneten Pixel und die aktuelle Bildrate. **Bildrate anzeigen** blendet die FPS auch während der Fahrt ein.
+- **NVIDIA DLSS** aktiviert bei verfügbarer Hardware und passendem Build das Profil Hoch. Die feste Auflösung lässt sich wieder wählen, sobald DLSS aus ist. Ein Wechsel zu Mittel oder Tablet schaltet DLSS ab.
+
+Beim ersten Start wählt das Spiel ein Profil anhand der Grafikkarte. Änderungen speichert es unter `$XDG_CONFIG_HOME/oeffi-arcade/grafik.json`, normalerweise in `~/.config/oeffi-arcade/grafik.json`. Ein Start mit `--grafik` oder `--dlss` überschreibt die Auswahl für die Sitzung. Die Datei ändert sich erst bei einer manuellen Grafikänderung. Bildaufnahmen und automatische Probefahrten verwenden eigene Einstellungen.
 
 | Startoption | Automatische Auswahl | Darstellung der Stadt |
 | --- | --- | --- |
@@ -55,7 +66,7 @@ Das Spiel wählt beim Start ein Profil anhand der Grafikkarte. Die Konsole zeigt
 | `--grafik=mittel` | Integrierte Grafik | 88 % der Fenstermaße, höchstens 1600 × 900, detaillierte Fassaden, kleinere Schattenkarte |
 | `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 960 × 540, einfachere Gebäude, Bäume und Schatten |
 
-Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung. Bei anhaltend langsamen Bildern senkt das Spiel die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
+Die drei Profile verwenden dieselbe Strecke und dieselben Haltezonen. Tacho, Text und Karte bleiben in Fensterauflösung. Im Modus **Auto** senkt das Spiel bei anhaltend langsamen Bildern die interne Auflösung zuerst auf 85 %, dann auf 70 % der ursprünglichen Breite und Höhe. Es beurteilt jeweils 90 Bilder und berücksichtigt die Bildwiederholrate bis 60 Hz. Bei einer Änderung der Fenstergröße beginnt die Messung von vorn.
 
 Auf diesem PC kannst du das Tablet-Profil in der ersten Kurve ausprobieren.
 
@@ -63,7 +74,7 @@ Auf diesem PC kannst du das Tablet-Profil in der ersten Kurve ausprobieren.
 ./target/release/oeffi-arcade --grafik=tablet --kurve
 ```
 
-Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super Resolution Quality** um. DLSS bestimmt dabei die interne Auflösung und ersetzt die vierfache Kantenglättung. Die Konsole bestätigt die Aktivierung mit `DLSS Quality`. Der normale Start verwendet den Standardpfad, der hier bei 1920 × 1080 kürzere Bildzeiten hatte.
+Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super Resolution Quality** um. DLSS bestimmt dabei die interne Auflösung und ersetzt die vierfache Kantenglättung. Die Konsole bestätigt die Aktivierung beim Start mit `DLSS Quality`. Werkseitig bleibt DLSS aus, weil der Standardpfad hier bei 1920 × 1080 kürzere Bildzeiten hatte.
 
 ## Technik und Daten
 

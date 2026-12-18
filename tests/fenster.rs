@@ -16,6 +16,7 @@ fn live_window_drives_once_then_changes_camera_and_restarts() {
     assert!(
         out.contains("Vulkan")
             && out.contains("Profilwechsel ohne Neustart")
+            && (out.contains("DLSS live umgeschaltet") || out.contains("DLSS nicht verfügbar"))
             && out.contains("Probefahrt beendet"),
         "{out}"
     );

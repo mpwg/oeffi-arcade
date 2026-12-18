@@ -321,7 +321,30 @@ impl App {
                     );
                     println!("Profilwechsel ohne Neustart");
                 }
-                24 => {
+                16 => {
+                    if screen.gfx.dlss_available() {
+                        for key in [
+                            KeyCode::KeyP,
+                            KeyCode::ArrowDown,
+                            KeyCode::ArrowDown,
+                            KeyCode::Enter,
+                        ] {
+                            self.play.key(key);
+                        }
+                    } else {
+                        println!("DLSS nicht verfügbar");
+                    }
+                }
+                17 if self.play.keys.paused => {
+                    ensure!(screen.gfx.dlss_active(), "DLSS ist im Menü nicht aktiv");
+                    self.play.key(KeyCode::Enter);
+                }
+                18 if self.play.keys.paused => {
+                    ensure!(!screen.gfx.dlss_active(), "DLSS ist noch aktiv");
+                    self.play.key(KeyCode::Escape);
+                    println!("DLSS live umgeschaltet");
+                }
+                27 => {
                     ensure!(
                         self.play.game.travel > 1. && self.play.keys.cockpit,
                         "Keine Bewegung im Cockpit"
@@ -329,7 +352,7 @@ impl App {
                     self.play.keys.held.clear();
                     self.play.key(KeyCode::KeyR);
                 }
-                28 => {
+                31 => {
                     ensure!(self.play.game.travel == 0., "Neustart fehlgeschlagen");
                     println!("Probefahrt beendet");
                     events.exit();

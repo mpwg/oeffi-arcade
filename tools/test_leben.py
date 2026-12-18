@@ -64,6 +64,16 @@ class StreetLifeTest(unittest.TestCase):
                 f"Keine Fußgänger zwischen {a} und {b}",
             )
 
+    def test_leashed_dogs_have_room_to_turn_on_both_ends(self):
+        # Beim Richtungswechsel beschreibt die Schnauze einen größeren
+        # Bogen als die Körperbreite auf dem geraden Abschnitt.
+        for path in read("leben/wege.json")["paths"]:
+            if not path["dog"]:
+                continue
+            walk = sh.LineString(path["ends"])
+            for offset in (1.24, -1.24):
+                self.pavement(walk.interpolate(offset), 1.30)
+
     def test_lights_and_pedestrian_crossings(self):
         for j in read("leben/knoten.json"):
             self.pavement(sh.Point(j["pole"]), 0.27)

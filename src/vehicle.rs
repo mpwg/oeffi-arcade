@@ -10,10 +10,12 @@ use crate::drive::{
 };
 use crate::mesh::{GLASS, LIT, Mesh, forward, xyz};
 
-const RED: u32 = 0xc71424;
-const RED_LOW: u32 = 0x941321;
-const WHITE: u32 = 0xedece8;
-const METAL: u32 = 0x9ca5ab;
+const PAINT: u32 = 9 << 24;
+const ALLOY: u32 = 10 << 24;
+const RED: u32 = PAINT | 0xca1127;
+const RED_LOW: u32 = PAINT | 0x941321;
+const WHITE: u32 = PAINT | 0xedece8;
+const METAL: u32 = ALLOY | 0x899296;
 const BLACK: u32 = 0x101419;
 const TRIM: u32 = 0x282e34;
 const GLASS_TINT: u32 = GLASS | 0x263e4d;
@@ -167,7 +169,7 @@ pub fn draw(m: &mut Mesh, bus: &Bus, door: f32, cockpit: bool, brake: bool, trav
 fn skirt(m: &mut Mesh, f: Frame, x: f32, a: f32, b: f32) {
     f.side(m, x, [a, b], [STEP, 0.37], RED_LOW);
     f.side(m, x, [a, b], [0.37, 1.14], RED);
-    f.side(m, x, [a, b], [1.14, 1.17], 0xda2733);
+    f.side(m, x, [a, b], [1.14, 1.17], PAINT | 0xda2733);
     let outer = x.signum();
     let gap = (b - a) / ((b - a) / 1.8).ceil();
     for i in 0..((b - a) / 1.8).ceil() as usize {
@@ -217,22 +219,30 @@ fn windows(m: &mut Mesh, f: Frame, x: f32, a: f32, b: f32, count: usize) {
     }
 }
 
+// The same rolled edge continues around the front and rear corners.
+const ROOF: [(f32, f32, u32); 7] = [
+    (0., 2.64, BLACK),
+    (0., 2.72, BLACK),
+    (0., 2.79, WHITE),
+    (0.013, 2.852, WHITE),
+    (0.048, 2.907, WHITE),
+    (0.101, 2.944, WHITE),
+    (0.164, 2.96, PAINT | 0xd8d9d4),
+];
+
 fn roof(m: &mut Mesh, f: Frame, a: f32, b: f32) {
     let s = (a + b) * 0.5;
     let len = b - a;
-    for (y, width, h, col) in [
-        (2.68, 2.55, 0.08, BLACK),
-        (2.77, 2.55, 0.10, WHITE),
-        (2.87, 2.49, 0.10, 0xd1d2cd),
-        (2.94, 2.37, 0.04, 0xc3c6c6),
-    ] {
-        f.block(m, (0., y, s), vec3(width, h, len), col);
-    }
+    let roof_width = HALF_WIDTH - ROOF.last().unwrap().0;
     for side in [-1., 1.] {
+        let edge = |(offset, y, _), z| f.at(side * (HALF_WIDTH - offset), y, z);
+        for &[lo, hi] in ROOF.array_windows() {
+            m.quad(edge(lo, a), edge(lo, b), edge(hi, b), edge(hi, a), hi.2);
+        }
         f.block(
             m,
-            (side * 1.065, 2.99, s),
-            vec3(0.06, 0.06, len - 0.08),
+            (side * 1.058, 2.967, s),
+            vec3(0.055, 0.038, len - 0.08),
             WHITE,
         );
         f.block(
@@ -241,34 +251,79 @@ fn roof(m: &mut Mesh, f: Frame, a: f32, b: f32) {
             vec3(0.018, 0.045, 0.09),
             AMBER,
         );
+        f.side(m, side * 1.277, [a, b], [2.695, 2.712], ALLOY | 0x45484b);
     }
-    // HVAC service covers, louvres and recessed extraction fans.
-    f.block(m, (0., 2.984, s), vec3(1.70, 0.058, 3.98), 0x6a7074);
-    f.block(m, (0., 3.054, s), vec3(1.64, 0.093, 3.90), 0xd6d9d9);
-    for i in 0..17 {
-        f.block(
+    let deck = |m: &mut Mesh, x: f32, y: f32, z: f32, width: f32, length: f32, color| {
+        let p = f.at(x, y, z);
+        let u = width * 0.5 * f.right;
+        let v = length * 0.5 * f.ahead;
+        m.quad(p - u - v, p + u - v, p + u + v, p - u + v, color);
+    };
+    deck(m, 0., 2.96, s, roof_width * 2., len, PAINT | 0xd8d9d4);
+    // Inclined sides and an inset rubber skirt around the air conditioning unit.
+    f.block(m, (0., 2.981, s), vec3(1.63, 0.055, 3.92), 0x53595c);
+    let base = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)];
+    let lower = base.map(|(x, z)| f.at(0.856 * x, 2.996, s + z * 2.00));
+    let upper = base.map(|(x, z)| f.at(0.792 * x, 3.107, s + z * 1.89));
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        m.quad(lower[i], lower[j], upper[j], upper[i], PAINT | 0xcdcecb);
+    }
+    deck(m, 0., 3.107, s, 1.584, 3.78, PAINT | 0xcacbc8);
+    for z in [-0.52, 0.39, 1.39] {
+        deck(m, 0., 3.111, s + z, 1.584, 0.018, 0x646869);
+    }
+    for x in [-0.38, 0.38] {
+        deck(m, x, 3.111, s - 1.196, 0.68, 1.09, 0x2d3539);
+        for i in 0..12 {
+            deck(
+                m,
+                x,
+                3.118,
+                s - 1.703 + i as f32 * 0.092,
+                0.68,
+                0.047,
+                0x70797f,
+            );
+        }
+        let p = f.at(x, 3.112, s + 0.89);
+        disc(m, p, f.right, f.ahead, 0.34, 20, METAL);
+        disc(
             m,
-            (0., 3.104, s - 1.68 + i as f32 * 0.063),
-            vec3(1.36, 0.009, 0.032),
-            0x495159,
+            p + Vec3::Y * 0.004,
+            f.right,
+            f.ahead,
+            0.306,
+            20,
+            0x20272b,
         );
-    }
-    for x in [-0.39, 0.39] {
-        let p = f.at(x, 3.11, s + 0.91);
-        m.cylinder(p - Vec3::Y * 0.015, p, 0.30, 20, 0x41494d);
-        m.cylinder(p, p + Vec3::Y * 0.009, 0.058, 10, METAL);
-        for i in 0..8 {
-            let (sin, cos) = (TAU * i as f32 / 8.).sin_cos();
+        disc(m, p + Vec3::Y * 0.014, f.right, f.ahead, 0.062, 10, METAL);
+        for i in 0..7 {
+            let (sin, cos) = (TAU * i as f32 / 7.).sin_cos();
             let r = f.right * cos + f.ahead * sin;
             let tangent = r.cross(Vec3::Y);
-            let q = p + Vec3::Y * 0.004;
-            m.tri(q, q + 0.27 * r, q + 0.23 * r + 0.1 * tangent, 0x727d80);
+            let q = p + Vec3::Y * 0.009;
+            m.tri(q, q + 0.29 * r, q + 0.23 * r + 0.1 * tangent, 0x596367);
+        }
+        for i in -3..=3 {
+            let offset = i as f32 * 0.076;
+            let chord = (0.32_f32.powi(2) - offset * offset).sqrt();
+            deck(m, x + offset, 3.131, s + 0.89, 0.012, chord * 2., 0x969da0);
         }
     }
     for dir in [-1., 1.] {
         let hatch = s + dir * (len * 0.5 - 0.78);
         f.block(m, (0., 2.98, hatch), vec3(1.06, 0.04, 0.72), TRIM);
-        f.block(m, (0., 3.016, hatch), vec3(0.99, 0.04, 0.65), 0xd0d5d5);
+        f.block(
+            m,
+            (0., 3.016, hatch),
+            vec3(0.99, 0.04, 0.65),
+            PAINT | 0xc5c9c7,
+        );
+        deck(m, 0., 3.039, hatch, 0.85, 0.49, GLASS | 0x31424b);
+        for x in [-0.32, 0.32] {
+            deck(m, x, 3.044, hatch - 0.313, 0.125, 0.075, METAL);
+        }
     }
 }
 
@@ -304,19 +359,41 @@ fn wheel(m: &mut Mesh, f: Frame, side: f32, s: f32, steer: f32, travel: f32) {
     let tangent = f.ahead * cos + f.right * sin;
     let center = f.at(1.064 * side, TYRE, s);
     let along = |r| center + axis * r;
-    m.cylinder(along(-0.15), along(0.13), TYRE, 24, 0x1b1c21);
-    m.cylinder(along(0.125), along(0.15), 0.441, 24, TRIM);
-    m.cylinder(along(0.15), along(0.17), 0.41, 24, 0x1b1c21);
-    m.cylinder(along(0.17), along(0.18), 0.30, 24, 0xd1d2d0);
-    m.cylinder(along(0.18), along(0.185), 0.275, 24, 0x8e969c);
-    m.cylinder(along(0.185), along(0.201), 0.166, 16, 0xbec5c8);
-    m.cylinder(along(0.201), along(0.222), 0.099, 12, 0x626971);
+    // One contiguous profile, without the hidden caps of stacked cylinders.
+    let profile = [
+        (-0.15, 0.46, 0x141519),
+        (0.105, TYRE, 0x191a1e),
+        (0.149, 0.442, 0x27282b),
+        (0.17, 0.306, 0x181a1d),
+        (0.19, 0.288, ALLOY | 0xbfc4c6),
+        (0.16, 0.252, METAL),
+        (0.166, 0.166, ALLOY | 0x71777c),
+        (0.195, 0.158, ALLOY | 0xbec5c8),
+        (0.206, 0.095, METAL),
+    ];
+    let section = |angle: f32| {
+        let (sin, cos) = angle.sin_cos();
+        let outward = tangent * sin + Vec3::Y * cos;
+        profile.map(|(offset, r, _)| along(offset) + outward * r)
+    };
+    let mut prev = section(0.);
+    for i in 1..=20 {
+        let next = section(i as f32 * TAU / 20.);
+        for j in 1..profile.len() {
+            m.quad(prev[j - 1], prev[j], next[j], next[j - 1], profile[j].2);
+        }
+        m.tri(prev[8], next[8], along(0.218), ALLOY | 0x525b64);
+        prev = next;
+    }
     for i in 0..10 {
         let (sin, cos) = (TAU * i as f32 / 10. + travel / TYRE).sin_cos();
         let v = tangent * sin + Vec3::Y * cos;
         // The small features sit flush with the wheel and rotate at road speed.
-        for (off, r, size, col) in [(0.188, 0.224, 0.034, TRIM), (0.206, 0.135, 0.016, 0x414347)] {
-            disc(m, along(off) + v * r, tangent, Vec3::Y, size, 8, col);
+        for (off, r, size, col) in [
+            (0.166, 0.224, 0.034, BLACK),
+            (0.204, 0.135, 0.016, 0x414347),
+        ] {
+            disc(m, along(off) + v * r, tangent, Vec3::Y, size, 6, col);
         }
     }
 }
@@ -449,6 +526,17 @@ fn bellows(m: &mut Mesh, front: Frame, rear: Frame) {
     }
     for (f, s) in [(front, -HITCH + BELLOWS_HALF), (rear, -BELLOWS_HALF)] {
         f.block(m, (0., 1.545, s), vec3(2.535, 2.45, 0.038), 0x272d32);
+        for &[(left, lo, _), (right, hi, _)] in ROOF.array_windows() {
+            let a = HALF_WIDTH - left;
+            let b = HALF_WIDTH - right;
+            m.quad(
+                f.at(-a, lo, s),
+                f.at(a, lo, s),
+                f.at(b, hi, s),
+                f.at(-b, hi, s),
+                0x72787b,
+            );
+        }
     }
 }
 
@@ -460,35 +548,63 @@ fn cap(m: &mut Mesh, f: Frame, dir: f32) {
         -TRAILER_LENGTH
     };
     let width = HALF_WIDTH - CORNER;
-    for (lo, hi, col) in [
-        (STEP, 0.44, RED_LOW),
-        (0.44, 1.17, if dir > 0. { WHITE } else { RED }),
-        (1.17, 1.32, WHITE),
-        (1.32, 2.72, BLACK),
-        (2.72, 2.82, WHITE),
-        (2.82, 2.95, 0xcdcfce),
-    ] {
-        f.end(m, s, [-width, width], [lo, hi], col);
+    let corner_start = s - dir * CORNER;
+    let mut lower = (0.04, STEP);
+    let bands = [
+        (0.00, 0.382, RED_LOW),
+        (0.00, 0.437, RED_LOW),
+        (0.006, 0.449, 0x58121b),
+        (0.00, 0.464, RED),
+        (0.00, 0.78, if dir > 0. { WHITE } else { RED }),
+        (0.00, 1.155, if dir > 0. { WHITE } else { RED }),
+        (0.00, 1.17, RED_LOW),
+        (0.00, 1.32, WHITE),
+        (0.00, 2.64, BLACK),
+    ];
+    for (offset, y, color) in bands.into_iter().chain(ROOF.into_iter().skip(1)) {
+        let point = |angle: f32, (inset, h): (f32, f32), side| {
+            let (sin, cos) = angle.sin_cos();
+            let r = CORNER - inset;
+            f.at(side * (width + r * cos), h, corner_start + dir * r * sin)
+        };
+        let upper = (offset, y);
+        m.quad(
+            point(FRAC_PI_2, lower, -1.),
+            point(FRAC_PI_2, lower, 1.),
+            point(FRAC_PI_2, upper, 1.),
+            point(FRAC_PI_2, upper, -1.),
+            color,
+        );
         for side in [-1., 1.] {
-            let center = f.at(side * width, 0., s - dir * CORNER);
-            let corner = |angle: f32| {
-                center + CORNER * (f.right * side * angle.cos() + f.ahead * dir * angle.sin())
-            };
-            for i in 0..4 {
-                let a = corner(i as f32 * FRAC_PI_2 / 4.);
-                let b = corner((i + 1) as f32 * FRAC_PI_2 / 4.);
-                m.quad(a.with_y(lo), b.with_y(lo), b.with_y(hi), a.with_y(hi), col);
-                if hi == 2.95 {
-                    m.tri(center.with_y(hi), a.with_y(hi), b.with_y(hi), 0xcdcfce);
+            for i in 0..6 {
+                let a = i as f32 * FRAC_PI_2 / 6.;
+                let b = (i + 1) as f32 * FRAC_PI_2 / 6.;
+                m.quad(
+                    point(a, lower, side),
+                    point(b, lower, side),
+                    point(b, upper, side),
+                    point(a, upper, side),
+                    color,
+                );
+                if y == 2.96 {
+                    m.tri(
+                        f.at(side * width, y, corner_start),
+                        point(a, upper, side),
+                        point(b, upper, side),
+                        color,
+                    );
                 }
             }
         }
+        lower = upper;
     }
-    f.block(
-        m,
-        (0., 2.92, s - dir * CORNER * 0.5),
-        vec3(width * 2., 0.06, CORNER),
-        0xcdcfce,
+    let top = s - dir * lower.0;
+    m.quad(
+        f.at(-width, lower.1, corner_start),
+        f.at(width, lower.1, corner_start),
+        f.at(width, lower.1, top),
+        f.at(-width, lower.1, top),
+        PAINT | 0xd8d9d4,
     );
 }
 
@@ -601,235 +717,184 @@ fn windscreen(m: &mut Mesh, f: Frame) {
 
 fn engine(m: &mut Mesh, f: Frame, braking: bool, reversing: bool) {
     let s = -TRAILER_LENGTH;
-    f.end(
+    let rear = Panel {
+        origin: f.at(0., 0., s),
+        right: f.right,
+        up: Vec3::Y,
+    };
+    rear.plate(
         m,
-        s - 0.008,
-        [-1.008, 1.008],
-        [1.35, 2.51],
+        (0., 1.949, 0.008),
+        (2.061, 1.15, 0.066),
         GLASS | 0x1e313a,
     );
-    f.end(m, s - 0.014, [-1.027, -0.52], [1.344, 2.54], TRIM);
+    rear.plate(m, (-0.783, 1.949, 0.014), (0.482, 1.16, 0.035), 0x11161a);
     for i in 0..15 {
-        let y = 1.39 + i as f32 * 0.074;
-        f.end(m, s - 0.021, [-0.997, -0.55], [y, y + 0.032], 0x50565c);
+        let y = 1.422 + i as f32 * 0.075;
+        let l = -0.992;
+        let r = -0.575;
+        m.quad(
+            rear.at(l, y, 0.023),
+            rear.at(r, y, 0.023),
+            rear.at(r, y + 0.036, 0.015),
+            rear.at(l, y + 0.036, 0.015),
+            0x434a4f,
+        );
     }
-    f.end(m, s - 0.012, [-0.207, 0.735], [1.962, 2.525], BLACK);
-    m.text(
-        f.at(-0.09, 2.433, s - 0.021),
-        0.042 * f.right,
-        -0.054 * Vec3::Y,
-        "13A",
-        AMBER,
+    rear.plate(m, (0.233, 2.265, 0.015), (0.951, 0.528, 0.028), 0x22272b);
+    rear.plate(m, (0.233, 2.265, 0.019), (0.9, 0.49, 0.026), 0x080c0e);
+    rear.text(m, (0.233, 2.265, 0.025), 0.041, "13A", AMBER);
+    // Upper stop light and the reversing camera under the roof lip.
+    let stop = if braking { LIT | 0xff281c } else { 0x66141d };
+    rear.plate(m, (0., 2.673, 0.007), (0.657, 0.071, 0.025), stop);
+    f.block(m, (0., 2.592, s - 0.017), vec3(0.134, 0.068, 0.109), TRIM);
+    disc(
+        m,
+        rear.at(0., 2.592, 0.074),
+        f.right,
+        Vec3::Y,
+        0.027,
+        10,
+        METAL,
     );
-    f.end(m, s - 0.006, [-1.057, 1.057], [2.55, 2.61], RED);
-    f.end(m, s - 0.008, [-0.807, 0.807], [0.602, 1.101], RED_LOW);
-    f.end(m, s - 0.013, [-0.794, 0.794], [0.629, 1.09], RED);
-    f.end(m, s - 0.02, [-0.31, 0.31], [0.68, 0.865], 0x761024);
-    f.end(m, s - 0.025, [-0.26, 0.26], [0.715, 0.825], WHITE);
-    f.end(m, s - 0.031, [-0.26, -0.223], [0.715, 0.825], 0x143986);
-    m.text(
-        f.at(-0.202, 0.807, s - 0.035),
-        f.right * 0.009,
-        -Vec3::Y * 0.011,
-        "W 1381 L",
+    disc(
+        m,
+        rear.at(0., 2.592, 0.079),
+        f.right,
+        Vec3::Y,
+        0.021,
+        10,
         BLACK,
     );
-    m.text(
-        f.at(-0.344, 1.277, s - 0.028),
-        f.right * 0.01,
-        -Vec3::Y * 0.012,
-        "OEFFI ARCADE",
-        RED_LOW,
-    );
-    m.text(
-        f.at(0.701, 1.279, s - 0.025),
-        f.right * 0.011,
-        -Vec3::Y * 0.012,
-        "1381",
-        BLACK,
-    );
+    // Separate service doors above the bumper and the recessed registration plate.
+    rear.plate(m, (0., 0.829, 0.007), (1.613, 0.605, 0.041), 0x58121b);
+    rear.plate(m, (0., 0.828, 0.011), (1.584, 0.577, 0.037), RED);
     for i in 0..3 {
-        let y = 0.464 + i as f32 * 0.034;
-        f.end(m, s - 0.022, [-0.68, 0.68], [y, y + 0.022], 0x501621);
+        let y = 0.945 + i as f32 * 0.051;
+        f.end(m, s - 0.016, [-0.701, 0.701], [y, y + 0.022], 0x57121b);
+        f.end(
+            m,
+            s - 0.019,
+            [-0.701, 0.701],
+            [y + 0.022, y + 0.032],
+            PAINT | 0xe2333c,
+        );
     }
+    rear.plate(m, (0., 0.742, 0.02), (0.655, 0.23, 0.04), RED_LOW);
+    rear.plate(m, (0., 0.737, 0.024), (0.554, 0.142, 0.011), BLACK);
+    f.end(m, s - 0.028, [-0.26, 0.26], [0.682, 0.792], 0xe8e8de);
+    f.end(m, s - 0.031, [-0.26, -0.223], [0.682, 0.792], 0x143986);
+    rear.text(m, (0.014, 0.737, 0.035), 0.01, "W 1381 L", BLACK);
+    rear.text(m, (-0.445, 1.245, 0.019), 0.011, "OEFFI ARCADE", RED_LOW);
+    rear.text(m, (0.819, 1.245, 0.019), 0.012, "1381", BLACK);
+    f.end(m, s - 0.017, [-0.635, 0.635], [0.367, 0.418], 0x43151b);
     for side in [-1., 1.] {
-        let x = side * 0.949;
-        f.end(m, s - 0.02, [x - 0.101, x + 0.101], [0.49, 1.13], 0x471321);
-        for (lo, hi, col) in [
-            (0.533, 0.605, LIT | 0xd21a23),
+        let x = side * 0.946;
+        rear.plate(m, (x, 2.668, 0.018), (0.172, 0.055, 0.017), LIT | 0xe12221);
+        rear.plate(m, (x, 0.803, 0.018), (0.214, 0.666, 0.063), 0x3e1019);
+        rear.plate(m, (x, 0.803, 0.021), (0.176, 0.621, 0.052), 0x831122);
+        for (y, h, col) in [
+            (0.569, 0.082, LIT | 0xd21a23),
             (
-                0.64,
-                0.72,
+                0.682,
+                0.082,
                 if reversing { LIT | 0xffffff } else { 0x929598 },
             ),
-            (0.753, 0.95, if braking { LIT | 0xff2117 } else { 0x9b1424 }),
-            (0.992, 1.093, 0xd87324),
+            (
+                0.846,
+                0.177,
+                if braking { LIT | 0xff2117 } else { 0xb71727 },
+            ),
+            (1.016, 0.091, 0xd66a20),
         ] {
-            f.end(m, s - 0.026, [x - 0.078, x + 0.078], [lo, hi], col);
+            rear.plate(m, (x, y, 0.025), (0.151, h, 0.028), col);
+            for k in [-1., 1.] {
+                f.end(
+                    m,
+                    s - 0.028,
+                    [x - 0.06, x + 0.06],
+                    [y + k * h * 0.21, y + k * h * 0.21 + 0.009],
+                    0x651822,
+                );
+            }
         }
         f.end(
             m,
-            s - 0.022,
-            [x - 0.067, x + 0.067],
-            [2.625, 2.674],
-            LIT | 0xe12221,
+            s - 0.03,
+            [x - 0.076, x - 0.06],
+            [0.585, 1.024],
+            LIT | 0xe02229,
+        );
+        disc(
+            m,
+            rear.at(side * 0.713, 0.663, 0.018),
+            f.right,
+            Vec3::Y,
+            0.024,
+            8,
+            METAL,
+        );
+        rear.plate(
+            m,
+            (side * 0.824, 0.395, 0.02),
+            (0.186, 0.045, 0.016),
+            0xdf2730,
         );
     }
-    f.end(
-        m,
-        s - 0.013,
-        [-0.321, 0.321],
-        [2.625, 2.686],
-        if braking { LIT | 0xff281c } else { 0x6a1721 },
-    );
+}
+
+// A bevelled panel in an arbitrary plane. Only the exposed surface is emitted.
+#[derive(Clone, Copy)]
+struct Panel {
+    origin: Vec3,
+    right: Vec3,
+    up: Vec3,
 }
 
-fn dashboard(m: &mut Mesh, f: Frame, bus: &Bus, door: f32, brake: bool) {
-    // Keep the eye-to-road line clear. A visible glass surface would be opaque
-    // using the exterior reflection material, so only frame the windscreen.
-    for k in [-1., 1.] {
-        let x = k * 1.17;
-        f.block(m, (x, 2.025, 2.56), vec3(0.102, 1.42, 0.11), 0x333a43);
-        f.block(
-            m,
-            (x - k * 0.058, 2.025, 2.575),
-            vec3(0.018, 1.42, 0.06),
-            BLACK,
-        );
-        let wiper = f.at(k * 0.535, 1.453, 2.68);
-        m.cylinder(
-            wiper - 0.44 * f.right,
-            wiper + 0.44 * f.right,
-            0.011,
-            6,
-            BLACK,
-        );
-        m.cylinder(wiper, f.at(k * 0.89, 1.359, 2.66), 0.016, 6, BLACK);
+impl Panel {
+    fn at(self, x: f32, y: f32, lift: f32) -> Vec3 {
+        self.origin + self.right * x + self.up * y + self.right.cross(self.up) * lift
     }
-    f.block(m, (0., 2.694, 2.5), vec3(2.55, 0.23, 0.278), TRIM);
-    f.block(m, (0., 2.558, 2.56), vec3(2.38, 0.047, 0.098), BLACK);
-    f.block(m, (0., 1.24, 2.30), vec3(2.55, 0.32, 0.61), 0x333941);
-    f.block(m, (DRIVER, 1.383, 2.268), vec3(0.91, 0.14, 0.37), TRIM);
-    f.block(m, (DRIVER, 1.563, 2.32), vec3(0.78, 0.205, 0.23), BLACK);
-    f.block(m, (DRIVER, 1.666, 2.34), vec3(0.80, 0.036, 0.29), 0x343a42);
-    for k in [-1., 1.] {
-        let c = f.at(DRIVER + k * 0.208, 1.558, 2.196);
-        disc(m, c, f.right, Vec3::Y, 0.092, 28, METAL);
-        disc(m, c - 0.002 * f.ahead, f.right, Vec3::Y, 0.085, 28, BLACK);
-        let radial = |t: f32| {
-            let (s, c) = ((t - 0.5) * 4.30).sin_cos();
-            Vec3::Y * c + f.right * s
-        };
-        for i in 0..=20 {
-            let v = radial(i as f32 / 20.);
-            let p = c - 0.004 * f.ahead + v * 0.078;
-            let across = v.cross(f.ahead) * 0.0016;
-            let q = p - v * if i % 5 == 0 { 0.016 } else { 0.008 };
-            m.quad(
-                p + across,
-                p - across,
-                q - across,
-                q + across,
-                LIT | 0xdbe6e8,
-            );
-        }
-        let v = radial(if k < 0. {
-            bus.speed.abs() * 0.03
-        } else {
-            0.18 + bus.speed.abs() * 0.032
-        });
-        let p = c - 0.006 * f.ahead;
-        m.tri(
-            p + 0.007 * f.right,
-            p - 0.007 * f.right,
-            p + 0.076 * v,
-            LIT | 0xff6134,
-        );
+
+    fn plate(
+        self,
+        m: &mut Mesh,
+        (x, y, z): (f32, f32, f32),
+        (width, height, cut): (f32, f32, f32),
+        color: u32,
+    ) {
+        let w = width * 0.5;
+        let h = height * 0.5;
+        let [a, b, c, d, e, f, g, i] = [
+            (-w, h - cut),
+            (-w + cut, h),
+            (w - cut, h),
+            (w, h - cut),
+            (w, -h + cut),
+            (w - cut, -h),
+            (-w + cut, -h),
+            (-w, -h + cut),
+        ]
+        .map(|(u, v)| self.at(x + u, y + v, z));
+        m.quad(a, b, c, d, color);
+        m.quad(a, d, e, i, color);
+        m.quad(i, e, f, g, color);
     }
-    let kph = format!("{:.0}", bus.speed.abs() * 3.6);
-    let left = DRIVER - 0.009 * kph.len() as f32 * 3.;
-    m.text(
-        f.at(left, 1.61, 2.198),
-        0.009 * f.right,
-        -0.01 * Vec3::Y,
-        &kph,
-        LIT | 0xeaf0fd,
-    );
-    m.text(
-        f.at(DRIVER - 0.036, 1.525, 2.198),
-        0.003 * f.right,
-        -0.004 * Vec3::Y,
-        "KM:H",
-        LIT | 0xc1ccdc,
-    );
-    // Angled steering column with a rotating three-spoke rim.
-    let hub = f.at(DRIVER, 1.536, 2.01);
-    let up = 0.8 * Vec3::Y + 0.6 * f.ahead;
-    let axis = 0.6 * Vec3::Y - 0.8 * f.ahead;
-    let spoke = |turn: f32| {
-        let (s, c) = (turn + bus.steer * 4.8).sin_cos();
-        c * up + s * f.right
-    };
-    for i in 0..36 {
-        let p = hub + 0.244 * spoke(i as f32 * TAU / 36.);
-        let q = hub + 0.244 * spoke((i + 1) as f32 * TAU / 36.);
-        m.cylinder(p, q, 0.022, 8, TRIM);
-    }
-    for t in [-1.29, 1.29, PI] {
-        let v = spoke(t);
-        let p = hub + v * 0.225;
-        let n = axis.cross(v);
-        m.quad(
-            hub - 0.059 * n,
-            hub + 0.059 * n,
-            p + 0.026 * n,
-            p - 0.026 * n,
-            TRIM,
-        );
-        m.cylinder(hub + v * 0.117, p, 0.007, 6, METAL);
-    }
-    m.cylinder(hub - axis * 0.13, hub + axis * 0.02, 0.103, 16, BLACK);
-    // Ticket console and door switches at the driver's right.
-    f.block(m, (-0.02, 1.48, 2.34), vec3(0.337, 0.27, 0.119), TRIM);
-    f.end(m, 2.275, [-0.167, 0.127], [1.42, 1.595], 0x10232f);
-    m.text(
-        f.at(-0.149, 1.577, 2.27),
-        f.right * 0.004,
-        -Vec3::Y * 0.006,
-        "13A",
-        AMBER,
-    );
-    m.text(
-        f.at(-0.149, 1.514, 2.27),
-        f.right * 0.0036,
-        -Vec3::Y * 0.005,
-        "HAUPTBAHNHOF",
-        LIT | 0xe1e9e9,
-    );
-    for i in 0..4 {
-        let p = f.at(-0.118 + i as f32 * 0.064, 1.444, 2.27);
-        disc(
-            m,
-            p,
-            f.right,
-            Vec3::Y,
-            0.013,
-            8,
-            if door > 0. { AMBER } else { LIT | 0x66c78b },
-        );
-    }
-    if brake {
-        disc(
-            m,
-            f.at(DRIVER + 0.097, 1.584, 2.20),
-            f.right,
-            Vec3::Y,
-            0.012,
-            8,
-            LIT | 0xff2034,
+
+    fn text(self, m: &mut Mesh, (x, y, z): (f32, f32, f32), size: f32, text: &str, color: u32) {
+        let left = x - (text.len() * 6 - 1) as f32 * size * 0.5;
+        m.text(
+            self.at(left, y + 4. * size, z),
+            self.right * size,
+            -self.up * (size * 1.14),
+            text,
+            color,
         );
     }
 }
+
+mod cockpit;
+use cockpit::dashboard;
 
 #[cfg(test)]
 mod tests {
@@ -857,16 +922,36 @@ mod tests {
     }
 
     #[test]
-    fn driver_can_read_the_top_of_the_speed_digits() {
-        let bus = Bus::new(Vec2::ZERO, 0.);
+    fn driver_sees_speed_and_both_needles_through_the_wheel() {
+        let mut bus = Bus::new(Vec2::ZERO, 0.);
+        bus.speed = 6.;
         let inside = image(&bus, true, false);
         let origin = eye(&bus);
-        let mut pixels = inside
+        for side in [-1., 1.] {
+            let mut needle = inside
+                .vertices
+                .iter()
+                .filter(|v| v.color == (LIT | 0xff6134) && (v.position[0] - origin.x) * side > 0.07)
+                .peekable();
+            assert!(needle.peek().is_some(), "missing needle");
+            for v in needle {
+                assert_visible(&inside, origin, v.position.into());
+            }
+        }
+        let mut digits = 0;
+        for pixel in inside
             .vertices
             .iter()
-            .filter(|v| v.color & LIT != 0 && (v.position[0] - origin.x).abs() < 0.05)
-            .map(|v| Vec3::from(v.position));
-        let target = pixels.find(|p| p.y > 1.59).expect("missing speed digits");
+            .filter(|v| v.color == (LIT | 0xeaf0fd) && (v.position[0] - origin.x).abs() < 0.05)
+            .step_by(6)
+        {
+            assert_visible(&inside, origin, pixel.position.into());
+            digits += 1;
+        }
+        assert!(digits > 0, "missing speed digits");
+    }
+
+    fn assert_visible(inside: &Mesh, origin: Vec3, target: Vec3) {
         let ray = target - origin;
         for face in inside.vertices.as_chunks::<3>().0 {
             let a = Vec3::from(face[0].position);
@@ -880,8 +965,27 @@ mod tests {
                 let y = u.cross(p).dot(n);
                 assert!(
                     x < 0. || y < 0. || x + y > n.length_squared(),
-                    "speed obscured at {:?}",
+                    "instrument obscured at {:?}",
                     a + p
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn paint_wraps_around_the_rear_and_roof_edges() {
+        let mesh = image(&Bus::new(Vec2::ZERO, 0.), false, false);
+        for side in [-1., 1.] {
+            for (height, label) in [(0.8, "rear corner"), (2.91, "roof edge")] {
+                assert!(
+                    mesh.vertices.iter().any(|v| {
+                        let [x, y, z] = v.position;
+                        x * side > 1.08
+                            && z > 15.1
+                            && (y - height).abs() < 0.16
+                            && v.color >> 24 == 9
+                    }),
+                    "missing paint material on {label}, side {side}"
                 );
             }
         }
@@ -932,7 +1036,7 @@ mod tests {
                         x * side > 0.8
                             && z > 15.29
                             && (0.62..0.74).contains(&y)
-                            && v.color & LIT != 0
+                            && v.color & 0xff000000 == LIT
                             && v.color & 255 > 210
                     })
             };
@@ -955,7 +1059,7 @@ mod tests {
                         let green = (v.color >> 8) & 255;
                         z > 15.29
                             && x * side > 0.80
-                            && v.color & LIT != 0
+                            && v.color & 0xff000000 == LIT
                             && red > 225
                             && green < 90
                     })

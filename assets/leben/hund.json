@@ -5,6 +5,10 @@
       "distant": {
         "at": 42,
         "mesh": "leben/hund/koerper-fern.mesh"
+      },
+      "fine": {
+        "at": 19,
+        "mesh": "leben/hund/gesicht.mesh"
       }
     },
     {
@@ -116,6 +120,46 @@
         "at": 42,
         "mesh": "leben/hund/pfote-3-fern.mesh"
       }
+    },
+    {
+      "until": 42,
+      "mesh": "leben/hund/ohr-links.mesh",
+      "animation": {
+        "source": "stride",
+        "pivot": [
+          0.392,
+          0.621,
+          -0.924
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": 0.22,
+        "rate": 17.4,
+        "phase": -0.44
+      }
+    },
+    {
+      "until": 42,
+      "mesh": "leben/hund/ohr-rechts.mesh",
+      "animation": {
+        "source": "stride",
+        "pivot": [
+          0.588,
+          0.621,
+          -0.924
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "angle": 0.22,
+        "rate": 17.4,
+        "phase": 0.44
+      }
     }
   ],
   "styles": [
@@ -128,6 +172,14 @@
         [
           15187586,
           16112578
+        ],
+        [
+          6764576,
+          8208935
+        ],
+        [
+          11214882,
+          3177327
         ]
       ]
     },
@@ -140,6 +192,14 @@
         [
           15187586,
           13673597
+        ],
+        [
+          6764576,
+          2170401
+        ],
+        [
+          11214882,
+          14916680
         ]
       ]
     },
@@ -152,6 +212,14 @@
         [
           15187586,
           15520684
+        ],
+        [
+          6764576,
+          10185030
+        ],
+        [
+          11214882,
+          8598606
         ]
       ]
     }

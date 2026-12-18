@@ -43,6 +43,7 @@ enum Source {
     Clock,
     Stride,
     Flight,
+    Ground,
     Roll,
     Greet,
     Phone,
@@ -81,6 +82,7 @@ impl Animation {
         };
         let wave = match self.source {
             Source::Clock => oscillate(motion.clock),
+            Source::Ground => oscillate(motion.clock) * (1. - motion.flight),
             Source::Flight => oscillate(motion.clock) * motion.flight,
             Source::Roll => motion.distance.unwrap_or_default() * self.rate,
             Source::Stride if self.leash && (motion.leash || motion.carry != Carry::None) => 0.,
@@ -150,6 +152,7 @@ struct Detail {
 struct Part {
     mesh: Option<Geometry>,
     fine: Option<Detail>,
+    until: Option<f32>,
     finish: Option<(u32, u8)>,
     distant: Option<Detail>,
     #[serde(default)]
@@ -197,7 +200,8 @@ impl Part {
         motion: Motion,
         tints: &[[u32; 2]],
     ) {
-        if self.driving && motion.distance.is_none()
+        if self.until.is_some_and(|end| motion.range > end)
+            || self.driving && motion.distance.is_none()
             || self.carry.is_some_and(|carry| motion.carry != carry)
             || self.phone && motion.gesture.phone <= 0.05
         {

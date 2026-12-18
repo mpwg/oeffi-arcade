@@ -258,9 +258,10 @@ pub(super) fn draw(mesh: &mut Mesh, bus: &Bus, time: f32, seed: u64) {
             continue;
         }
         let mut pose = bird(path, bus.pos);
-        if (path[0] - bus.pos).dot(bus.forward()) < 0. {
-            pose.facing = -pose.facing;
-        }
+        // Am Scheitelpunkt des Fluges allmählich zur Landestelle eindrehen.
+        let along = (bus.pos - path[0]).dot(bus.forward());
+        let turn = ease(((along + 3.) / 6.).clamp(0., 1.));
+        pose.facing = Vec2::from_angle(std::f32::consts::PI * turn).rotate(pose.facing);
         let mut motion = pose.motion(time + id as f32);
         motion.flight = ((pose.feet.y - PAVEMENT) * 4.).min(1.);
         a.pigeon
@@ -428,6 +429,43 @@ fn fine_people_keep_their_animated_variants() {
         assert!(
             near.iter()
                 .zip(build(Some(glam::Vec3::Z), 0.7))
+                .any(|(a, b)| a.position != b.position)
+        );
+    }
+}
+
+#[test]
+fn animals_have_moving_near_details_and_distinct_coats() {
+    let a = actors().unwrap();
+    for rig in [&a.dog, &a.pigeon] {
+        let build = |id, eye, clock| {
+            let mut mesh = Mesh {
+                detail_eye: eye,
+                ..Default::default()
+            };
+            rig.draw(
+                &mut mesh,
+                glam::Mat4::IDENTITY,
+                id,
+                Motion {
+                    clock,
+                    distance: Some(clock),
+                    ..Default::default()
+                },
+            );
+            mesh.vertices
+        };
+        let eye = Some(glam::Vec3::Z);
+        let near = build(0, eye, 0.);
+        assert!(near.len() > build(0, None, 0.).len());
+        assert!(
+            near.iter()
+                .zip(build(1, eye, 0.))
+                .any(|(a, b)| a.color != b.color)
+        );
+        assert!(
+            near.iter()
+                .zip(build(0, eye, 0.35))
                 .any(|(a, b)| a.position != b.position)
         );
     }

@@ -82,9 +82,13 @@ impl Play {
             }
         } else {
             let pivot = bus.rear_axle() + bus.rear_forward() * 3.;
+            let rear = bus.rear_axle();
+            let desired = pivot - forward(bus.rear_heading + look.x) * 15.;
+            let reach = self.route.clear_view(rear, desired);
+            // Hebe die Kamera beim Ausholen in engen Gassen über das Busdach.
             let eye = xyz(
-                pivot - forward(bus.rear_heading + look.x) * 15.,
-                7.3 + look.y * 6.,
+                rear.lerp(desired, reach),
+                7.3 + look.y * 4. + (1. - reach) * 6.,
             );
             View {
                 eye,
@@ -399,5 +403,92 @@ mod tests {
         p.tick(0.05);
         assert_eq!(p.time, 0.);
         assert_eq!(p.game.bus.speed, 0.);
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
+#[cfg(test)]
+mod sightlines {
+    use super::*;
+    use glam::Vec3Swizzles;
+    #[test]
+    fn chase_view_never_disappears_behind_a_wall_on_the_reference_drive() {
+        let mut p = Play::new(false, true);
+        let mut walls = vec![];
+        for h in &p.route.buildings {
+            if h.height < 3. {
+                continue;
+            }
+            for (&a, &b) in h.base.iter().zip(h.base.iter().cycle().skip(1)) {
+                walls.push([a, b]);
+            }
+        }
+        let mut blocked = Vec::new();
+        let mut shot = 0;
+        let mut captures = std::env::var_os("OEFFI_CAPTURE_DIR").map(|dir| {
+            let gfx = Renderer::new(
+                &render::instance(),
+                None,
+                [1280, 720],
+                &world::city(&p.route),
+            )
+            .unwrap();
+            (gfx, std::path::PathBuf::from(dir))
+        });
+        let moments = [
+            ("einstieg", 0.),
+            ("links", p.route.bends[0] + 7.),
+            ("rechts", p.route.bends[1] + 8.),
+            ("ziel", p.route.at[2] + 2.),
+        ];
+        for i in 0..12000 {
+            let command = support::input_for(&p.game, &p.route);
+            let dt = 1. / 60.;
+            p.traffic.step(&p.route, &p.game.bus, dt);
+            p.game
+                .step(&p.route, dt, command, &p.traffic.obstacles(&p.route));
+            p.time += dt;
+            let (s, _) = p.route.project(p.game.bus.pos);
+            if let Some((gfx, dir)) = &mut captures
+                && let Some(&(name, dist)) = moments.get(shot)
+                && ((s >= dist && p.time > 1.8) || p.game.finished)
+            {
+                let t = gfx.canvas();
+                let enc = p.draw(gfx, &t.create_view(&Default::default()));
+                gfx.save(enc, &t, dir.join(format!("{name}.png")).to_str().unwrap())
+                    .unwrap();
+                shot += 1;
+            }
+            if p.game.finished {
+                break;
+            }
+            if i % 10 != 0 {
+                continue;
+            }
+            let yaw = if i % 20 == 0 { 0.0 } else { 1.1 };
+            p.keys.look.x = yaw;
+            let origin = p.viewpoint().eye.xz();
+            p.keys.look.x = 0.;
+            let ray = p.game.bus.rear_axle() - origin;
+            for &[a, b] in &walls {
+                let edge = b - a;
+                let denom = ray.perp_dot(edge);
+                let along = (a - origin).perp_dot(edge) / denom;
+                let cross = (a - origin).perp_dot(ray) / denom;
+                if (0.0..1.).contains(&along) && (0.0..1.).contains(&cross) {
+                    blocked.push(s);
+                    break;
+                }
+            }
+        }
+        assert!(p.game.finished);
+        assert!(
+            blocked.is_empty(),
+            "Sicht blockiert in {} Kameraproben",
+            blocked.len()
+        );
     }
 }

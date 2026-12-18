@@ -72,6 +72,32 @@ impl Route {
         v
     }
 
+    /// Beschränke den Kameraschwenk bis knapp vor die erste Hauswand.
+    pub fn clear_view(&self, origin: Vec2, eye: Vec2) -> f32 {
+        let ray = eye - origin;
+        let mut reach = 1.;
+        for h in &self.buildings {
+            if h.height < 3. {
+                continue;
+            }
+            for (&a, &b) in h.base.iter().zip(h.base.iter().cycle().skip(1)) {
+                let edge = b - a;
+                let denominator = ray.perp_dot(edge);
+                if denominator.abs() < 1e-6 {
+                    continue;
+                }
+                let t = (a - origin).perp_dot(edge) / denominator;
+                if t > 0.
+                    && t < reach
+                    && (0.0..=1.).contains(&((a - origin).perp_dot(ray) / denominator))
+                {
+                    reach = (t - 0.8 / ray.length()).max(0.);
+                }
+            }
+        }
+        reach
+    }
+
     /// Position und Fahrtrichtung in einer Entfernung ab Kartenbeginn.
     pub fn frame(&self, s: f32) -> (Vec2, Vec2) {
         let i = self

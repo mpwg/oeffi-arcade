@@ -1,6 +1,7 @@
 @group(0) @binding(0) var source:texture_2d<f32>;
 @group(0) @binding(1) var linear_sampler:sampler;
 @group(0) @binding(2) var scene:texture_2d<f32>;
+@group(0) @binding(3) var bright:texture_2d<f32>;
 struct Screen { @builtin(position) pos:vec4f, @location(0) uv:vec2f }
 @vertex fn fullscreen(@builtin(vertex_index) n:u32)->Screen {
     let v=vec2f(f32(n&1u)*2.,f32(n>>1u)*2.);
@@ -15,12 +16,33 @@ fn grade(c:vec3f,uv:vec2f)->vec4f {
 @fragment fn portable(i:Screen)->@location(0) vec4f {
     return grade(textureSample(source,linear_sampler,i.uv).rgb,i.uv);
 }
+// Kleine helle Details auf ein Viertel der Kantenlänge reduzieren.
+@fragment fn highlights(i:Screen)->@location(0) vec4f {
+    let d=1./vec2f(textureDimensions(source));
+    var total=vec3f(0.);
+    for(var y=-1;y<=1;y+=2) {
+        for(var x=-1;x<=1;x+=2) {
+            let rgb=textureSampleLevel(source,linear_sampler,i.uv+vec2f(f32(x),f32(y))*d,0.).rgb;
+            total+=max(rgb-.68,vec3f(0.))/(1.+.26*max(max(rgb.r,rgb.g),rgb.b));
+        }
+    }
+    return vec4f(total*.25,1.);
+}
+
 @fragment fn cinema(i:Screen)->@location(0) vec4f {
     let uv=i.uv;
     let d=1./vec2f(textureDimensions(scene));
     let center=textureSampleLevel(scene,linear_sampler,uv,0.);
     let rgb=textureSampleLevel(source,linear_sampler,uv,0.).rgb;
+    let step=1./vec2f(textureDimensions(bright));
     var glow=vec3f(0.);
+    for(var y=-1;y<=1;y++){
+        for(var x=-1;x<=1;x++){
+            let offset=vec2f(f32(x),f32(y));
+            let weight=select(1.,2.,x==0)*select(1.,2.,y==0);
+            glow+=textureSampleLevel(bright,linear_sampler,uv+offset*step,0.).rgb*weight;
+        }
+    }
     var occ=0.;
     let reach=clamp(240./max(center.a,.5),3.,27.);
     for(var k=0;k<12;k++){
@@ -29,9 +51,7 @@ fn grade(c:vec3f,uv:vec2f)->vec4f {
         let q=textureSampleLevel(scene,linear_sampler,uv+v*d*reach,0.);
         let gap=center.a-q.a;
         occ+=smoothstep(.085,.35,gap)*(1.-smoothstep(.55,2.1,gap));
-        let b=textureSampleLevel(scene,linear_sampler,uv+v*d*11.,0.).rgb;
-        glow+=max(b-.98,vec3f(0.))/(1.+max(max(b.r,b.g),b.b)*.26);
     }
     let ao=1.-occ*.037;
-    return grade(rgb*ao+glow*.024,uv);
+    return grade(rgb*ao+glow*.011,uv);
 }

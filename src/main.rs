@@ -366,27 +366,31 @@ impl ApplicationHandler for App {
 fn main() -> Result<()> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     let mut quality = None;
-    let mut dlss = cfg!(all(
+    let available = cfg!(all(
         feature = "dlss",
         target_os = "linux",
         target_arch = "x86_64"
     ));
+    let mut dlss = false;
     for a in &args {
         match a.as_str() {
             "--grafik=tablet" => quality = Some(Quality::Tablet),
             "--grafik=mittel" => quality = Some(Quality::Mittel),
             "--grafik=hoch" => quality = Some(Quality::Hoch),
-            "--ohne-dlss" => dlss = false,
+            "--dlss" => dlss = true,
             s if s.starts_with("--grafik=") => {
                 anyhow::bail!("Grafikprofil unbekannt. Verwende tablet, mittel oder hoch.")
             }
             _ => {}
         }
     }
-    args.retain(|a| !a.starts_with("--grafik=") && a != "--ohne-dlss");
+    args.retain(|a| !a.starts_with("--grafik=") && a != "--dlss");
+    if dlss && !available {
+        eprintln!("Dieser Build enthält kein DLSS. Starte mit dem normalen Vulkan-Renderer.");
+    }
     let options = Options {
         quality,
-        dlss: dlss && !matches!(quality, Some(Quality::Tablet | Quality::Mittel)),
+        dlss: dlss && available && !matches!(quality, Some(Quality::Tablet | Quality::Mittel)),
     };
     if let [flag, mode, path] = args.as_slice()
         && flag == "--capture"

@@ -387,7 +387,7 @@ impl Renderer {
         }
         let shift = Vec3::new(2. * jitter[0] / w, -2. * jitter[1] / h, 0.);
         let render_vp = Mat4::from_translation(shift) * vp;
-        let sun = Vec3::new(-0.355, 0.61, 0.76).normalize();
+        let sun = Vec3::new(0.189, 0.54, 0.85).normalize();
         let focus = view.target.with_y(0.) + Vec3::new(axis.x, 0., axis.z) * 13.;
         let radius = if self.quality == Quality::Tablet {
             39.
@@ -475,6 +475,16 @@ impl Renderer {
             pass.set_bind_group(0, &self.sky, &[]);
             pass.draw(0..3, 0..1);
         }
+        if let (Some(bloom), Some((texture, bind))) = (&self.pipes.bloom, &t.highlights) {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Lichtschein"),
+                color_attachments: &[attachment(texture, None)],
+                ..Default::default()
+            });
+            pass.set_pipeline(bloom);
+            pass.set_bind_group(0, bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
         let mut finish = &t.finish;
         if let Some(dl) = &t.temporal
             && self.up.apply(
@@ -555,6 +565,53 @@ impl Renderer {
 mod tests {
     use super::*;
     #[test]
+    fn small_sign_casts_a_continuous_warm_halo_without_duplicate_light_dots() {
+        let mut scene = Mesh::default();
+        scene.cuboid(Vec3::ZERO, Vec3::new(9., 6., 0.05), 0., 0x030303);
+        scene.cuboid(
+            Vec3::new(0., 0., 0.1),
+            Vec3::new(0.06, 0.06, 0.05),
+            0.,
+            0x01ff820a,
+        );
+        let mut renderer = Renderer::new(&instance(), None, [320, 180], &scene).unwrap();
+        let image = renderer.canvas();
+        let view = View {
+            eye: Vec3::Z * 4.,
+            target: Vec3::ZERO,
+            fov: 0.96,
+        };
+        let enc = renderer.draw(
+            &image.create_view(&Default::default()),
+            view,
+            &Mesh::default(),
+            None,
+        );
+        let bytes = read_frame(&renderer, enc, &image, "leuchte");
+        let halo: Vec<_> = (3..14).map(|x| bytes[4 * (320 * 90 + 160 + x)]).collect();
+        assert!(
+            halo[0] > halo[10] + 5 && halo.windows(2).all(|p| p[1] <= p[0] + 2),
+            "{halo:?}"
+        );
+    }
+    fn read_frame(
+        renderer: &Renderer,
+        enc: CommandEncoder,
+        image: &Texture,
+        label: &str,
+    ) -> Vec<u8> {
+        let path = std::env::temp_dir().join(format!("oeffi-{label}-{}.png", std::process::id()));
+        renderer.save(enc, image, path.to_str().unwrap()).unwrap();
+        let mut reader =
+            png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
+                .read_info()
+                .unwrap();
+        let mut bytes = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut bytes).unwrap();
+        std::fs::remove_file(path).unwrap();
+        bytes
+    }
+    #[test]
     fn wet_street_reflects_the_scene_above_it_and_survives_resize() {
         let mut scene = Mesh::default();
         scene.quad(
@@ -574,17 +631,7 @@ mod tests {
                 fov: 0.96,
             };
             let enc = renderer.draw(&image.create_view(&Default::default()), view, objects, None);
-            let path =
-                std::env::temp_dir().join(format!("oeffi-wasser-{}.png", std::process::id()));
-            renderer.save(enc, &image, path.to_str().unwrap()).unwrap();
-            let mut reader =
-                png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
-                    .read_info()
-                    .unwrap();
-            let mut bytes = vec![0; reader.output_buffer_size().unwrap()];
-            reader.next_frame(&mut bytes).unwrap();
-            std::fs::remove_file(path).unwrap();
-            bytes
+            read_frame(&renderer, enc, &image, "wasser")
         };
         let mut m = Mesh::default();
 
@@ -626,15 +673,7 @@ mod tests {
             &Mesh::default(),
             None,
         );
-        let path = std::env::temp_dir().join(format!("oeffi-laub-{}.png", std::process::id()));
-        renderer.save(enc, &image, path.to_str().unwrap()).unwrap();
-        let mut reader =
-            png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
-                .read_info()
-                .unwrap();
-        let mut bytes = vec![0; reader.output_buffer_size().unwrap()];
-        reader.next_frame(&mut bytes).unwrap();
-        std::fs::remove_file(path).unwrap();
+        let bytes = read_frame(&renderer, enc, &image, "laub");
         let leaf = bytes
             .as_chunks::<4>()
             .0
@@ -675,15 +714,7 @@ mod tests {
             &Mesh::default(),
             None,
         );
-        let path = std::env::temp_dir().join(format!("oeffi-wand-{}.png", std::process::id()));
-        renderer.save(enc, &image, path.to_str().unwrap()).unwrap();
-        let mut reader =
-            png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
-                .read_info()
-                .unwrap();
-        let mut bytes = vec![0; reader.output_buffer_size().unwrap()];
-        reader.next_frame(&mut bytes).unwrap();
-        std::fs::remove_file(path).unwrap();
+        let bytes = read_frame(&renderer, enc, &image, "wand");
         let range = |cols: std::ops::Range<usize>| {
             let colors = cols.map(|x| bytes[4 * (320 * 36 + x) + 1]);
             colors.clone().max().unwrap() - colors.min().unwrap()

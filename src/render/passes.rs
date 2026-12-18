@@ -7,6 +7,7 @@ pub(super) struct Passes {
     pub mirror: Option<RenderPipeline>,
     pub sky: RenderPipeline,
     pub post: RenderPipeline,
+    pub bloom: Option<RenderPipeline>,
 }
 
 impl Passes {
@@ -92,38 +93,44 @@ impl Passes {
             .then(|| pipeline("mirror", "mirror_pixel", false, false));
         let cast = pipeline("shadow_depth", "cutout", false, false);
         let post_shader = device.create_shader_module(include_wgsl!("../finish.wgsl"));
-        let post = device.create_render_pipeline(&RenderPipelineDescriptor {
-            label: Some("Farbwiedergabe"),
-            layout: None,
-            vertex: VertexState {
-                module: &post_shader,
-                entry_point: Some("fullscreen"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(FragmentState {
-                module: &post_shader,
-                entry_point: Some(if settings == Quality::Tablet {
-                    "portable"
-                } else {
-                    "cinema"
+        let fullscreen = |name: &str, format: TextureFormat| {
+            device.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(name),
+                layout: None,
+                vertex: VertexState {
+                    module: &post_shader,
+                    entry_point: Some("fullscreen"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(FragmentState {
+                    module: &post_shader,
+                    entry_point: Some(name),
+                    compilation_options: Default::default(),
+                    targets: &[Some(ColorTargetState::from(format))],
                 }),
-                compilation_options: Default::default(),
-                targets: &[Some(ColorTargetState::from(format))],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview: None,
-            cache: None,
-        });
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview: None,
+                cache: None,
+            })
+        };
         Self {
             cast,
             scene,
             moving,
             mirror,
             sky,
-            post,
+            post: fullscreen(
+                if settings == Quality::Tablet {
+                    "portable"
+                } else {
+                    "cinema"
+                },
+                format,
+            ),
+            bloom: (settings != Quality::Tablet).then(|| fullscreen("highlights", HDR)),
         }
     }
 }

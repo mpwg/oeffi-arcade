@@ -4,6 +4,7 @@ use passes::{Passes, group};
 /// Nur beim Wechsel der Auflösung oder des Upscalers neu erzeugen.
 pub(super) struct Targets {
     pub internal: [u32; 2],
+    pub highlights: Option<(TextureView, BindGroup)>,
     pub hdr: TextureView,
     pub multi: Option<TextureView>,
     pub depth: TextureView,
@@ -85,17 +86,28 @@ impl Targets {
             )
         };
         let scene = scene_group(&p.scene);
+        let highlights = p.bloom.as_ref().map(|pipeline| {
+            let buffer = view(internal.map(|x| x.div_ceil(4)), HDR, 1, sampled);
+            let bind = group(
+                device,
+                pipeline,
+                &[
+                    BindingResource::TextureView(&hdr),
+                    BindingResource::Sampler(&linear),
+                ],
+            );
+            (buffer, bind)
+        });
         let finish_group = |input: &TextureView| {
-            let resources = [
+            let mut resources = vec![
                 BindingResource::TextureView(input),
                 BindingResource::Sampler(&linear),
-                BindingResource::TextureView(&hdr),
             ];
-            group(
-                device,
-                &p.post,
-                &resources[..if settings == Quality::Tablet { 2 } else { 3 }],
-            )
+            if let Some((bright, _)) = &highlights {
+                resources.push(BindingResource::TextureView(&hdr));
+                resources.push(BindingResource::TextureView(bright));
+            }
+            group(device, &p.post, &resources)
         };
         let finish = finish_group(&hdr);
         let temporal = p.moving.as_ref().map(|moving| {
@@ -111,6 +123,7 @@ impl Targets {
         });
         Self {
             internal,
+            highlights,
             hdr,
             multi,
             depth,

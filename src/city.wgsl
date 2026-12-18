@@ -151,10 +151,10 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
 }
 
 fn glazing(r:vec3f, p:vec3f)->vec3f{
-    let uv=vec2f(atan2(r.x,r.z)*7.4+p.x*.041, r.y*9.5+p.y*.055);
+    let uv=vec2f(atan2(r.x,r.z)*13.4+p.x*.041, r.y*14.5+p.y*.055);
     let bay=abs(fract(uv)-.5);
     let line=smoothstep(.28,.31,bay.x)+smoothstep(.29,.32,bay.y);
-    let reflection=mix(vec3f(.039,.069,.096),vec3f(.28,.29,.29),min(line,1.));
+    let reflection=mix(vec3f(.039,.069,.096),vec3f(.123,.159,.186),min(line,1.));
     let top=smoothstep(.19,.21,r.y-.095*hash(vec2f(floor(uv.x/5.),0.)));
     return mix(reflection,sky_color(r),top);
 }
@@ -195,7 +195,7 @@ fn surface(i:Pixel)->vec4f {
             let image=textureSampleLevel(water,filtering,uv+distort,0.);
             let sky=sky_color(reflection);
             let reflected= image.rgb+sky*(1.-image.a);
-            let amount=.039+fresnel*.42+film*film*.29;
+            let amount=.027+fresnel*.29+film*film*.215;
             emit+=reflected*amount;
             emit+=light_color*pow(spec,128.)*vis*(.1+film*1.5);
         } else {
@@ -247,7 +247,7 @@ fn surface(i:Pixel)->vec4f {
         c*=.65+.48*noise(p.xz*1.35)+grain*.145;
     }
     if mat==4u {
-        emit+=glazing(reflection,p)*(.24+.63*fresnel);
+        emit+=glazing(reflection,p)*(.16+.48*fresnel);
         emit+=light_color*pow(spec,240.)*vis*3.;
         c*=.73;
     }
@@ -262,9 +262,9 @@ fn surface(i:Pixel)->vec4f {
     var lit=c*c*light+emit;
     if mat==1u {lit=base*base*(.87+1.9*max(base.r,base.g));}
     if mat==2u {lit=stop_area(lit,p.xz,d);}
-    let haze=1.-exp(-.000039*d*d);
+    let haze=1.-exp(-.000019*d*d);
     let forward_light=pow(max(0.,dot(dir,sun)),4.);
-    let air=vec3f(.59,.71,.88)+forward_light*vec3f(.69,.39,.165);
+    let air=vec3f(.46,.59,.77)+forward_light*vec3f(.69,.39,.165);
     lit=mix(lit,air,haze);
     return vec4f(lit,d);
 }

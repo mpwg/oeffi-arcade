@@ -143,3 +143,63 @@ fn heading_into_schadekgasse_has_a_visible_left_arrow() {
         "Pfeil soll links zeigen"
     );
 }
+
+#[test]
+fn standard_launch_prioritises_frame_time_and_tablet_scales_just_the_world() {
+    let dir = std::env::temp_dir();
+    let mut views = Vec::new();
+    for option in [None, Some("--grafik=tablet")] {
+        let path = dir.join(format!(
+            "oeffi-profil-{}-{}.png",
+            std::process::id(),
+            views.len()
+        ));
+        let result = Command::new(env!("CARGO_BIN_EXE_oeffi-arcade"))
+            .args(option)
+            .args(["--capture", "halt"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let info = String::from_utf8(result.stdout).unwrap();
+        assert!(
+            !info.contains("DLSS Quality"),
+            "DLSS nur auf Wunsch: {info}"
+        );
+        if option.is_some() {
+            assert!(
+                info.contains("Tablet") && info.contains("960 × 540 → 1280 × 720"),
+                "{info}"
+            );
+        }
+        let mut reader = png::Decoder::new(BufReader::new(File::open(&path).unwrap()))
+            .read_info()
+            .unwrap();
+        let mut rgba = vec![0; reader.output_buffer_size().unwrap()];
+        let frame = reader.next_frame(&mut rgba).unwrap();
+        assert_eq!((frame.width, frame.height), (1280, 720));
+        assert!(
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|c| c[0] > 210 && c[1] > 145 && c[2] < 90)
+                .count()
+                > 300,
+            "Gelbe Haltestelle fehlt"
+        );
+        views.push(rgba);
+        std::fs::remove_file(path).unwrap();
+    }
+    for y in 46..72 {
+        let i = (y * 1280 + 46) * 4;
+        assert_eq!(
+            views[0][i..i + 200],
+            views[1][i..i + 200],
+            "13A-Schild muss pixelgleich bleiben"
+        );
+    }
+}

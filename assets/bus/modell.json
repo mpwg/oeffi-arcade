@@ -1,5 +1,5 @@
 {
-  "suspension": {"frequency": 1.48, "damping": 0.53, "pitch": 0.0031, "roll": 0.0085, "travel": 0.015, "wavelength": 6.7, "camera": 0.68},
+  "suspension": {"frequency": 1.48, "damping": 0.96, "pitch": 0.0012, "roll": 0.0031, "travel": 0.003, "wavelength": 6.7, "camera": 0.22},
   "eye": [
     -0.68,
     2.06,

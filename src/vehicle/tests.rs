@@ -348,7 +348,7 @@ fn braking_dips_the_front_and_settles_without_moving_wheels() {
         bus.speed = 5. - (i + 1) as f32 / 30.;
         springs.advance(bus.speed + 1. / 30., &bus, 2., 1. / 120.);
     }
-    assert!(springs.pose.y < -0.004);
+    assert!((-0.006..-0.002).contains(&springs.pose.y));
     let mut m = Mesh::default();
     springs.render(&mut m, &bus, Appearance::default());
     let (f, r) = springs.frames(&bus);
@@ -365,8 +365,23 @@ fn braking_dips_the_front_and_settles_without_moving_wheels() {
     };
     assert_eq!(wheel(&m), wheel(&image(&bus, false, false)));
     bus.speed = 0.;
-    for _ in 0..360 {
+    for _ in 0..120 {
         springs.advance(0., &bus, 2., 1. / 120.);
     }
     assert!(springs.pose.length() < 0.0001 && springs.trailer.length() < 0.0001);
+}
+
+#[test]
+fn suspension_keeps_rear_overhang_quiet_at_cruising_speed() {
+    let mut bus = Bus::new(Vec2::ZERO, 0.);
+    for speed in [4., 9., 13.] {
+        bus.speed = speed;
+        let mut springs = Suspension::default();
+        for i in 0..1200 {
+            springs.advance(speed, &bus, i as f32 * speed / 120., 1. / 120.);
+            let (_, rear) = springs.frames(&bus);
+            let lift = rear.transform_point3(Vec3::Z * drive::TRAILER_LENGTH).y;
+            assert!(lift.abs() < 0.01, "{speed} m/s, Heckhub {lift} m");
+        }
+    }
 }

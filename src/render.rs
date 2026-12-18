@@ -6,7 +6,7 @@ mod upscale;
 #[cfg(not(all(feature = "dlss", target_os = "linux", target_arch = "x86_64")))]
 #[path = "render/portable.rs"]
 mod upscale;
-use passes::{Passes, attachment, depth, group};
+use passes::{Passes, attachment, depth};
 pub use quality::{FrameBudget, Quality};
 use targets::Targets;
 pub use upscale::Gpu;
@@ -17,6 +17,7 @@ use glam::{Mat4, Vec3};
 use oeffi_arcade::{
     game::StopZone,
     mesh::{Mesh, Vertex},
+    route::Route,
 };
 use wgpu::{util::DeviceExt, *};
 
@@ -76,14 +77,12 @@ pub struct Renderer {
     pipes: Passes,
     targets: Targets,
     sun: TextureView,
-    sky: BindGroup,
-    cast: BindGroup,
-    reflection: Option<BindGroup>,
     city: Batch,
     indices: Buffer,
     blocks: Vec<visibility::Block>,
     objects: Batch,
     up: Upscaler,
+    dlss_requested: bool,
     previous: Option<(Mat4, Vec3, Vec3)>,
     motion: Motion,
     frame: u32,
@@ -163,6 +162,35 @@ pub fn instance() -> Gpu {
     Gpu::new(false)
 }
 
+fn city_mesh(route: &Route, quality: Quality) -> Mesh {
+    if quality == Quality::Tablet {
+        crate::world::city_light(route)
+    } else {
+        crate::world::city(route)
+    }
+}
+
+fn city_buffers(device: &Device, mesh: &Mesh) -> (Batch, Buffer, Vec<visibility::Block>) {
+    let (indices, blocks) = visibility::partition(mesh);
+    let indices = device.create_buffer_init(&util::BufferInitDescriptor {
+        label: Some("Stadtblöcke"),
+        contents: bytemuck::cast_slice(&indices),
+        usage: BufferUsages::INDEX,
+    });
+    (Batch::new(device, mesh), indices, blocks)
+}
+
+fn shadow_map(device: &Device, quality: Quality) -> TextureView {
+    texture(
+        device,
+        [quality.shadow(); 2],
+        DEPTH,
+        1,
+        TextureUsages::TEXTURE_BINDING,
+    )
+    .create_view(&Default::default())
+}
+
 impl Renderer {
     #[cfg(test)]
     pub fn new(
@@ -171,22 +199,29 @@ impl Renderer {
         size: [u32; 2],
         city: &Mesh,
     ) -> Result<Self> {
-        Self::create(gpu, surface, size, Some(Quality::Hoch), |_| city)
+        Self::create(gpu, surface, size, Some(Quality::Hoch), true, |_| city)
     }
 
     pub fn for_route(
         gpu: &Gpu,
         surface: Option<&Surface<'_>>,
         size: [u32; 2],
-        route: &oeffi_arcade::route::Route,
+        route: &Route,
         quality: Option<Quality>,
     ) -> Result<Self> {
-        Self::create(gpu, surface, size, quality, |q| {
-            if q == Quality::Tablet {
-                crate::world::city_light(route)
-            } else {
-                crate::world::city(route)
-            }
+        Self::create(gpu, surface, size, quality, true, |q| city_mesh(route, q))
+    }
+
+    pub fn for_window(
+        gpu: &Gpu,
+        surface: &Surface<'_>,
+        size: [u32; 2],
+        route: &Route,
+        quality: Option<Quality>,
+        dlss: bool,
+    ) -> Result<Self> {
+        Self::create(gpu, Some(surface), size, quality, dlss, |q| {
+            city_mesh(route, q)
         })
     }
 
@@ -195,6 +230,7 @@ impl Renderer {
         surface: Option<&Surface<'_>>,
         size: [u32; 2],
         quality: Option<Quality>,
+        dlss: bool,
         make_city: impl FnOnce(Quality) -> T,
     ) -> Result<Self> {
         let adapter = pollster::block_on(gpu.instance.request_adapter(&RequestAdapterOptions {
@@ -215,31 +251,18 @@ impl Renderer {
                 .context("Kein 8-Bit-Fensterformat")?,
         };
         let (device, queue, mut up) = gpu.device(&adapter)?;
-        if quality == Quality::Hoch {
-            up.resize(&device, &queue, size);
-        }
+        let dlss_requested = quality == Quality::Hoch && dlss;
+        up.configure(&device, &queue, size, dlss_requested);
         let uniform = device.create_buffer(&BufferDescriptor {
             label: Some("Kamera und Licht"),
             size: size_of::<SceneUniform>() as u64,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let sun = texture(
-            &device,
-            [quality.shadow(); 2],
-            DEPTH,
-            1,
-            TextureUsages::TEXTURE_BINDING,
-        )
-        .create_view(&Default::default());
-        let active = up.resolution().is_some();
-        let pipes = Passes::new(
-            &device,
-            format,
-            quality,
-            if active { 1 } else { quality.samples() },
-            active,
-        );
+        let sun = shadow_map(&device, quality);
+        let resolution = up.resolution();
+        let active = resolution.is_some();
+        let pipes = Passes::new(&device, format, quality, &uniform, active);
         let targets = Targets::new(
             &device,
             &pipes,
@@ -247,23 +270,9 @@ impl Renderer {
             &sun,
             quality,
             size,
-            up.resolution().unwrap_or_else(|| quality.internal(size)),
+            resolution.unwrap_or_else(|| quality.internal(size)),
         );
-        let sky = group(&device, &pipes.sky, &[uniform.as_entire_binding()]);
-        let cast = group(&device, &pipes.cast, &[uniform.as_entire_binding()]);
-        let reflection = pipes
-            .mirror
-            .as_ref()
-            .map(|p| group(&device, p, &[uniform.as_entire_binding()]));
-        let storage = make_city(quality);
-        let mesh = storage.borrow();
-        let (indices, blocks) = visibility::partition(mesh);
-        let indices = device.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("Stadtblöcke"),
-            contents: bytemuck::cast_slice(&indices),
-            usage: BufferUsages::INDEX,
-        });
-        let city = Batch::new(&device, mesh);
+        let (city, indices, blocks) = city_buffers(&device, make_city(quality).borrow());
         let objects = Batch::new(&device, &Mesh::default());
         println!(
             "Öffi Arcade · {} · {:?} · {quality:?} · {} × {} → {} × {} · {} · {} Dreiecke",
@@ -288,14 +297,12 @@ impl Renderer {
             pipes,
             targets,
             sun,
-            sky,
-            cast,
-            reflection,
             city,
             indices,
             blocks,
             objects,
             up,
+            dlss_requested,
             previous: None,
             motion: Motion::default(),
             frame: 0,
@@ -306,37 +313,66 @@ impl Renderer {
         self.up.resolution().is_some()
     }
 
+    pub fn dlss_available(&self) -> bool {
+        // Bei einer fehlgeschlagenen Aktivierung erst nach einer Änderung erneut anbieten.
+        self.up.available(self.size) && (!self.dlss_requested || self.dlss_active())
+    }
+
+    pub fn internal_size(&self) -> [u32; 2] {
+        self.targets.internal
+    }
+
+    pub fn apply_graphics(&mut self, route: &Route, quality: Quality, dlss: bool) {
+        if (quality == Quality::Tablet) != (self.quality == Quality::Tablet) {
+            (self.city, self.indices, self.blocks) =
+                city_buffers(&self.device, &city_mesh(route, quality));
+        }
+        self.configure(self.size, quality, dlss);
+    }
+
     pub fn resize(&mut self, size: [u32; 2]) {
-        self.size = size;
+        self.configure(size, self.quality, self.dlss_requested);
+    }
+
+    fn configure(&mut self, size: [u32; 2], quality: Quality, dlss: bool) {
+        let resized = self.size != size;
+        let profile_changed = self.quality != quality;
+        let requested = quality == Quality::Hoch && dlss;
+        if resized || requested != self.dlss_requested {
+            self.size = size;
+            self.dlss_requested = requested;
+            self.up
+                .configure(&self.device, &self.queue, size, requested);
+        }
+        if profile_changed {
+            self.quality = quality;
+            self.sun = shadow_map(&self.device, quality);
+        }
+        let resolution = self.up.resolution();
+        let active = resolution.is_some();
+        if profile_changed || self.pipes.moving.is_some() != active {
+            self.pipes = Passes::new(&self.device, self.format, quality, &self.uniform, active);
+        } else if !resized {
+            return;
+        }
         self.previous = None;
-        if self.quality == Quality::Hoch {
-            self.up.resize(&self.device, &self.queue, size);
-        }
-        let active = self.dlss_active();
-        if self.pipes.moving.is_some() != active {
-            self.pipes = Passes::new(
-                &self.device,
-                self.format,
-                self.quality,
-                if active { 1 } else { self.quality.samples() },
-                active,
-            );
-            let bind = |pipe: &RenderPipeline| {
-                group(&self.device, pipe, &[self.uniform.as_entire_binding()])
-            };
-            self.cast = bind(&self.pipes.cast);
-            self.sky = bind(&self.pipes.sky);
-            self.reflection = self.pipes.mirror.as_ref().map(bind);
-        }
-        self.rescale(1.);
+        self.rebuild_targets(resolution.unwrap_or_else(|| quality.internal(size)));
     }
 
     pub fn rescale(&mut self, factor: f32) {
-        let internal = self.up.resolution().unwrap_or_else(|| {
-            self.quality
-                .internal(self.size)
-                .map(|n| ((n as f32 * factor).round() as u32).max(1))
-        });
+        if self.dlss_active() {
+            return;
+        }
+        let internal = self
+            .quality
+            .internal(self.size)
+            .map(|n| ((n as f32 * factor).round() as u32).max(1));
+        if internal != self.targets.internal {
+            self.rebuild_targets(internal);
+        }
+    }
+
+    fn rebuild_targets(&mut self, internal: [u32; 2]) {
         self.targets = Targets::new(
             &self.device,
             &self.pipes,
@@ -441,19 +477,17 @@ impl Renderer {
                 depth_stencil_attachment: depth(&self.sun, true),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipes.cast);
-            pass.set_bind_group(0, &self.cast, &[]);
+            self.pipes.cast.bind(&mut pass);
             self.geometry(&mut pass, light, false);
         }
-        if let (Some(pipe), Some(group)) = (&self.pipes.mirror, &self.reflection) {
+        if let Some(mirror) = &self.pipes.mirror {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Spiegelung"),
                 color_attachments: &[attachment(&t.mirror, None)],
                 depth_stencil_attachment: depth(&t.mirror_depth, false),
                 ..Default::default()
             });
-            pass.set_pipeline(pipe);
-            pass.set_bind_group(0, group, &[]);
+            mirror.bind(&mut pass);
             self.geometry(
                 &mut pass,
                 vp * Mat4::from_scale(Vec3::new(1., -1., 1.)),
@@ -480,8 +514,7 @@ impl Renderer {
             pass.set_pipeline(&self.pipes.scene);
             pass.set_bind_group(0, &t.scene, &[]);
             self.geometry(&mut pass, vp, true);
-            pass.set_pipeline(&self.pipes.sky);
-            pass.set_bind_group(0, &self.sky, &[]);
+            self.pipes.sky.bind(&mut pass);
             pass.draw(0..3, 0..1);
         }
         let mut finish = &t.finish;
@@ -517,6 +550,11 @@ impl Renderer {
             pass.set_pipeline(&self.pipes.post);
             pass.set_bind_group(0, finish, &[]);
             pass.draw(0..3, 0..1);
+        }
+        // Bei einem DLSS-Fehler zeigt dieses Bild direkt die HDR-Szene.
+        // Ab dem nächsten Bild wieder die normale Auflösung und MSAA verwenden.
+        if t.temporal.is_some() && stable.is_none() {
+            self.configure(self.size, self.quality, self.dlss_requested);
         }
         encoder
     }
@@ -575,10 +613,148 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_profiles_rebuilds_the_city_and_renders_to_the_same_texture() {
+        let play = crate::Play::new(false, true);
+        let mut gfx = Renderer::for_route(
+            &instance(),
+            None,
+            [800, 450],
+            &play.route,
+            Some(Quality::Hoch),
+        )
+        .unwrap();
+        let image = gfx.canvas();
+        let output = image.create_view(&Default::default());
+        let draw = |gfx: &mut Renderer| {
+            let encoder = play.draw(gfx, &output);
+            read_frame(gfx, encoder, &image, "profilwechsel")
+        };
+        let full = gfx.city.count;
+        let initial = draw(&mut gfx);
+        gfx.apply_graphics(&play.route, Quality::Mittel, false);
+        assert_eq!(gfx.internal_size(), [704, 396]);
+        assert_eq!(gfx.city.count, full);
+        assert_eq!(gfx.sun.texture().width(), 1280);
+        assert!(draw(&mut gfx) != initial);
+
+        gfx.apply_graphics(&play.route, Quality::Tablet, false);
+        assert_eq!(gfx.internal_size(), [600, 338]);
+        assert!(gfx.city.count < full / 2);
+        assert_eq!(gfx.sun.texture().width(), 768);
+        assert!(draw(&mut gfx) != initial);
+
+        gfx.resize([640, 360]);
+        assert_eq!(gfx.internal_size(), [480, 270]);
+        gfx.resize([800, 450]);
+        gfx.apply_graphics(&play.route, Quality::Hoch, false);
+        assert_eq!(gfx.internal_size(), [800, 450]);
+        assert_eq!(gfx.city.count, full);
+        assert_eq!(gfx.sun.texture().width(), 2048);
+        assert!(
+            draw(&mut gfx) == initial,
+            "Profil Hoch nicht wiederhergestellt"
+        );
+    }
+
+    #[test]
+    fn unavailable_dlss_does_not_reset_the_current_scale() {
+        let route = Route::vienna();
+        let mut gfx = Renderer::new(&instance(), None, [800, 450], &Mesh::default()).unwrap();
+        gfx.rescale(0.7);
+        assert!(!gfx.dlss_available());
+        for requested in [false, true, false] {
+            gfx.apply_graphics(&route, Quality::Hoch, requested);
+            assert!(!gfx.dlss_active());
+            assert_eq!(gfx.internal_size(), [560, 315]);
+        }
+    }
+
+    #[test]
+    #[cfg(all(feature = "dlss", target_os = "linux", target_arch = "x86_64"))]
+    #[ignore = "benötigt das lokale DLSS-SDK und eine RTX-GPU"]
+    fn losing_the_dlss_context_restores_native_rendering_on_the_next_frame() {
+        let _sdk = upscale::DLSS_TEST.lock().unwrap();
+        let play = crate::Play::new(false, true);
+        let mut gfx = Renderer::for_route(
+            &Gpu::new(true),
+            None,
+            [960, 540],
+            &play.route,
+            Some(Quality::Hoch),
+        )
+        .unwrap();
+        assert!(gfx.dlss_active());
+        // Den echten Kontext freigeben, während die DLSS-Pipeline noch aktiv ist.
+        gfx.up.configure(&gfx.device, &gfx.queue, gfx.size, false);
+        let output = gfx.canvas().create_view(&Default::default());
+        for _ in 0..2 {
+            let encoder = play.draw(&mut gfx, &output);
+            gfx.queue.submit([encoder.finish()]);
+        }
+        gfx.device.poll(PollType::wait_indefinitely()).unwrap();
+        assert!(!gfx.dlss_active());
+        assert!(!gfx.dlss_available());
+        assert_eq!(gfx.internal_size(), gfx.size);
+        assert_eq!(gfx.targets.depth.texture().sample_count(), 4);
+    }
+
+    #[test]
+    #[cfg(all(feature = "dlss", target_os = "linux", target_arch = "x86_64"))]
+    #[ignore = "benötigt das lokale DLSS-SDK und eine RTX-GPU"]
+    fn dlss_can_be_enabled_and_disabled_across_resizes_and_profiles() {
+        let _sdk = upscale::DLSS_TEST.lock().unwrap();
+        let play = crate::Play::new(false, true);
+        let mut gfx = Renderer::create(
+            &Gpu::new(true),
+            None,
+            [1280, 720],
+            Some(Quality::Hoch),
+            false,
+            |_| crate::world::city(&play.route),
+        )
+        .unwrap();
+        let draw = |gfx: &mut Renderer| {
+            let output = gfx.canvas().create_view(&Default::default());
+            let encoder = play.draw(gfx, &output);
+            gfx.queue.submit([encoder.finish()]);
+            gfx.device.poll(PollType::wait_indefinitely()).unwrap();
+        };
+        assert!(gfx.dlss_available());
+        assert!(!gfx.dlss_active());
+        gfx.resize([960, 540]);
+        assert!(!gfx.dlss_active());
+        gfx.apply_graphics(&play.route, Quality::Hoch, true);
+        draw(&mut gfx);
+        assert!(gfx.dlss_active());
+        assert!(gfx.internal_size()[0] < 960);
+        gfx.resize([512, 288]);
+        assert!(!gfx.dlss_available());
+        assert!(!gfx.dlss_active());
+        draw(&mut gfx);
+        gfx.resize([1280, 720]);
+        draw(&mut gfx);
+        assert!(gfx.dlss_active());
+        gfx.apply_graphics(&play.route, Quality::Mittel, true);
+        assert!(gfx.dlss_available());
+        assert!(!gfx.dlss_active());
+        draw(&mut gfx);
+        gfx.apply_graphics(&play.route, Quality::Hoch, true);
+        draw(&mut gfx);
+        assert!(gfx.dlss_active());
+        gfx.apply_graphics(&play.route, Quality::Hoch, false);
+        gfx.resize([960, 540]);
+        draw(&mut gfx);
+        assert!(!gfx.dlss_active());
+        assert_eq!(gfx.internal_size(), [960, 540]);
+    }
+
     #[test]
     #[cfg(all(feature = "dlss", target_os = "linux", target_arch = "x86_64"))]
     #[ignore = "benötigt das lokale DLSS-SDK und eine RTX-GPU"]
     fn dlss_stabilises_both_edges_of_a_stationary_sign() {
+        let _sdk = upscale::DLSS_TEST.lock().unwrap();
         let mut scene = Mesh::default();
         scene.cuboid(Vec3::ZERO, Vec3::new(12., 7., 0.05), 0., 0x030303);
         scene.cuboid(
@@ -683,6 +859,9 @@ mod tests {
         assert_eq!(renderer.targets.internal, [544, 306]);
         renderer.rescale(0.70);
         assert_eq!(renderer.targets.internal, [448, 252]);
+        let target = renderer.targets.hdr.clone();
+        renderer.rescale(0.70);
+        assert_eq!(renderer.targets.hdr, target);
         assert_eq!(renderer.size, [640, 360]);
         assert_eq!(renderer.canvas().width(), 640);
         renderer.resize([960, 540]);

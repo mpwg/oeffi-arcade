@@ -68,12 +68,15 @@ pub struct Upscaler {
     sdk: Option<Arc<Mutex<DlssSdk>>>,
 }
 impl Upscaler {
-    pub fn resize(&mut self, device: &Device, queue: &Queue, size: [u32; 2]) {
+    pub fn available(&self, [width, height]: [u32; 2]) -> bool {
+        self.sdk.is_some() && width >= 640 && height >= 360
+    }
+    pub fn configure(&mut self, device: &Device, queue: &Queue, size: [u32; 2], enabled: bool) {
         self.context = None;
-        let Some(sdk) = &self.sdk else { return };
-        if size[0] < 640 || size[1] < 360 {
+        if !enabled || !self.available(size) {
             return;
         }
+        let Some(sdk) = &self.sdk else { return };
         let flags =
             Flags::LowResolutionMotionVectors | Flags::HighDynamicRange | Flags::AutoExposure;
         match DlssSuperResolution::new(
@@ -134,17 +137,22 @@ impl Upscaler {
         true
     }
 }
+// Das NVIDIA-SDK ist pro Prozess global. Die GPU-Tests dürfen es nur nacheinander starten.
+#[cfg(test)]
+pub(super) static DLSS_TEST: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     #[ignore = "benötigt das lokale DLSS-SDK und eine RTX-GPU"]
     fn creates_a_real_dlss_quality_context() {
+        let _sdk = DLSS_TEST.lock().unwrap();
         let gpu = Gpu::new(true);
         let adapter =
             pollster::block_on(gpu.instance.request_adapter(&Default::default())).unwrap();
         let (device, queue, mut upscaler) = gpu.device(&adapter).unwrap();
-        upscaler.resize(&device, &queue, [1920, 1080]);
+        upscaler.configure(&device, &queue, [1920, 1080], true);
         let [w, h] = upscaler.resolution().expect("DLSS ist nicht aktiv");
         assert!(w < 1920 && h < 1080 && w >= 960 && h >= 540);
     }

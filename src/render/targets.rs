@@ -1,7 +1,7 @@
 use super::*;
 use passes::{Passes, group};
 
-/// Nur beim Wechsel der Auflösung oder des Upscalers neu erzeugen.
+/// Nur beim Wechsel von Profil, Auflösung oder Upscaler neu erzeugen.
 pub(super) struct Targets {
     pub internal: [u32; 2],
     pub highlights: Option<(TextureView, BindGroup)>,
@@ -34,7 +34,7 @@ impl Targets {
         internal: [u32; 2],
     ) -> Self {
         let temporal = p.moving.is_some();
-        let samples = if temporal { 1 } else { settings.samples() };
+        let samples = p.samples;
         let sampled = TextureUsages::TEXTURE_BINDING;
         let view = |size, fmt, samples, extra| {
             texture(device, size, fmt, samples, extra).create_view(&Default::default())

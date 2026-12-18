@@ -19,7 +19,11 @@ impl Gpu {
 }
 pub struct Upscaler;
 impl Upscaler {
-    pub fn resize(&mut self, _device: &Device, _queue: &Queue, _size: [u32; 2]) {}
+    pub fn available(&self, _size: [u32; 2]) -> bool {
+        false
+    }
+    pub fn configure(&mut self, _device: &Device, _queue: &Queue, _size: [u32; 2], _enabled: bool) {
+    }
     pub fn resolution(&self) -> Option<[u32; 2]> {
         None
     }

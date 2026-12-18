@@ -1,13 +1,27 @@
 use super::*;
 
 pub(super) struct Passes {
-    pub cast: RenderPipeline,
+    pub samples: u32,
+    pub cast: CameraPass,
     pub scene: RenderPipeline,
     pub moving: Option<RenderPipeline>,
-    pub mirror: Option<RenderPipeline>,
-    pub sky: RenderPipeline,
+    pub mirror: Option<CameraPass>,
+    pub sky: CameraPass,
     pub post: RenderPipeline,
     pub bloom: Option<RenderPipeline>,
+}
+
+/// Diese Durchläufe binden nur die Kamera und bleiben bei Größenänderungen gültig.
+pub(super) struct CameraPass {
+    pipeline: RenderPipeline,
+    camera: BindGroup,
+}
+
+impl CameraPass {
+    pub fn bind(&self, pass: &mut RenderPass<'_>) {
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.camera, &[]);
+    }
 }
 
 impl Passes {
@@ -15,9 +29,10 @@ impl Passes {
         device: &Device,
         format: TextureFormat,
         settings: Quality,
-        samples: u32,
+        uniform: &Buffer,
         temporal: bool,
     ) -> Self {
+        let samples = if temporal { 1 } else { settings.samples() };
         let shader = device.create_shader_module(include_wgsl!("../city.wgsl"));
         let layout = VertexBufferLayout {
             array_stride: size_of::<Vertex>() as u64,
@@ -116,12 +131,17 @@ impl Passes {
                 cache: None,
             })
         };
+        let with_camera = |pipeline| CameraPass {
+            camera: group(device, &pipeline, &[uniform.as_entire_binding()]),
+            pipeline,
+        };
         Self {
-            cast,
+            samples,
+            cast: with_camera(cast),
             scene,
             moving,
-            mirror,
-            sky,
+            mirror: mirror.map(with_camera),
+            sky: with_camera(sky),
             post: fullscreen(
                 if settings == Quality::Tablet {
                     "portable"

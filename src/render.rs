@@ -356,8 +356,11 @@ impl Renderer {
         })
     }
 
-    pub fn dlss_active(&self) -> bool {
+    pub fn temporal_active(&self) -> bool {
         self.up.resolution().is_some()
+    }
+    pub fn dlss_active(&self) -> bool {
+        !cfg!(target_os = "macos") && self.temporal_active()
     }
 
     pub fn dlss_available(&self) -> bool {
@@ -400,7 +403,10 @@ impl Renderer {
         let resized = self.size != size;
         let profile_changed = self.quality != quality;
         let requested = quality == Quality::Hoch && dlss;
-        if resized || requested != self.dlss_requested {
+        if resized
+            || requested != self.dlss_requested
+            || (cfg!(target_os = "macos") && profile_changed)
+        {
             self.size = size;
             self.dlss_requested = requested;
             self.up
@@ -434,7 +440,11 @@ impl Renderer {
         }
         // Sichtweite und Schattenfilter stecken in den Kameradaten. Bei
         // Detailänderungen die dynamisch gewählte Auflösung beibehalten.
-        if resized || profile_changed || temporal_changed {
+        if resized
+            || profile_changed
+            || temporal_changed
+            || resolution.is_some_and(|r| r != self.targets.internal)
+        {
             self.rebuild_targets(resolution.unwrap_or_else(|| quality.internal(size)));
         } else if rebuild_pipes
             || before.shadow != effects.shadow
@@ -445,6 +455,12 @@ impl Renderer {
     }
 
     pub fn rescale(&mut self, factor: f32) {
+        self.scale_world(factor, false);
+    }
+
+    pub fn scale_world(&mut self, factor: f32, temporal: bool) {
+        #[cfg(not(target_os = "macos"))]
+        let _ = temporal;
         if self.dlss_active() {
             return;
         }
@@ -452,6 +468,19 @@ impl Renderer {
             .quality
             .internal(self.size)
             .map(|n| ((n as f32 * factor).round() as u32).max(1));
+        #[cfg(target_os = "macos")]
+        {
+            let use_fx = temporal && self.quality == Quality::Hoch && (0.5..1.).contains(&factor);
+            if use_fx != self.up.metal.is_some() || (use_fx && internal != self.targets.internal) {
+                self.up.metal = if use_fx {
+                    apple_gpu::Temporal::new(&self.device, &self.queue, internal, self.size)
+                } else {
+                    None
+                };
+                self.previous = None;
+                self.configure(self.size, self.quality, self.dlss_requested, self.effects);
+            }
+        }
         if internal != self.targets.internal {
             self.rebuild_targets(internal);
         }
@@ -648,7 +677,7 @@ impl Renderer {
             pass.set_bind_group(0, finish, &[]);
             pass.draw(0..3, 0..1);
         }
-        // Bei einem DLSS-Fehler zeigt dieses Bild direkt die HDR-Szene.
+        // Bei einem Upscaler-Fehler zeigt dieses Bild direkt die HDR-Szene.
         // Ab dem nächsten Bild wieder die normale Auflösung und MSAA verwenden.
         if t.temporal.is_some() && stable.is_none() {
             self.configure(self.size, self.quality, self.dlss_requested, self.effects);
@@ -1127,6 +1156,47 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         bytes
     }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn metalfx_preserves_output_across_a_camera_cut_and_resize() {
+        let play = crate::Play::new(false, true);
+        let mut gfx = Renderer::for_route(
+            &instance(),
+            None,
+            [1280, 720],
+            &play.route,
+            Some(Quality::Hoch),
+        )
+        .unwrap();
+        for size in [[1280, 720], [960, 540]] {
+            gfx.resize(size);
+            gfx.scale_world(0.75, true);
+            assert!(!gfx.dlss_active());
+            assert!(gfx.targets.temporal.is_some());
+            let image = gfx.canvas();
+            for frame in 0..4 {
+                if frame == 2 {
+                    gfx.previous = None;
+                }
+                let enc = play.draw(&mut gfx, &image.create_view(&Default::default()));
+                let pixels = read_frame(&gfx, enc, &image, "metalfx");
+                assert!(gfx.up.metal.is_some());
+                assert!(
+                    pixels
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .filter(|p| p[1] > 40)
+                        .count()
+                        > pixels.len() / 40
+                );
+            }
+            gfx.rescale(1.);
+            assert!(gfx.targets.temporal.is_none());
+            assert_eq!(gfx.pipes.samples, 4);
+        }
+    }
+
     #[test]
     fn adapting_the_city_preserves_the_window_and_hud_dimensions() {
         let mut renderer = Renderer::new(&instance(), None, [640, 360], &Mesh::default()).unwrap();

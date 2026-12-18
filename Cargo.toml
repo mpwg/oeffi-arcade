@@ -24,6 +24,7 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+apple-gpu = { path = "crates/apple-gpu" }
 wgpu = { version = "30", default-features = false, features = ["metal"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -45,3 +46,7 @@ dlss = ["dep:dlss_wgpu", "dep:uuid"]
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
 dlss_wgpu = { version = "6", optional = true }
 uuid = { version = "1", optional = true }
+
+[workspace]
+members = ["crates/apple-gpu"]
+resolver = "3"

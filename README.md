@@ -185,7 +185,7 @@ cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.9.1 target/rel
 
 Die [Vergleichsfahrt auf der gesamten Linie](VERGLEICH.md) enthält Messwerte für alle drei Profile und erklärt, wie du die [lokale Bildergalerie](vergleich.html) mit Aufnahmen aus beiden Kameras füllst.
 
-Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
+Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen auf macOS zusätzlich `metalfx` (75 % je Achse), ansonsten `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
 
 ```sh
 OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES=aufnahmen/wien/nachher/hoch cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture

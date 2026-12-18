@@ -415,7 +415,7 @@ impl App {
                 && !screen.gfx.dlss_active()
                 && let Some(scale) = screen.budget.observe(elapsed)
             {
-                screen.gfx.rescale(scale);
+                screen.gfx.scale_world(scale, true);
             }
             self.play.frame(self.pad.as_mut(), dt);
         }

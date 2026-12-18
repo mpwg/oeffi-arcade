@@ -21,11 +21,11 @@ const SAMPLES: usize = 60;
 fn reference_drive() -> Result<()> {
     let profile = env::var_os("OEFFI_BENCH").unwrap_or_else(|| "hoch".into());
     let (quality, dlss) = match profile.to_str() {
-        Some("hoch") => (Quality::Hoch, false),
+        Some("hoch" | "metalfx") => (Quality::Hoch, false),
         Some("mittel") => (Quality::Mittel, false),
         Some("tablet") => (Quality::Tablet, false),
         Some("dlss") => (Quality::Hoch, true),
-        _ => bail!("OEFFI_BENCH erwartet hoch, mittel, tablet oder dlss"),
+        _ => bail!("OEFFI_BENCH erwartet metalfx, hoch, mittel, tablet oder dlss"),
     };
     let size = env::var_os("OEFFI_BENCH_SIZE").unwrap_or_else(|| "1280x720".into());
     let (w, h) = size
@@ -41,6 +41,11 @@ fn reference_drive() -> Result<()> {
     let mut play = Play::line(false, true);
     let gpu = Gpu::new(dlss);
     let mut gfx = Renderer::for_route(&gpu, None, size, &play.route, Some(quality))?;
+    let fx = profile == "metalfx";
+    if fx {
+        gfx.scale_world(0.75, true);
+        ensure!(gfx.temporal_active(), "MetalFX ist nicht aktiv");
+    }
     ensure!(!dlss || gfx.dlss_active(), "DLSS ist nicht aktiv");
     let image = gfx.canvas();
     let view = image.create_view(&Default::default());
@@ -104,6 +109,10 @@ fn reference_drive() -> Result<()> {
             }
         }
         ensure!(!dlss || gfx.dlss_active(), "DLSS bei {name} ausgefallen");
+        ensure!(
+            !fx || gfx.temporal_active(),
+            "MetalFX bei {name} ausgefallen"
+        );
         report(name, &mut times[first..]);
         report("mit Simulation", &mut total[first..]);
     }
@@ -215,9 +224,10 @@ fn report(name: &str, ms: &mut [f64]) {
     ms.sort_unstable_by(f64::total_cmp);
     let n = ms.len();
     let median = (ms[(n - 1) / 2] + ms[n / 2]) / 2.;
+    let p99 = ms[(n * 99).div_ceil(100) - 1];
     let p95 = ms[(n * 95).div_ceil(100) - 1];
     println!(
-        "{name} · {n} Bilder · Median {median:.2} ms · p95 {p95:.2} ms · Maximum {:.2} ms",
+        "{name} · {n} Bilder · Median {median:.2} ms · p95 {p95:.2} ms · p99 {p99:.2} ms · Maximum {:.2} ms",
         ms[n - 1]
     );
 }

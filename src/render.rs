@@ -592,8 +592,8 @@ impl Renderer {
 
     fn geometry(&self, pass: &mut RenderPass<'_>, vp: Mat4, main: bool) {
         let mut current = None;
-        for block in self.city.blocks.iter().filter(|b| b.visible(vp)) {
-            for (page, range) in visibility::pages(block.range.clone(), self.city.page_size) {
+        for span in visibility::visible_ranges(&self.city.blocks, vp) {
+            for (page, range) in visibility::pages(span, self.city.page_size) {
                 if current != Some(page) {
                     pass.set_vertex_buffer(0, self.city.vertices[page].slice(..));
                     current = Some(page);

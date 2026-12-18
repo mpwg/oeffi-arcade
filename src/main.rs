@@ -41,7 +41,14 @@ struct Play {
 
 impl Play {
     fn new(practice: bool, auto: bool) -> Self {
-        let route = Route::vienna();
+        Self::on_route(Route::vienna(), practice, auto)
+    }
+
+    fn line(practice: bool, auto: bool) -> Self {
+        Self::on_route(Route::full(), practice, auto)
+    }
+
+    fn on_route(route: Route, practice: bool, auto: bool) -> Self {
         let game = Game::new(&route, practice, auto);
         Self {
             route,
@@ -567,7 +574,22 @@ fn main() -> Result<()> {
     if let [flag, mode, path] = args.as_slice()
         && flag == "--capture"
     {
-        let mut play = Play::new(mode == "kurve", true);
+        let mut play = if let Some(number) = mode.strip_prefix("station-") {
+            let mut play = Play::line(false, true);
+            let stop = number.parse::<usize>()?;
+            ensure!(
+                (1..=play.route.at.len()).contains(&stop),
+                "Unbekannte Haltestelle"
+            );
+            let index = stop - 1;
+            let (pos, f) = play.route.frame(play.route.at[index]);
+            play.game.bus = oeffi_arcade::drive::Bus::new(pos, f.x.atan2(-f.y));
+            play.game.done[..index].fill(true);
+            play.game.next = index;
+            play
+        } else {
+            Play::new(mode == "kurve", true)
+        };
         play.keys.cockpit = matches!(mode.as_str(), "cockpit" | "halt-cockpit");
         if matches!(mode.as_str(), "halt" | "halt-cockpit") {
             play.game.step(&play.route, 5., Default::default(), &[]);
@@ -613,7 +635,12 @@ fn main() -> Result<()> {
         return gfx.save(encoder, &image, path);
     }
     let smoke = args.iter().any(|a| a == "--smoke").then_some(0);
-    let mut play = Play::new(
+    let start = if args.iter().any(|a| a == "--kurz") {
+        Play::new
+    } else {
+        Play::line
+    };
+    let mut play = start(
         args.iter().any(|a| a == "--kurve"),
         !args.iter().any(|a| a == "--manuell"),
     );
@@ -760,4 +787,15 @@ mod sightlines {
             blocked.len()
         );
     }
+}
+
+#[test]
+fn normal_start_and_controller_shortcuts_use_the_whole_line() {
+    let mut play = Play::line(false, true);
+    assert_eq!(play.route.names[play.game.next], "Alser Straße, Skodagasse");
+    play.key(KeyCode::Digit1);
+    assert_eq!(play.route.names[play.game.next], "Haus des Meeres");
+    play.key(KeyCode::Digit2);
+    assert_eq!(play.game.terminus(&play.route), 17);
+    assert_eq!(play.game.next, 0);
 }

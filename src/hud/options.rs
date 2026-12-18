@@ -616,12 +616,8 @@ impl Options<'_> {
 
 pub(super) fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     let layout = Layout::new(w, h);
-    let badge = Rect::from_min_size(pos2(24., 24.), vec2(350., 73.));
-    panel(p, badge, 14);
-    p.rect_filled(Rect::from_min_size(pos2(35., 34.), vec2(77., 52.)), 8, RED);
-    center(p, 73., 60., "13A", 30., WHITE);
-    left(p, 127., 45., "FAHRT PAUSIERT", 12., TURQUOISE);
-    left(p, 126., 70., next_target(play).0, 21., WHITE);
+    let s = play.route.project(play.game.bus.pos).0;
+    stop_badge(p, play, "FAHRT PAUSIERT", next_target(play, s).0);
     Options { p, play, layout }.draw();
 }
 

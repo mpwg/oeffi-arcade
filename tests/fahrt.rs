@@ -134,3 +134,38 @@ fn keyboard_from_siebensterngasse() {
         keyboard_drive(false, frames);
     }
 }
+
+#[test]
+fn full_line_with_traffic_and_all_exchanges() {
+    let route = Route::full();
+    let mut game = Game::new(&route, false, true);
+    let mut traffic = life::Traffic::default();
+    let dt = 1. / 60.;
+    let mut contacts = Vec::new();
+    for _ in 0..(60 * 1250) {
+        let input = input_for(&game, &route);
+        let previous = game.bus.pos;
+        traffic.step(&route, &game.bus, dt);
+        let clear = game.contact.is_none();
+        game.step(&route, dt, input, &traffic.obstacles(&route));
+        if clear && game.contact.is_some() {
+            contacts.push((route.project(game.bus.pos).0.round(), game.contact));
+        }
+        assert!(
+            game.bus.pos.distance(previous) < 0.5,
+            "Versetzt bei {previous:?}"
+        );
+        if game.finished {
+            break;
+        }
+    }
+    assert!(
+        game.finished,
+        "Stecken geblieben bei {:?}, {} m",
+        game.bus.pos, game.travel
+    );
+    assert_eq!(game.done, vec![true; 18]);
+    assert!((5100.0..5250.0).contains(&game.travel));
+    assert!(contacts.is_empty(), "Kontakte: {contacts:?}");
+    assert_eq!(game.bend_points, route.bends.len() as u32 * 150);
+}

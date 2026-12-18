@@ -2,7 +2,10 @@ mod options;
 use crate::Play;
 use egui::{Align2, Color32 as C, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use egui_wgpu::{Renderer, ScreenDescriptor};
-use oeffi_arcade::game::{Approach, StopZone};
+use oeffi_arcade::{
+    game::{Approach, StopZone},
+    route::Route,
+};
 pub use options::hit;
 
 const RED: C = C::from_rgb(223, 26, 52);
@@ -11,7 +14,6 @@ const WHITE: C = C::WHITE;
 const SOFT: C = C::from_rgb(193, 204, 217);
 const GOLD: C = C::from_rgb(255, 197, 72);
 const GREEN: C = C::from_rgb(78, 246, 160);
-const STOPS: [&str; 3] = ["Siebensterngasse", "Neubaugasse", "Haus des Meeres"];
 
 fn panel(p: &Painter, r: Rect, rad: u8) {
     p.rect_filled(r.translate(vec2(0., 3.)), rad, C::from_black_alpha(35));
@@ -34,7 +36,27 @@ fn center(p: &Painter, x: f32, y: f32, txt: impl ToString, sz: f32, c: C) {
     text(p, pos2(x, y), Align2::CENTER_CENTER, txt, sz, c);
 }
 
-fn map(p: &Painter, play: &Play, anchor: Pos2) {
+fn stop_badge(p: &Painter, play: &Play, label: &str, name: &str) {
+    panel(p, Rect::from_min_size(pos2(24., 24.), vec2(430., 73.)), 14);
+    p.rect_filled(Rect::from_min_size(pos2(35., 34.), vec2(77., 52.)), 8, RED);
+    center(p, 73., 60., "13A", 30., WHITE);
+    left(
+        p,
+        127.,
+        45.,
+        label,
+        12.,
+        if play.keys.paused { TURQUOISE } else { SOFT },
+    );
+    let width = p
+        .layout_no_wrap(name.into(), FontId::proportional(21.), WHITE)
+        .size()
+        .x;
+    left(p, 126., 70., name, 21. * (310. / width).min(1.), WHITE);
+}
+
+fn map(p: &Painter, play: &Play, anchor: Pos2, s: f32) {
+    const POINTS_PER_METRE: f32 = 0.8;
     let route = &play.route;
     let bus = play.game.bus;
     let box_area = Rect::from_min_size(anchor, vec2(203., 152.));
@@ -44,7 +66,7 @@ fn map(p: &Painter, play: &Play, anchor: Pos2) {
     let car = anchor + vec2(101., 107.);
     let screen = |pt: glam::Vec2| {
         let v = pt - bus.pos;
-        car + vec2(v.dot(f.perp()), -v.dot(f)) * 1.13
+        car + vec2(v.dot(f.perp()), -v.dot(f)) * POINTS_PER_METRE
     };
     for &[a, b] in &route.curbs {
         let [a, b] = [a, b].map(screen);
@@ -52,14 +74,29 @@ fn map(p: &Painter, play: &Play, anchor: Pos2) {
             p.line_segment([a, b], (1.7, C::from_rgb(68, 79, 91)));
         }
     }
-    let path = route.route.iter().copied().map(screen).collect::<Vec<_>>();
+    // Nur den Abschnitt um den Bus zeichnen, auch wenn sich die Linie kreuzt.
+    let first = if play.game.practice {
+        route.practice_start()
+    } else {
+        0
+    };
+    let last = play.game.terminus(route);
+    let start = (s - 180.).max(route.at[first]);
+    let end = (s + 180.).min(route.at[last]);
+    let steps = ((end - start) / 2.).ceil() as usize;
+    let path = (0..=steps)
+        .map(|i| screen(route.frame((start + i as f32 * 2.).min(end)).0))
+        .collect::<Vec<_>>();
     p.add(Shape::line(
         path.clone(),
         Stroke::new(9.0_f32, C::from_rgb(15, 77, 86)),
     ));
     p.add(Shape::line(path, Stroke::new(3.5f32, TURQUOISE)));
-    for (i, s) in route.stops.iter().enumerate() {
-        let a = screen(*s);
+    for i in first..=last {
+        let a = screen(route.stops[i]);
+        if !box_area.expand(7.).contains(a) {
+            continue;
+        }
         let color = if play.game.done[i] {
             SOFT
         } else if play.game.next == i && play.game.zone(route).in_position(&bus) {
@@ -80,7 +117,13 @@ fn map(p: &Painter, play: &Play, anchor: Pos2) {
         WHITE,
         Stroke::new(2.0_f32, C::from_rgb(12, 46, 74)),
     ));
-    left(p, anchor.x + 14., anchor.y + 18., "WIEN", 13., SOFT);
+    let a = box_area.left_bottom() + vec2(15., -15.);
+    let b = a + vec2(50. * POINTS_PER_METRE, 0.);
+    p.line_segment([a, b], (1.5, SOFT));
+    for end in [a, b] {
+        p.line_segment([end, end - vec2(0., 5.)], (1.5, SOFT));
+    }
+    center(p, a.x.midpoint(b.x), a.y - 12., "50 m", 12., WHITE);
 }
 
 fn speed(p: &Painter, play: &Play, c: Pos2) {
@@ -148,8 +191,12 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     let s = route.project(g.bus.pos).0;
     let zone = g.zone(route);
     let in_zone = zone.in_position(&g.bus);
-    let past = zone.along(g.bus.pos) - StopZone::HALF_LENGTH;
-    let label = if g.practice && s < route.bends[0] {
+    let past = if s > route.at[g.next] {
+        zone.along(g.bus.pos) - StopZone::HALF_LENGTH
+    } else {
+        0.
+    };
+    let label = if g.practice && s < route.bends[first_practice_bend(route)] {
         "PROBEFAHRT"
     } else if in_zone {
         "IN DER HALTEZONE"
@@ -158,15 +205,16 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     } else {
         "NÄCHSTER HALT"
     };
-    panel(p, Rect::from_min_size(pos2(24., 24.), vec2(351., 73.)), 14);
-    p.rect_filled(Rect::from_min_size(pos2(35., 34.), vec2(77., 52.)), 8, RED);
-    center(p, 73., 60., "13A", 30., WHITE);
-    left(p, 127., 45., label, 12., SOFT);
-    let (stop, gap) = next_target(play);
-    left(p, 126., 70., stop, 21., WHITE);
+    let label = if g.practice {
+        label.into()
+    } else {
+        format!("{label}   {}/{}", g.next + 1, route.at.len())
+    };
+    let (stop, gap) = next_target(play, s);
+    stop_badge(p, play, &label, stop);
     text(
         p,
-        pos2(358., 45.),
+        pos2(437., 45.),
         Align2::RIGHT_CENTER,
         if in_zone {
             "OK".to_owned()
@@ -200,38 +248,21 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
         GOLD,
     );
 
-    let mut banner = String::new();
-    let mut arrow_sign = 0.;
-    if let Some((i, d)) = route
-        .bends
-        .iter()
-        .enumerate()
-        .map(|(i, b)| (i, b - s))
-        .find(|(_, d)| (-7.0..70.).contains(d))
-    {
-        arrow_sign = if i == 0 { -1. } else { 1. };
-        let name = if i == 0 {
-            "Schadekgasse"
-        } else {
-            "Kaunitzgasse"
-        };
-        banner = if i == 1 && (14.0..52.0).contains(&d) {
-            format!("Links ausholen   ·   {d:.0} m")
-        } else {
-            format!("{}    {:.0} m", name, d.max(0.))
-        };
-    }
-    let mut banner_color = WHITE;
+    // Nach dem Halt kann bereits die nächste enge Kurve folgen.
     if !g.notice.is_empty() {
-        arrow_sign = 0.;
-        banner.clone_from(&g.notice);
+        let color = if g.contact.is_some() { GOLD } else { WHITE };
+        let notice = p.layout_no_wrap(g.notice.clone(), FontId::proportional(17.), color);
+        let r = Rect::from_min_size(
+            pos2(w - 56. - notice.size().x, 109.),
+            vec2(notice.size().x + 32., 38.),
+        );
+        panel(p, r, 16);
+        p.galley(r.center() - notice.size() * 0.5, notice, color);
     }
-    if let Some((message, color)) = stop_guidance(play) {
-        arrow_sign = 0.;
-        banner = message.into();
-        banner_color = color;
-    }
-    if !banner.is_empty() {
+    let guidance = stop_guidance(play)
+        .map(|(message, color)| (message.to_owned(), color, 0.))
+        .or_else(|| turn_guidance(route, s).map(|(message, sign)| (message, WHITE, sign)));
+    if let Some((banner, color, arrow_sign)) = guidance {
         let r = Rect::from_center_size(pos2(w * 0.5, 60.), vec2(294., 46.));
         panel(p, r, 22);
         if arrow_sign != 0. {
@@ -249,11 +280,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             r.center().y,
             banner,
             18.,
-            if g.contact.is_some() {
-                GOLD
-            } else {
-                banner_color
-            },
+            color,
         );
         if let Some(t) = g.boarding() {
             p.line_segment(
@@ -286,7 +313,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
         );
     }
     speed(p, play, pos2(103., h - 102.));
-    map(p, play, pos2(w - 227., h - 176.));
+    map(p, play, pos2(w - 227., h - 176.), s);
     let keys = if play.keys.reverse && play.keys.pad {
         "RT  Rückwärts     LT  Bremse     X  Vorwärtsgang     Menü  Optionen"
     } else if play.keys.reverse {
@@ -329,7 +356,14 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             15.,
             TURQUOISE,
         );
-        left(p, x, y + 55., "Haus des Meeres erreicht", 32., WHITE);
+        left(
+            p,
+            x,
+            y + 55.,
+            format!("{} erreicht", route.names[g.terminus(route)]),
+            32.,
+            WHITE,
+        );
         left(p, x, y + 110., format!("{} Punkte", g.score), 38., GOLD);
         let (n, total) = served(play);
         for (i, (label, points)) in [
@@ -431,17 +465,46 @@ impl Hud {
     }
 }
 
-fn next_target(play: &Play) -> (&'static str, f32) {
-    let g = &play.game;
-    let s = play.route.project(g.bus.pos).0;
-    if g.practice && s < play.route.bends[0] {
-        ("Schadekgasse", (play.route.bends[0] - s).max(0.))
-    } else {
-        (STOPS[g.next], (play.route.at[g.next] - s).max(0.))
+fn first_practice_bend(route: &Route) -> usize {
+    let start = route.at[route.practice_start()];
+    route.bends.partition_point(|&s| s <= start)
+}
+
+fn turn_guidance(route: &Route, s: f32) -> Option<(String, f32)> {
+    let i = route.bends.partition_point(|&b| b < s - 7.);
+    let bend = *route.bends.get(i)?;
+    let d = (bend - s).max(0.);
+    if d >= 70. {
+        return None;
     }
+    let before = route.frame(bend - 15.).1;
+    let after = route.frame(bend + 15.).1;
+    let sign = before.perp_dot(after).signum();
+    let name = match i.checked_sub(first_practice_bend(route)) {
+        Some(0) => "Schadekgasse",
+        Some(1) if (14.0..52.0).contains(&d) => "Links ausholen",
+        Some(1) => "Kaunitzgasse",
+        _ if sign < 0. => "Links abbiegen",
+        _ => "Rechts abbiegen",
+    };
+    Some((format!("{name}   ·   {d:.0} m"), sign))
+}
+
+fn next_target(play: &Play, s: f32) -> (&str, f32) {
+    let g = &play.game;
+    let route = &play.route;
+    if g.practice {
+        let first = route.bends[first_practice_bend(route)];
+        if s < first {
+            return ("Schadekgasse", first - s);
+        }
+    }
+    (&route.names[g.next], (route.at[g.next] - s).max(0.))
 }
 fn served(play: &Play) -> (usize, usize) {
-    let active = &play.game.done[if play.game.practice { 2 } else { 0 }..];
+    let last = play.game.terminus(&play.route);
+    let first = if play.game.practice { last } else { 0 };
+    let active = &play.game.done[first..=last];
     (active.iter().filter(|v| **v).count(), active.len())
 }
 fn results_visible(play: &Play) -> bool {
@@ -450,6 +513,170 @@ fn results_visible(play: &Play) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn painted(play: &Play) -> Vec<Shape> {
+        egui::Context::default()
+            .run(Default::default(), |ctx| {
+                paint(&ctx.debug_painter(), play, 1280., 720.)
+            })
+            .shapes
+            .into_iter()
+            .map(|s| s.shape)
+            .collect()
+    }
+
+    #[test]
+    fn arrow_follows_the_bend_even_on_a_mirrored_route() {
+        let mut play = Play::new(false, true);
+        play.game.next = 2;
+        play.game.bus.pos = play.route.frame(play.route.bends[0] - 25.).0;
+        for right in [false, true] {
+            if right {
+                for point in &mut play.route.route {
+                    point.x *= -1.;
+                }
+                play.game.bus.pos.x *= -1.;
+            }
+            let arrow = painted(&play).into_iter().find_map(|s| match s {
+                Shape::LineSegment {
+                    points: [from, to],
+                    stroke,
+                } if stroke.color == TURQUOISE && from.y == to.y && from.y < 100. => {
+                    Some(to.x > from.x)
+                }
+                _ => None,
+            });
+            assert_eq!(arrow, Some(right));
+        }
+    }
+
+    #[test]
+    fn minimap_limits_the_drawn_route_to_the_bus_neighbourhood() {
+        let play = Play::new(false, true);
+        let shapes = painted(&play);
+        assert!(
+            shapes.iter().any(|s| matches!(s,
+                Shape::Text(t) if t.galley.text() == "50 m" && t.pos.y > 650.
+            )),
+            "Maßstab fehlt"
+        );
+        let path = shapes
+            .into_iter()
+            .find_map(|s| match s {
+                Shape::Path(path) if !path.closed => Some(path.points),
+                _ => None,
+            })
+            .expect("Linie fehlt");
+        let bus = pos2(1154., 651.);
+        assert!(path.iter().any(|pt| pt.distance(bus) < 3.));
+        assert!(path.iter().any(|pt| pt.y < bus.y - 90.));
+        assert!(path.iter().all(|pt| pt.distance(bus) < 240.));
+    }
+
+    #[test]
+    fn active_stop_shows_progress_without_counting_a_missed_stop_as_served() {
+        let mut play = Play::new(false, true);
+        play.game.next = 2;
+        play.game.done[0] = true;
+        assert!(painted(&play).iter().any(|s| matches!(s,
+            Shape::Text(t) if t.galley.text().contains("3/3")
+        )));
+        assert_eq!(served(&play), (1, 3));
+    }
+
+    #[test]
+    fn long_stop_names_fit_the_badge_while_driving_and_paused() {
+        let mut play = Play::line(false, true);
+        let name = "Margaretenplatz/Schönbrunner Straße";
+        play.game.next = play.route.names.iter().position(|n| n == name).unwrap();
+        for paused in [false, true] {
+            play.keys.paused = paused;
+            let bounds = painted(&play)
+                .into_iter()
+                .find_map(|s| match s {
+                    Shape::Text(t) if t.galley.text() == name => Some(t.visual_bounding_rect()),
+                    _ => None,
+                })
+                .expect("Stationsname fehlt");
+            assert!(bounds.right() < 454., "{bounds:?}");
+        }
+    }
+
+    #[test]
+    fn a_stop_further_along_the_line_is_not_behind_the_bus_after_a_hairpin() {
+        let mut play = Play::new(false, true);
+        play.game.next = 2;
+        // Die letzte Haltestelle wird auf einem Gegenstück der Strecke angefahren.
+        let n = play.route.route.len();
+        play.route.route[n - 1].y -= 30.;
+        play.route.route[n - 2].y -= 20.;
+        assert!(painted(&play).iter().any(|s| matches!(s,
+            Shape::Text(t) if t.galley.text().contains("NÄCHSTER HALT")
+        )));
+    }
+
+    #[test]
+    fn practice_uses_the_bends_after_neubaugasse_and_only_counts_its_own_stop() {
+        let mut play = Play::line(true, true);
+        assert_eq!(next_target(&play, play.route.at[6]).0, "Schadekgasse");
+        assert_eq!(served(&play), (0, 1));
+        play.game.done[7] = true;
+        assert_eq!(served(&play), (1, 1));
+    }
+
+    #[test]
+    fn results_name_the_arrival_stop() {
+        let mut play = Play::line(false, true);
+        play.game.next = 17;
+        play.game.done.fill(true);
+        play.game.done[5] = false;
+        play.game.finished = true;
+        assert_eq!(served(&play), (17, 18));
+        assert!(painted(&play).iter().any(|s| matches!(s,
+            Shape::Text(t) if t.galley.text().contains("Hauptbahnhof erreicht")
+        )));
+    }
+
+    #[test]
+    fn scoring_notice_keeps_the_next_turn_visible() {
+        let mut play = Play::line(false, true);
+        play.game.next = 1;
+        play.game.bus.pos = play.route.frame(play.route.bends[0] - 25.).0;
+        play.game.notice = "Halt  +200".into();
+        let shapes = painted(&play);
+        for expected in ["Links abbiegen", "+200"] {
+            assert!(
+                shapes.iter().any(|s| matches!(s,
+                    Shape::Text(t) if t.galley.text().contains(expected)
+                )),
+                "{expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn long_missed_stop_notice_fits_inside_its_panel() {
+        let mut play = Play::new(false, true);
+        play.game.next = 1;
+        play.game.notice = "Margaretenplatz/Schönbrunner Straße verpasst".into();
+        let shapes = painted(&play);
+        let notice = shapes
+            .iter()
+            .find_map(|s| match s {
+                Shape::Text(t) if t.galley.text() == play.game.notice => {
+                    Some(t.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert!(
+            shapes.iter().any(|s| matches!(s,
+                Shape::Rect(panel) if panel.rect.shrink(5.).contains_rect(notice)
+            )),
+            "{notice:?}"
+        );
+    }
+
     #[test]
     fn menu_pointer_matches_the_painted_controls_at_different_scales() {
         use crate::Quality;
@@ -521,7 +748,7 @@ mod tests {
     fn practice_continues_to_the_real_target_and_counts_only_actual_halts() {
         let mut p = Play::new(true, true);
         p.game.bus.pos = p.route.frame(p.route.bends[0] + 30.).0;
-        let (place, gap) = next_target(&p);
+        let (place, gap) = next_target(&p, p.route.project(p.game.bus.pos).0);
         assert_eq!(place, "Haus des Meeres");
         assert!(gap > 270.);
         assert_eq!(served(&p), (0, 1));

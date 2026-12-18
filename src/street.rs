@@ -152,8 +152,12 @@ struct Tree {
 }
 
 fn vegetation(mesh: &mut Mesh, route: &Route, detail: Detail) {
-    let survey: Greenery = serde_json::from_str(include_str!("../assets/gruen.json"))
-        .expect("Wiener Baumkataster und Grünflächen");
+    let survey: Greenery = serde_json::from_str(if route.is_full() {
+        include_str!("../assets/13a-gruen.json")
+    } else {
+        include_str!("../assets/gruen.json")
+    })
+    .expect("Wiener Baumkataster und Grünflächen");
     for [a, b, c] in survey.grass {
         mesh.tri(
             xyz(a, -0.009),

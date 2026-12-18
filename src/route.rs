@@ -15,17 +15,19 @@ pub struct Building {
 }
 #[derive(Deserialize)]
 pub struct Route {
-    pub stops: [Vec2; 3],
+    pub stops: Vec<Vec2>,
+    #[serde(default)]
+    pub names: Vec<String>,
     pub curbs: Vec<[Vec2; 2]>,
     pub road: Vec<[Vec2; 3]>,
     pub buildings: Vec<Building>,
     pub trees: Vec<Vec2>,
     pub route: Vec<Vec2>,
     #[serde(skip)]
-    pub at: [f32; 3],
-    #[serde(skip)]
-    pub bends: [f32; 2],
-    #[serde(skip)]
+    pub at: Vec<f32>,
+    #[serde(default)]
+    pub bends: Vec<f32>,
+    #[serde(default)]
     pub gates: Vec<[Vec2; 2]>,
     #[serde(skip)]
     distances: Vec<f32>,
@@ -45,17 +47,50 @@ impl Building {
 }
 impl Route {
     pub fn vienna() -> Self {
-        let mut v: Self =
-            serde_json::from_str(include_str!("../assets/wien.json")).expect("Karte 13A");
+        let mut v = Self::load(include_str!("../assets/wien.json"));
+        v.names = ["Siebensterngasse", "Neubaugasse", "Haus des Meeres"]
+            .map(String::from)
+            .to_vec();
+        v.bends = [Vec2::new(88., 365.), Vec2::new(360., 384.)]
+            .map(|p| v.project(p).0)
+            .to_vec();
+        v.gates = Self::local_gates();
+        v
+    }
+
+    pub fn full() -> Self {
+        let mut v = Self::load(include_str!("../assets/13a.json"));
+        // Die letzte Sperre der Kurzkarte versperrt die Weiterfahrt.
+        let mut local = Self::local_gates();
+        local.pop();
+        v.gates.extend(local);
+        v
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.names.len() > 3
+    }
+
+    pub fn practice_start(&self) -> usize {
+        self.names
+            .iter()
+            .position(|name| name == "Neubaugasse")
+            .expect("Übungshalt")
+    }
+
+    fn load(source: &str) -> Self {
+        let mut v: Self = serde_json::from_str(source).expect("Karte 13A");
         v.distances.push(0.);
         for points in v.route.windows(2) {
             v.distances
                 .push(v.distances.last().unwrap() + points[0].distance(points[1]));
         }
-        v.at = v.stops.map(|p| v.project(p).0);
-        v.bends = [Vec2::new(88., 365.), Vec2::new(360., 384.)].map(|p| v.project(p).0);
-        // Querstraßen im lokalen Koordinatensystem der Vermessung.
-        v.gates = [
+        v.at = v.stops.iter().map(|&p| v.project(p).0).collect();
+        v
+    }
+
+    fn local_gates() -> Vec<[Vec2; 2]> {
+        [
             [(9., 40.), (9., 51.)],
             [(6., 168.), (6., 175.)],
             [(89., 376.), (102., 373.)],
@@ -68,8 +103,7 @@ impl Route {
             [(364., 468.), (376., 469.)],
         ]
         .map(|edge| edge.map(|(x, z)| Vec2::new(x, z)))
-        .to_vec();
-        v
+        .to_vec()
     }
 
     /// Beschränke den Kameraschwenk bis knapp vor die erste Hauswand.
@@ -181,4 +215,20 @@ fn period_and_surveyed_floor_count_drive_the_window_layout() {
             .unwrap();
     assert_eq!(annex.storeys(), 1);
     assert!(annex.modern_style());
+}
+
+#[test]
+fn full_line_connects_both_terminals_through_the_practice_section() {
+    let line = Route::full();
+    assert_eq!(line.names.len(), 18);
+    assert_eq!(line.names[0], "Alser Straße, Skodagasse");
+    assert_eq!(line.names[17], "Hauptbahnhof");
+    assert_eq!(line.practice_start(), 6);
+    assert_eq!(line.names[6], "Neubaugasse");
+    assert!(line.at.windows(2).all(|s| s[1] > s[0] + 100.));
+    assert!(line.bends.len() > 10);
+    assert!(line.bends.windows(2).all(|s| s[1] > s[0]));
+    for (&s, &p) in line.at.iter().zip(&line.stops) {
+        assert!(line.frame(s).0.distance(p) < 0.1);
+    }
 }

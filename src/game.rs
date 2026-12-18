@@ -91,18 +91,22 @@ pub struct Game {
     pub finished: bool,
     pub contact: Option<Contact>,
     pub notice: String,
-    pub done: [bool; 3],
+    pub done: Vec<bool>,
     exchange: Option<f32>,
     notice_time: f32,
     contact_time: f32,
     blocked_for: f32,
     approach: Approach,
-    bends: [Bend; 2],
+    bends: Vec<Bend>,
 }
 
 impl Game {
     pub fn new(route: &Route, practice: bool, auto: bool) -> Self {
-        let (p, f) = route.frame(route.at[usize::from(practice)]);
+        let start = if practice { route.practice_start() } else { 0 };
+        let next = start + usize::from(practice);
+        let (p, f) = route.frame(route.at[start]);
+        let mut done = vec![false; route.at.len()];
+        done[..next].fill(true);
         Self {
             bus: Bus::new(p, f.x.atan2(-f.y)),
             travel: 0.,
@@ -110,7 +114,7 @@ impl Game {
             practice,
             auto,
             door: 0.,
-            next: if practice { 2 } else { 0 },
+            next,
             score: 0,
             halt_points: 0,
             bend_points: 0,
@@ -119,7 +123,7 @@ impl Game {
             finished: false,
             contact: None,
             notice: String::new(),
-            done: [practice, practice, false],
+            done,
             exchange: None,
             notice_time: 0.,
             contact_time: 0.,
@@ -129,7 +133,7 @@ impl Game {
             } else {
                 Approach::Ready
             },
-            bends: [Bend::Ahead; 2],
+            bends: vec![Bend::Ahead; route.bends.len()],
         }
     }
 
@@ -155,10 +159,13 @@ impl Game {
             return;
         }
         let (s, _) = route.project(self.bus.pos);
-        if self.next == 1 && s > route.at[1] + MISSED_STOP {
-            self.next = 2;
+        while self.next > 0
+            && self.next < self.terminus(route)
+            && s > route.at[self.next] + MISSED_STOP
+        {
+            self.notify(format!("{} verpasst", route.names[self.next]));
+            self.next += 1;
             self.combo = 0;
-            self.notify("Neubaugasse verpasst".into());
         }
         self.approach = self.zone(route).approach(&self.bus);
         // Die Automatik wartet den Stillstand ab. Ein Türbefehl bei
@@ -189,12 +196,15 @@ impl Game {
         self.bus
             .step(dt, input.throttle, input.brake, input.steer, input.reverse);
         let (s, x) = route.project(self.bus.pos);
-        let corner = route.bends.into_iter().find(|&bend| (s - bend).abs() < 25.);
-        let limit = if corner.is_some() { 7. } else { 4.5 };
-        let start = route.at[usize::from(self.practice)];
-        if x.abs() > limit || s < start - 6. || s > route.at[2] + 11. {
+        let corner = route.bends.iter().any(|&bend| (s - bend).abs() < 25.);
+        let limit = if corner { 7. } else { 4.5 };
+        let end = route.at[self.terminus(route)];
+        // Am Ende der Kartenlinie wächst die projizierte Distanz nicht mehr.
+        let past_end = s > end + 11. || (s >= end && self.zone(route).along(self.bus.pos) > 11.);
+        if x.abs() > limit || s < self.start(route) - 6. || past_end {
             self.check_bends(route, s, true);
-            self.recover(route, s);
+            self.bus = old;
+            self.recover(route, s, obstacles);
             return false;
         }
         if self.bus.pos == old.pos {
@@ -227,7 +237,7 @@ impl Game {
                 if i < route.gates.len() {
                     self.blocked_for += dt;
                     if self.blocked_for >= 1.5 {
-                        self.recover(route, s);
+                        self.recover(route, s, obstacles);
                         return false;
                     }
                 }
@@ -250,24 +260,61 @@ impl Game {
         true
     }
 
-    fn recover(&mut self, route: &Route, s: f32) {
-        let start = route.at[usize::from(self.practice)];
-        let mut back = s - 14.;
-        for bend in route.bends {
-            if (back - bend).abs() < 25. {
-                back = bend - 25.;
-            }
+    fn start(&self, route: &Route) -> f32 {
+        let first = if self.practice {
+            route.practice_start()
+        } else {
+            0
+        };
+        route.at[first]
+    }
+
+    pub fn terminus(&self, route: &Route) -> usize {
+        if self.practice {
+            route.practice_start() + 1
+        } else {
+            route.at.len() - 1
         }
-        let (p, f) = route.frame(back.max(start));
-        self.bus = Bus::new(p, f.x.atan2(-f.y));
-        self.blocked_for = 0.;
+    }
+
+    fn recover(&mut self, route: &Route, s: f32, obstacles: &[[Vec2; 2]]) {
         self.combo = 0;
+        self.blocked_for = 0.;
+        let start = self.start(route);
+        // Auch mit Tür-Automatik darf das Zurücksetzen keinen Halt schenken.
+        let mut back = s.min(route.at[self.next]) - 14.;
+        self.bus = loop {
+            // Bei einer Kurvenfolge kann das Versetzen bis vor die vorige Kurve reichen.
+            for &bend in route.bends.iter().rev() {
+                if (back - bend).abs() < 25. {
+                    back = bend - 25.;
+                }
+            }
+            let (p, f) = route.frame(back.max(start));
+            let bus = Bus::new(p, f.x.atan2(-f.y));
+            let blocked = route
+                .gates
+                .iter()
+                .chain(obstacles)
+                .any(|&edge| bus.hits(edge));
+            if !blocked && bus.curb_contact(&route.curbs).is_none() {
+                break bus;
+            }
+            if back <= start {
+                self.bus.speed = 0.;
+                self.notify("Strecke blockiert".into());
+                return;
+            }
+            back -= 2.;
+        };
+        self.approach = self.zone(route).approach(&self.bus);
+        self.contact = None;
         self.notify("Zurück auf der Strecke".into());
     }
 
     fn check_bends(&mut self, route: &Route, s: f32, hit: bool) {
         // Erst werten, wenn auch das Heck die Kurve verlassen hat.
-        for (i, bend) in route.bends.into_iter().enumerate() {
+        for (i, &bend) in route.bends.iter().enumerate() {
             let d = s - bend;
             if self.bends[i] == Bend::Passed || d < -18. {
                 continue;
@@ -317,7 +364,7 @@ impl Game {
                 self.halt_points += points;
                 self.award("Halt", points);
             }
-            if self.next == 2 {
+            if self.next == self.terminus(route) {
                 self.finished = true;
             } else {
                 self.next += 1;

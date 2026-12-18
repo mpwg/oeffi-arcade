@@ -44,7 +44,7 @@ fn reference_drive() -> Result<()> {
     let dlss_status = if gfx.dlss_active() { "an" } else { "aus" };
     println!("{quality:?} · DLSS {dlss_status} · {width}×{height} · ohne VSync, mit GPU-Wartezeit");
 
-    let [left, right] = play.route.bends;
+    let [left, right] = [play.route.bends[0], play.route.bends[1]];
     let sections = [
         ("Halt Neubaugasse", None),
         ("Linkskurve Schadekgasse", Some(left)),

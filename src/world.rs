@@ -13,10 +13,10 @@ fn build(route: &Route, light: bool) -> Mesh {
     let mut m = Mesh::default();
     let ground = |x, z| Vec3::new(x, -0.025, z);
     m.quad(
-        ground(-500., -500.),
-        ground(-500., 950.),
-        ground(900., 950.),
-        ground(900., -500.),
+        ground(-500., -2000.),
+        ground(-500., 2300.),
+        ground(2500., 2300.),
+        ground(2500., -2000.),
         PAVING | 0xbcafa2,
     );
     for &[a, b, c] in &route.road {
@@ -143,7 +143,7 @@ fn station(m: &mut Mesh, pos: Vec2, f: Vec2, index: usize) {
         at(3.47, 1.32, -10.23),
         Vec3::new(1.10, 2.04, 0.04),
         head,
-        [0x284466, 0x8c1f37, 0x255e64][index],
+        [0x284466, 0x8c1f37, 0x255e64][index % 3],
     );
     m.text(
         at(3.0, 1.8, -10.26),
@@ -287,5 +287,27 @@ mod architecture {
             (area - 36.).abs() < 0.1,
             "Projizierte Dachfläche {area} statt 36 m²"
         );
+    }
+}
+
+#[test]
+fn full_city_has_a_station_at_both_ends_and_fits_the_gpu_buffer() {
+    let route = Route::full();
+    for make in [city_light, city] {
+        let mesh = make(&route);
+        let bytes = std::mem::size_of_val(mesh.vertices.as_slice());
+        println!(
+            "{} Dreiecke · {} MB",
+            mesh.vertices.len() / 3,
+            bytes / 1_000_000
+        );
+        assert!(bytes < 256 * 1024 * 1024);
+        for &s in &route.at {
+            let (p, f) = route.frame(s);
+            let stop = p + f.perp() * 2.45 + f * 3.2;
+            assert!(mesh.vertices.iter().any(
+                |v| v.color & LIT != 0 && Vec3::from(v.position).distance(xyz(stop, 3.)) < 0.6
+            ));
+        }
     }
 }

@@ -1504,7 +1504,12 @@ mod tests {
             let encoder = gfx.draw(&output, view, &paint, None);
             let pixels = read_frame(&gfx, encoder, &image, "lack");
             if let Some(last) = previous {
-                for (a, b) in pixels.chunks_exact(4).zip(last.chunks_exact(4)) {
+                for (a, b) in pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(last.as_chunks::<4>().0)
+                {
                     jumps += usize::from((0..3).any(|k| a[k].abs_diff(b[k]) > 1));
                     samples += 1;
                 }

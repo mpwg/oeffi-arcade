@@ -510,6 +510,7 @@ pub struct MetalBudget {
     stable: u16,
     reserve: bool,
     cooldown: u16,
+    elapsed: f32,
 }
 #[cfg(target_os = "macos")]
 impl MetalBudget {
@@ -519,28 +520,34 @@ impl MetalBudget {
             return None;
         }
         self.frames += 1;
-        self.late += u16::from(seconds >= 0.014);
-        if self.frames < 30 && self.late < 3 {
+        self.elapsed += seconds;
+        self.late += u16::from(seconds >= 0.0155);
+        // Einzelne verpasste Displayintervalle und das Anlegen neuer Renderziele
+        // sollen keine Kaskade weiterer Auflösungswechsel auslösen.
+        if self.frames < 60 && !(self.frames >= 15 && self.elapsed > self.frames as f32 / 60.) {
             return None;
         }
+        let mean = std::mem::take(&mut self.elapsed) / f32::from(std::mem::take(&mut self.frames));
+        let late = std::mem::take(&mut self.late);
         let before = self.level;
-        if self.late >= 3 {
-            self.level = (self.level + 1).min(5);
-            self.stable = 0;
-            if self.level != before {
-                self.cooldown = (self.cooldown + 3).min(40);
+        // Bei guter mittlerer Bildrate zuerst nur Reflexionen und eine
+        // moderate Skalierung einsetzen. Die Notstufen sind für echte Last.
+        let limit = if mean > 1. / 75. { 5 } else { 2 };
+        if mean > 1. / 75. || late >= 3 {
+            if self.level < limit {
+                self.level += 1;
+                self.cooldown = (self.cooldown + 2).min(16);
             }
-        } else if self.late == 0 && seconds < 0.011 && self.level > 0 {
+            self.stable = 0;
+        } else if late <= 1 && mean < 0.0105 && self.level > 0 {
             self.stable += 1;
-            if self.stable >= self.cooldown.max(10) {
+            if self.stable >= self.cooldown.max(6) {
                 self.level -= 1;
                 self.stable = 0;
             }
         } else {
             self.stable = 0;
         }
-        self.frames = 0;
-        self.late = 0;
         (before != self.level).then_some(self.level)
     }
 
@@ -617,16 +624,26 @@ fn ultra_respects_disabled_effects_and_recovers_after_55_fps() {
         assert_eq!(b.ultra(0.008), None);
     }
     assert_eq!(
-        (0..30)
+        (0..150)
             .filter_map(|_| b.ultra(1. / 55.))
             .collect::<Vec<_>>(),
         [1, 2, 3, 4, 5]
     );
     assert_eq!(
-        (0..3000).filter_map(|_| b.ultra(0.008)).collect::<Vec<_>>(),
+        (0..3200).filter_map(|_| b.ultra(0.008)).collect::<Vec<_>>(),
         [4, 3, 2, 1, 0]
     );
     let fx = manual.resolve(Quality::Ultra);
     assert!(!fx.particles && fx.relief && fx.models);
     assert!(!manual.resolve(Quality::Hoch).relief);
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn ultra_avoids_cascading_resizes_on_display_jitter() {
+    let mut budget = MetalBudget::default();
+    let changes = (0..600)
+        .filter_map(|i| budget.ultra(if i % 5 == 0 { 1. / 60. } else { 1. / 120. }))
+        .collect::<Vec<_>>();
+    assert_eq!(changes, [1, 2]);
 }

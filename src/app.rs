@@ -271,7 +271,8 @@ impl Screen {
             height: size.height,
             color_space: wgpu::SurfaceColorSpace::Auto,
             present_mode: wgpu::PresentMode::Fifo,
-            desired_maximum_frame_latency: 2,
+            // Das zusätzliche Präsentationsbild gleicht kurze CPU-Spitzen am 120-Hz-Display aus.
+            desired_maximum_frame_latency: if gfx.quality == Quality::Ultra { 3 } else { 2 },
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
             view_formats: vec![],
         };
@@ -366,6 +367,18 @@ impl Screen {
         let menu = &mut play.menu;
         let next = menu.settings;
         let reconfigure = next.quality != self.applied.quality || next.dlss != self.applied.dlss;
+        #[cfg(not(target_os = "android"))]
+        if reconfigure
+            && (next.quality == Some(Quality::Ultra)
+                || self.applied.quality == Some(Quality::Ultra))
+        {
+            self.config.desired_maximum_frame_latency = if next.quality == Some(Quality::Ultra) {
+                3
+            } else {
+                2
+            };
+            self.surface.configure(&self.gfx.device, &self.config);
+        }
         if reconfigure || next.details != self.applied.details {
             #[cfg(target_os = "android")]
             {

@@ -19,10 +19,11 @@ Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du star
 | Aktion | Xbox-Controller | Tastatur und Maus |
 | --- | --- | --- |
 | Gas geben und bremsen | RT und LT | W und S oder ↑ und ↓ |
+| Rückwärts rangieren | Im Stand LT halten | Im Stand S oder ↓ halten |
 | Lenken | Linker Stick | A und D oder ← und → |
 | Umschauen | Rechter Stick | Mit linker oder rechter Maustaste ziehen |
 | Cockpit und Verfolgerkamera wechseln | Y | C |
-| Vorwärts- und Rückwärtsgang wechseln | X | Q |
+| Gang von Hand wechseln | X | Q |
 | Türen manuell öffnen oder schließen | A | Leertaste |
 | Türbetrieb wechseln | RB | T |
 | Hupen | B | H |
@@ -37,7 +38,9 @@ Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende
 
 ## Halten und Punkte sammeln
 
-- Bremse bis zum Stillstand und richte den Bus in Fahrtrichtung aus. Die Vorderachse muss höchstens 4,5 Meter vor oder hinter dem Haltepunkt und höchstens 2 Meter neben der Fahrlinie stehen.
+- Fahre in die **gelbe Fläche** mit dem H auf der Straße. Sobald sie **grün** wird, kannst du anhalten. Die Vorderachse zählt. Das Heck darf noch aus der Zone ragen. Der Spielraum beträgt 10 Meter vor und hinter dem Haltepunkt sowie 3,2 Meter zu beiden Seiten. Die Markierung erscheint nur auf dem Asphalt.
+- Zu weit gefahren? Halte **LT**, **S** oder **↓** beim Bremsen weiter gedrückt. Nach einer halben Sekunde im Stand fährt der Bus rückwärts. Lass die Taste los, wenn die Zone wieder grün ist. Der Bus bremst dann selbst. Mit RT oder W fährst du wieder vorwärts. Du kannst bis 30 Meter hinter dem Halt Neubaugasse zurücksetzen.
+- Während des Fahrgastwechsels bleibt der Bus stehen. Löse danach die Bremse, bevor du rückwärts rangierst. Falls du lieber von Hand schaltest, wähle mit **X** oder **Q** den Gang R. Gib dann mit RT oder W Gas. Drücke erneut X oder Q für den Vorwärtsgang.
 - Standardmäßig öffnen und schließen die Türen automatisch. Im manuellen Betrieb drückst du zum Öffnen A oder die Leertaste. Drücke erst bei der Anzeige „Türen schließen“ erneut.
 - Nach dem Start bringen die beiden folgenden Halte je nach Genauigkeit 75 bis 200 Punkte. Eine saubere Kurve bringt 150 Punkte, sobald auch das Heck durch ist.
 - Für jede weitere gelungene Aktion in der Kombo steigt der Bonus um 25 Punkte. Ein Kontakt oder ein verpasster Halt unterbricht die Serie. Am Haus des Meeres siehst du die Auswertung.

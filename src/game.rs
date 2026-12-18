@@ -26,7 +26,7 @@ impl StopZone {
         (position - self.center).dot(self.forward)
     }
 
-    fn approach(self, bus: &Bus) -> Approach {
+    pub fn approach(self, bus: &Bus) -> Approach {
         let along = self.along(bus.pos);
         let across = (bus.pos - self.center).dot(self.forward.perp());
         if along > Self::HALF_LENGTH {
@@ -48,7 +48,7 @@ impl StopZone {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Approach {
+pub enum Approach {
     Before,
     Overshot,
     Align,
@@ -77,6 +77,8 @@ pub struct Input {
 pub struct Game {
     pub bus: Bus,
     pub travel: f32,
+    /// Für die Raddrehung zählt der zurückgelegte Weg mit Vorzeichen.
+    pub wheel_travel: f32,
     pub practice: bool,
     pub auto: bool,
     pub door: f32,
@@ -104,6 +106,7 @@ impl Game {
         Self {
             bus: Bus::new(p, f.x.atan2(-f.y)),
             travel: 0.,
+            wheel_travel: 0.,
             practice,
             auto,
             door: 0.,
@@ -232,7 +235,10 @@ impl Game {
             }
         }
         self.blocked_for = 0.;
-        self.travel += self.bus.pos.distance(old.pos);
+        let delta = self.bus.pos - old.pos;
+        let distance = delta.length();
+        self.travel += distance;
+        self.wheel_travel += distance.copysign(delta.dot(old.forward()));
         let curb = self.bus.curb_contact(&route.curbs);
         if let Some(hit) = curb {
             if self.contact.is_none() {
@@ -661,6 +667,7 @@ mod tests {
             game.step(&route, 1. / 60., reverse, &[]);
         }
         assert!(game.bus.speed < -2.);
+        assert!(game.wheel_travel < -10. && game.travel > 10.);
         assert!(game.boarding().is_none());
         let brake = Input {
             brake: 1.,

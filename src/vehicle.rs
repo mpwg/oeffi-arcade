@@ -161,7 +161,7 @@ pub fn draw(m: &mut Mesh, bus: &Bus, door: f32, cockpit: bool, brake: bool, trav
     cap(m, front, 1.);
     cap(m, rear, -1.);
     windscreen(m, front);
-    engine(m, rear, brake);
+    engine(m, rear, brake, bus.speed < 0.);
 }
 
 fn skirt(m: &mut Mesh, f: Frame, x: f32, a: f32, b: f32) {
@@ -599,7 +599,7 @@ fn windscreen(m: &mut Mesh, f: Frame) {
     );
 }
 
-fn engine(m: &mut Mesh, f: Frame, braking: bool) {
+fn engine(m: &mut Mesh, f: Frame, braking: bool, reversing: bool) {
     let s = -TRAILER_LENGTH;
     f.end(
         m,
@@ -657,7 +657,11 @@ fn engine(m: &mut Mesh, f: Frame, braking: bool) {
         f.end(m, s - 0.02, [x - 0.101, x + 0.101], [0.49, 1.13], 0x471321);
         for (lo, hi, col) in [
             (0.533, 0.605, LIT | 0xd21a23),
-            (0.64, 0.72, 0xd1d2c8),
+            (
+                0.64,
+                0.72,
+                if reversing { LIT | 0xffffff } else { 0x929598 },
+            ),
             (0.753, 0.95, if braking { LIT | 0xff2117 } else { 0x9b1424 }),
             (0.992, 1.093, 0xd87324),
         ] {
@@ -912,6 +916,28 @@ mod tests {
                 }),
                 "no lit destination sign, rear={rear}"
             );
+        }
+    }
+
+    #[test]
+    fn reversing_lights_the_two_white_rear_lamps() {
+        let bus = Bus::new(Vec2::ZERO, 0.);
+        for side in [-1., 1.] {
+            let bright = |speed| {
+                image(&Bus { speed, ..bus }, false, false)
+                    .vertices
+                    .iter()
+                    .any(|v| {
+                        let [x, y, z] = v.position;
+                        x * side > 0.8
+                            && z > 15.29
+                            && (0.62..0.74).contains(&y)
+                            && v.color & LIT != 0
+                            && v.color & 255 > 210
+                    })
+            };
+            assert!(!bright(2.));
+            assert!(bright(-2.));
         }
     }
 

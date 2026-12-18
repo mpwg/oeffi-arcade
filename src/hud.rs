@@ -1,12 +1,14 @@
 use crate::Play;
 use egui::{Align2, Color32 as C, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use egui_wgpu::{Renderer, ScreenDescriptor};
+use oeffi_arcade::game::{Approach, StopZone};
 
 const RED: C = C::from_rgb(223, 26, 52);
 const TURQUOISE: C = C::from_rgb(50, 227, 234);
 const WHITE: C = C::WHITE;
 const SOFT: C = C::from_rgb(193, 204, 217);
 const GOLD: C = C::from_rgb(255, 197, 72);
+const GREEN: C = C::from_rgb(78, 246, 160);
 const STOPS: [&str; 3] = ["Siebensterngasse", "Neubaugasse", "Haus des Meeres"];
 
 fn panel(p: &Painter, r: Rect, rad: u8) {
@@ -56,7 +58,14 @@ fn map(p: &Painter, play: &Play, anchor: Pos2) {
     p.add(Shape::line(path, Stroke::new(3.5f32, TURQUOISE)));
     for (i, s) in route.stops.iter().enumerate() {
         let a = screen(*s);
-        p.circle_filled(a, 7., if play.game.done[i] { SOFT } else { GOLD });
+        let color = if play.game.done[i] {
+            SOFT
+        } else if play.game.next == i && play.game.zone(route).in_position(&bus) {
+            GREEN
+        } else {
+            GOLD
+        };
+        p.circle_filled(a, 7., color);
         p.circle_filled(a, 3., C::BLACK);
     }
     p.add(Shape::convex_polygon(
@@ -105,15 +114,41 @@ fn speed(p: &Painter, play: &Play, c: Pos2) {
     center(p, c.x, c.y + 47., gear, 15., WHITE);
 }
 
+fn stop_guidance(play: &Play) -> Option<(&'static str, C)> {
+    let g = &play.game;
+    let zone = g.zone(&play.route);
+    if g.finished || zone.center.distance(g.bus.pos) > 32. {
+        return None;
+    }
+    if g.boarding().is_some() {
+        return Some((g.hint(), GREEN));
+    }
+    Some(match zone.approach(&g.bus) {
+        Approach::Before => ("In der gelben Zone halten", GOLD),
+        Approach::Align => ("Bus ausrichten", GOLD),
+        Approach::Overshot if play.keys.reversing() => ("Zurück zur Haltezone", GOLD),
+        Approach::Overshot if play.keys.pad => ("LT halten zum Zurücksetzen", GOLD),
+        Approach::Overshot => ("S halten zum Zurücksetzen", GOLD),
+        Approach::Ready if !g.auto && play.keys.pad => ("A  Türen öffnen", GREEN),
+        Approach::Ready if !g.auto => ("Leertaste  Türen öffnen", GREEN),
+        Approach::Ready if g.bus.speed == 0. => ("Haltezone erreicht", GREEN),
+        Approach::Ready | Approach::Brake => ("Jetzt anhalten", GREEN),
+    })
+}
+
 fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     let g = &play.game;
     let route = &play.route;
     let s = route.project(g.bus.pos).0;
-    let distance = (route.at[g.next] - s).max(0.);
+    let zone = g.zone(route);
+    let in_zone = zone.in_position(&g.bus);
+    let past = zone.along(g.bus.pos) - StopZone::HALF_LENGTH;
     let label = if g.practice && s < route.bends[0] {
         "PROBEFAHRT"
-    } else if distance < 4.5 {
-        "HALTESTELLE"
+    } else if in_zone {
+        "IN DER HALTEZONE"
+    } else if past > 0. {
+        "ZUR HALTEZONE ZURÜCK"
     } else {
         "NÄCHSTER HALT"
     };
@@ -127,9 +162,21 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
         p,
         pos2(358., 45.),
         Align2::RIGHT_CENTER,
-        format!("{gap:.0} m"),
+        if in_zone {
+            "OK".to_owned()
+        } else if past > 0. {
+            format!("{} m", past.ceil())
+        } else {
+            format!("{gap:.0} m")
+        },
         15.,
-        TURQUOISE,
+        if in_zone {
+            GREEN
+        } else if past > 0. {
+            GOLD
+        } else {
+            TURQUOISE
+        },
     );
     panel(
         p,
@@ -168,13 +215,15 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             format!("{}    {:.0} m", name, d.max(0.))
         };
     }
-    if !g.hint().is_empty() {
-        arrow_sign = 0.;
-        banner = g.hint().into();
-    }
+    let mut banner_color = WHITE;
     if !g.notice.is_empty() {
         arrow_sign = 0.;
         banner.clone_from(&g.notice);
+    }
+    if let Some((message, color)) = stop_guidance(play) {
+        arrow_sign = 0.;
+        banner = message.into();
+        banner_color = color;
     }
     if !banner.is_empty() {
         let r = Rect::from_center_size(pos2(w * 0.5, 60.), vec2(294., 46.));
@@ -194,7 +243,11 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             r.center().y,
             banner,
             18.,
-            if g.contact.is_some() { GOLD } else { WHITE },
+            if g.contact.is_some() {
+                GOLD
+            } else {
+                banner_color
+            },
         );
         if let Some(t) = g.boarding() {
             p.line_segment(
@@ -228,11 +281,19 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     }
     speed(p, play, pos2(103., h - 102.));
     map(p, play, pos2(w - 227., h - 176.));
-    let keys = if play.keys.pad {
+    let keys = if play.keys.reverse && play.keys.pad {
+        "RT  Rückwärts     LT  Bremse     X  Vorwärtsgang     Menü  Hilfe"
+    } else if play.keys.reverse {
+        "W  Rückwärts     S  Bremse     Q  Vorwärtsgang     P  Hilfe"
+    } else if play.keys.reversing() && play.keys.pad {
+        "LT  Rückwärts     Loslassen zum Bremsen     RT  Vorwärts"
+    } else if play.keys.reversing() {
+        "S / ↓  Rückwärts     Loslassen zum Bremsen     W / ↑  Vorwärts"
+    } else if play.keys.pad {
         if g.auto {
-            "RT  Gas     LT  Bremse     Y  Kamera     RB  Türen auto     Menü  Hilfe"
+            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    Menü  Hilfe"
         } else {
-            "RT  Gas     LT  Bremse     Y  Kamera     A  Türen     Menü  Hilfe"
+            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    A  Türen    Menü  Hilfe"
         }
     } else if g.auto {
         "WASD  Fahren      C  Kamera      T  Türen auto      P  Pause & Hilfe"
@@ -299,14 +360,14 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
                 [
                     "Stick links  Lenken      RT / LT  Gas und Bremse",
                     "Stick rechts  Umsehen      Y  Kamera",
-                    "X  Gang wechseln      B  Hupen",
+                    "LT halten  Rückwärts      X  Gang wechseln      B  Hupen",
                     "A  Türen bedienen      RB  Türmodus",
                     "Steuerkreuz links  Kurve      rechts  Ganze Fahrt",
                     "Ansicht  Neustart      Menü  Weiter",
                 ]
             } else {
                 [
-                    "WASD / Pfeile  Fahren      Q  Gang wechseln",
+                    "WASD / Pfeile  Fahren      S halten  Rückwärts      Q  Gang",
                     "Maus ziehen  Umsehen      C  Kamera",
                     "T  Türmodus      Leertaste  Türen bedienen",
                     "H  Hupe      M  Ton an / aus      R  Neustart",
@@ -436,6 +497,34 @@ fn results_visible(play: &Play) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zone_guidance_tells_the_driver_when_to_stop_and_how_to_reverse() {
+        let mut p = Play::new(false, false);
+        p.game.next = 1;
+        p.keys.pad = true;
+        let at = p.route.at[1];
+        let place = |p: &mut Play, offset| {
+            let (pos, f) = p.route.frame(at + offset);
+            p.game.bus = oeffi_arcade::drive::Bus::new(pos, f.x.atan2(-f.y));
+            p.tick(0.02);
+        };
+        place(&mut p, -24.);
+        assert_eq!(stop_guidance(&p), Some(("In der gelben Zone halten", GOLD)));
+        place(&mut p, -9.);
+        assert_eq!(stop_guidance(&p), Some(("A  Türen öffnen", GREEN)));
+        p.game.bus.speed = 4.;
+        assert_eq!(stop_guidance(&p), Some(("Jetzt anhalten", GREEN)));
+        place(&mut p, 16.);
+        assert_eq!(
+            stop_guidance(&p),
+            Some(("LT halten zum Zurücksetzen", GOLD))
+        );
+        p.keys.pad = false;
+        assert_eq!(stop_guidance(&p), Some(("S halten zum Zurücksetzen", GOLD)));
+        place(&mut p, 34.);
+        assert_eq!(stop_guidance(&p), None);
+    }
+
     #[test]
     fn practice_continues_to_the_real_target_and_counts_only_actual_halts() {
         let mut p = Play::new(true, true);

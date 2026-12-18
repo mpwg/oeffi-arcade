@@ -121,7 +121,7 @@ impl Play {
             self.game.door,
             self.keys.cockpit,
             self.brake,
-            self.game.travel,
+            self.game.wheel_travel,
         );
         let zone = self.game.zone(&self.route);
         let marking = (!self.game.finished).then(|| (zone, zone.in_position(&self.game.bus)));
@@ -400,6 +400,35 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn holding_the_brake_recovers_an_overshoot_and_releasing_it_triggers_boarding() {
+        let mut p = Play::new(false, true);
+        p.tick(5.);
+        let (pos, f) = p.route.frame(p.route.at[1] + 9.);
+        p.game.bus = oeffi_arcade::drive::Bus::new(pos, f.x.atan2(-f.y));
+        p.game.bus.speed = 10.;
+        p.keys.held.insert(KeyCode::KeyS);
+        let mut was_past = false;
+        let mut reversed = false;
+        for _ in 0..600 {
+            p.frame(None, 1. / 60.);
+            let zone = p.game.zone(&p.route);
+            was_past |= zone.along(p.game.bus.pos) > 15.;
+            reversed |= p.keys.reversing() && p.game.bus.speed < -1.;
+            if reversed && zone.in_position(&p.game.bus) {
+                p.keys.held.clear();
+                break;
+            }
+        }
+        assert!(was_past && reversed && p.keys.held.is_empty());
+        for _ in 0..300 {
+            p.frame(None, 1. / 60.);
+        }
+        assert!(p.game.done[1] && p.game.halt_points > 0);
+        assert_eq!(p.game.bus.speed, 0.);
+        assert!(!p.keys.reversing());
+    }
+
     #[test]
     fn restart_rewinds_traffic_but_keeps_preferences() {
         let mut p = Play::new(false, false);

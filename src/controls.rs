@@ -102,6 +102,7 @@ impl Controls {
             || game.finished
             || game.next == 0
             || game.boarding().is_some()
+            || game.waiting_at_signal()
             || game.waiting_for_doors();
         self.auto_reverse = match self.auto_reverse {
             _ if brake == 0. => Ready,
@@ -295,6 +296,26 @@ mod tests {
         for _ in 0..frames {
             play.tick(0.05);
         }
+    }
+
+    #[test]
+    fn braking_for_a_red_light_does_not_accidentally_engage_reverse() {
+        let mut play = Play::line(false, true);
+        let (p, f) = play.route.frame(359.);
+        play.game.bus = oeffi_arcade::drive::Bus::new(p, f.x.atan2(-f.y));
+        play.game.next = 2;
+        play.keys.held.insert(KeyS);
+        advance(&mut play, 20);
+        assert!(play.game.waiting_at_signal());
+        assert!(!play.keys.reversing());
+        advance(&mut play, 180);
+        assert!(!play.game.waiting_at_signal());
+        assert_eq!(play.game.bus.pos, p);
+        assert!(!play.keys.reversing());
+        play.keys.held.remove(&KeyS);
+        play.keys.held.insert(KeyW);
+        advance(&mut play, 20);
+        assert!(play.game.bus.speed > 0.);
     }
 
     #[test]

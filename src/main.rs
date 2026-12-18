@@ -81,6 +81,7 @@ impl Play {
         self.traffic.step(&self.route, &self.game.bus, dt);
         let traffic = self.traffic.obstacles(&self.route);
         self.game.step(&self.route, dt, input, &traffic);
+        self.brake |= self.game.assisted_braking();
     }
     fn key(&mut self, key: KeyCode) {
         if self.menu_key(key) {
@@ -542,6 +543,8 @@ impl ApplicationHandler for App {
 }
 
 fn main() -> Result<()> {
+    oeffi_arcade::assets::validate()?;
+    oeffi_arcade::life::validate()?;
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     let mut quality = None;
     let available = cfg!(all(

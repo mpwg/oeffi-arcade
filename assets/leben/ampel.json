@@ -1,0 +1,7 @@
+{
+  "mast": "leben/ampel/mast.mesh",
+  "red": "leben/ampel/rot.mesh",
+  "amber": "leben/ampel/gelb.mesh",
+  "green": "leben/ampel/gruen.mesh",
+  "stop": "leben/ampel/halt.mesh"
+}

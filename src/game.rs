@@ -3,6 +3,7 @@
 
 use crate::{
     drive::{Bus, Contact},
+    life::signals::Signals,
     route::Route,
 };
 use glam::Vec2;
@@ -93,6 +94,7 @@ pub struct Game {
     pub contact: Option<Contact>,
     pub notice: String,
     pub done: Vec<bool>,
+    pub(crate) signals: Signals,
     exchange: Option<f32>,
     notice_time: f32,
     contact_time: f32,
@@ -125,6 +127,7 @@ impl Game {
             contact: None,
             notice: String::new(),
             done,
+            signals: Signals::new(route),
             exchange: None,
             notice_time: 0.,
             contact_time: 0.,
@@ -147,6 +150,14 @@ impl Game {
         !self.auto && self.approach == Approach::Ready && self.exchange.is_none()
     }
 
+    pub fn waiting_at_signal(&self) -> bool {
+        self.exchange.is_none() && self.signals.waiting()
+    }
+
+    pub fn assisted_braking(&self) -> bool {
+        self.waiting_at_signal() && self.signals.assisted
+    }
+
     pub fn step(&mut self, route: &Route, dt: f32, input: Input, obstacles: &[[Vec2; 2]]) {
         if self.finished || dt <= 0. || !dt.is_finite() {
             return;
@@ -155,11 +166,12 @@ impl Game {
         if self.notice_time <= 0. {
             self.notice.clear();
         }
+        let (s, _) = route.project(self.bus.pos);
+        self.signals.step(dt, &self.bus, s);
         if self.exchange.is_some() {
             self.serve(route, dt, input.door);
             return;
         }
-        let (s, _) = route.project(self.bus.pos);
         while self.next > 0
             && self.next < self.terminus(route)
             && s > route.at[self.next] + MISSED_STOP
@@ -172,7 +184,9 @@ impl Game {
         // Die Automatik wartet den Stillstand ab. Ein Türbefehl bei
         // Schrittgeschwindigkeit darf die letzten Zentimeter abbremsen.
         let stopped = self.bus.speed.abs() < 0.12;
-        if self.approach == Approach::Ready && ((self.auto && stopped) || input.door) {
+        if self.approach == Approach::Ready
+            && ((self.auto && stopped && !self.signals.assisted) || input.door)
+        {
             self.serve(route, dt, input.door);
             return;
         }
@@ -194,8 +208,18 @@ impl Game {
             self.contact = None;
         }
         let old = self.bus;
+        let brake = if input.reverse || old.speed < 0. {
+            input.brake
+        } else {
+            self.signals.brake(&old, input.brake)
+        };
         self.bus
-            .step(dt, input.throttle, input.brake, input.steer, input.reverse);
+            .step(dt, input.throttle, brake, input.steer, input.reverse);
+        if !input.reverse && self.signals.crossed(&self.bus) {
+            self.bus = Bus { speed: 0., ..old };
+            self.blocked_for = 0.;
+            return false;
+        }
         let (s, x) = route.project(self.bus.pos);
         let corner = route.bends.iter().any(|&bend| (s - bend).abs() < 25.);
         let limit = if corner { 7. } else { 4.5 };
@@ -395,6 +419,13 @@ impl Game {
     }
 
     pub fn hint(&self) -> &'static str {
+        if self.waiting_at_signal() {
+            return if self.signals.assisted {
+                "Rot · Bremsassistent"
+            } else {
+                "Ampel · vor der Linie halten"
+            };
+        }
         match self.exchange {
             Some(t) if t > READY => "Türen schließen sich",
             Some(t) if t == READY => "Türen schließen",

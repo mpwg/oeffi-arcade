@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Wartende, Fahrgastwechsel und Straßenverkehr auf dem 13A.
 
+pub(crate) mod signals;
+
+pub fn validate() -> anyhow::Result<()> {
+    signals::validate()
+}
+
+fn transform(position: Vec3, facing: Vec2) -> glam::Mat4 {
+    glam::Mat4::from_cols(
+        xyz(facing.perp(), 0.).extend(0.),
+        Vec3::Y.extend(0.),
+        xyz(-facing, 0.).extend(0.),
+        position.extend(1.),
+    )
+}
+
 use crate::{
     drive::{Bus, DOORS, HALF_WIDTH, HITCH},
     game::Game,
@@ -12,6 +27,7 @@ use glam::{Vec2, Vec3};
 const PAVEMENT: f32 = -0.025;
 
 pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Traffic) {
+    game.signals.draw(mesh, &game.bus, time);
     for car in traffic.cars(route) {
         if car.center.distance_squared(game.bus.pos) < 150. * 150. {
             car.draw(mesh);

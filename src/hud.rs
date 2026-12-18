@@ -162,6 +162,9 @@ fn speed(p: &Painter, play: &Play, c: Pos2) {
 
 fn stop_guidance(play: &Play) -> Option<(&'static str, C)> {
     let g = &play.game;
+    if g.waiting_at_signal() {
+        return Some((g.hint(), RED));
+    }
     let zone = g.zone(&play.route);
     if g.finished || zone.center.distance(g.bus.pos) > 32. {
         return None;

@@ -128,6 +128,7 @@ fn advance(play: &mut Play) {
     play.traffic.step(&play.route, &play.game.bus, dt);
     play.game
         .step(&play.route, dt, input, &play.traffic.obstacles(&play.route));
+    play.brake |= play.game.assisted_braking();
 }
 
 fn report(name: &str, ms: &mut [f64]) {

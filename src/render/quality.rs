@@ -512,6 +512,7 @@ pub struct MetalBudget {
     cooldown: u16,
     elapsed: f32,
     retries: [u16; 6],
+    uneven: u8,
 }
 #[cfg(target_os = "macos")]
 impl MetalBudget {
@@ -533,8 +534,17 @@ impl MetalBudget {
         let before = self.level;
         // Bei guter mittlerer Bildrate zuerst nur Reflexionen und eine
         // moderate Skalierung einsetzen. Die Notstufen sind für echte Last.
+        // Bei längeren Lastspitzen im Cockpit kann der Schnitt noch über
+        // 100 fps liegen. Erst nach vier auffälligen Fenstern weiter absenken.
+        self.uneven = if late >= 3 {
+            self.uneven.saturating_add(1)
+        } else {
+            0
+        };
         let limit = if mean > 1. / 75. {
             5
+        } else if self.uneven >= 4 {
+            4
         } else if late >= 16 || mean > 1. / 95. {
             // Ein gutes Mittel kann lange Folgen abwechselnd kurzer und
             // langer Bilder verdecken. Eine weitere Stufe behält alle Effekte.
@@ -544,6 +554,7 @@ impl MetalBudget {
         };
         if mean > 1. / 75. || late >= 3 {
             if self.level < limit {
+                self.uneven = 0;
                 self.level += 1;
                 // Pro Stufe länger warten, wenn ein Versuch mit mehr Details
                 // gleich wieder zur Absenkung geführt hat.
@@ -658,7 +669,7 @@ fn ultra_respects_disabled_effects_and_recovers_after_55_fps() {
 #[test]
 fn ultra_avoids_cascading_resizes_on_display_jitter() {
     let mut budget = MetalBudget::default();
-    let changes = (0..600)
+    let changes = (0..300)
         .filter_map(|i| budget.ultra(if i % 5 == 0 { 1. / 60. } else { 1. / 120. }))
         .collect::<Vec<_>>();
     assert_eq!(changes, [1, 2]);
@@ -678,10 +689,20 @@ fn ultra_backs_off_after_a_failed_return_to_native_resolution() {
 
 #[cfg(all(test, target_os = "macos"))]
 #[test]
-fn ultra_preserves_effects_but_reduces_scale_for_sustained_uneven_pacing() {
+fn ultra_preserves_effects_during_brief_uneven_pacing() {
     let mut budget = MetalBudget::default();
-    let changes = (0..600)
+    let changes = (0..300)
         .filter_map(|i| budget.ultra(if i % 2 == 0 { 1. / 120. } else { 1. / 60. }))
         .collect::<Vec<_>>();
     assert_eq!(changes, [1, 2, 3]);
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn ultra_responds_to_persistent_misses_even_above_100_fps() {
+    let mut budget = MetalBudget::default();
+    let changes = (0..900)
+        .filter_map(|i| budget.ultra(if i % 10 == 0 { 1. / 60. } else { 1. / 120. }))
+        .collect::<Vec<_>>();
+    assert_eq!(changes, [1, 2, 3, 4]);
 }

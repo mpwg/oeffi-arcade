@@ -5,10 +5,11 @@ description: Optimiere und prüfe die Android-Grafik von Öffi Arcade mit Rust, 
 
 # Öffi Arcade auf Android optimieren
 
-Vom Repository-Stamm aus arbeiten. Die [Android-Bauanleitung](../../../README.md#android-vorabversion) nennt SDK, NDK, JDK und Rust-Ziel. Für das Redmi Pad SE zuerst die [Messwerte und Grenzen](references/redmi-pad-se.md) lesen. Prüfe bei neuen Fahrten den aktuellen Stand. Alte Messungen sind Vergleichswerte.
+Vom Repository-Stamm aus arbeiten. Die [Android-Bauanleitung](../../../README.md#android-vorabversion) nennt SDK, NDK, JDK und Rust-Ziel. Zuerst das passende Geräteprotokoll lesen. Es gibt Messwerte für das [Redmi Pad SE](references/redmi-pad-se.md) und das [Amazon Fire KFTRWI](references/fire-kftrwi.md). Prüfe bei neuen Fahrten den aktuellen Stand. Alte Messungen sind Vergleichswerte.
 
 ## Woran eine Änderung zu messen ist
 
+- Auf dem Fire KFTRWI gelten 30 FPS (33,33 ms) mit 1024 × 640 bei 100 % und 4× MSAA. Die Automatik passt die Sichtweite an. Die Angaben zu 45 FPS und 1280 × 800 unten gelten für das Redmi.
 - Auf dem Redmi Pad SE sind 45 Bilder pro Sekunde das Ziel. Pro Bild bleiben 22,22 ms. Die aktive Displayfrequenz **während** des Spiels erfassen. Bei 90 Hz passen zwei Displayintervalle pro Bild, bei 60 Hz können 45 FPS ungleichmäßig aussehen. Die Automatik regelt die Last und begrenzt die Ausgabe nicht auf 45 FPS. Siehe [Bildwiederholrate](https://developer.android.com/games/optimize/display-refresh-rate-change) und [Frame Pacing](https://developer.android.com/games/sdk/frame-pacing).
 - Das Android-Profil Tablet zeichnet bei 1920 × 1200 die Welt in 1280 × 800 und die Bedienung in Bildschirmauflösung. Ohne Schattenkarte und Spiegelungen verwendet es standardmäßig 4× MSAA. Vergleiche FPS nur zusammen mit effektiver Auflösung, Sichtweite, Schatten und Kantenglättung. Gespeicherte Einzelwerte können den Profilwert übersteuern. 100 % bezieht sich auf das aktuelle Profil und bedeutete früher 864 × 540.
 - Die Fernsicht hat Vorrang. Mit der aktuellen Automatik sind 400, 320 und 240 m vorgesehen. Ab drei Vierteln dieser Entfernung blendet die Stadt weich aus. Am unteren Ende bleiben 180 m bis zum Beginn der Ausblendung. 80 und 160 m sind manuelle Optionen. Bei gleicher Szene Wegweiser, Ampeln, Haltesymbole und flimmernde Kanten in beiden Kameras ansehen.

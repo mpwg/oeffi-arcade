@@ -64,10 +64,11 @@ impl Drive {
         let fps = 1000. * n as f32 / self.times.iter().sum::<f32>();
         self.times.sort_unstable_by(f32::total_cmp);
         let p95 = self.times[(95 * n).div_ceil(100) - 1];
-        let slow = self.times.iter().filter(|&&ms| ms > 1000. / 45.).count();
+        let budget = 1000. / super::render::target_fps();
+        let slow = self.times.iter().filter(|&&ms| ms > budget).count();
         let (min, max) = self.distances.take().unwrap();
         println!(
-            "Messfahrt · {} · {size:?} · Sicht {min}–{max} m · {n} Übergaben · {fps:.2} FPS · p95 {p95:.2} ms · {slow} über 22,22 ms",
+            "Messfahrt · {} · {size:?} · Sicht {min}–{max} m · {n} Übergaben · {fps:.2} FPS · p95 {p95:.2} ms · {slow} über {budget:.2} ms",
             SECTIONS[self.section]
         );
         self.section += 1;

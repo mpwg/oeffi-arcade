@@ -26,6 +26,7 @@ zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 sdl3 = { version = "0.23", features = ["use-pkg-config"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+android_system_properties = "0.1.7"
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

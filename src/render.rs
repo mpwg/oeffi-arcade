@@ -6,6 +6,8 @@ mod quality;
 mod tablet;
 #[cfg(target_os = "android")]
 pub use tablet::TabletBudget;
+#[cfg(any(test, all(target_os = "android", feature = "android-messfahrt")))]
+pub use tablet::target_fps;
 mod targets;
 #[cfg(all(feature = "dlss", target_os = "linux", target_arch = "x86_64"))]
 mod upscale;

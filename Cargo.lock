@@ -1487,6 +1487,7 @@ dependencies = [
 name = "oeffi-arcade"
 version = "0.1.0"
 dependencies = [
+ "android_system_properties",
  "anyhow",
  "apple-gpu",
  "bytemuck",

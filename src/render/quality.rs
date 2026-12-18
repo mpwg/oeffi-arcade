@@ -1,6 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use wgpu::DeviceType;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Platform {
+    Desktop,
+    Android,
+    Fire,
+}
+
+impl Platform {
+    pub(super) fn current() -> Self {
+        #[cfg(target_os = "android")]
+        {
+            static PLATFORM: std::sync::OnceLock<Platform> = std::sync::OnceLock::new();
+            *PLATFORM.get_or_init(|| {
+                let properties = android_system_properties::AndroidSystemProperties::new();
+                Self::android(properties.get("ro.product.model").as_deref())
+            })
+        }
+        #[cfg(not(target_os = "android"))]
+        Self::Desktop
+    }
+
+    #[cfg(any(test, target_os = "android"))]
+    fn android(model: Option<&str>) -> Self {
+        match model {
+            Some("KFTRWI") => Self::Fire,
+            _ => Self::Android,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Shadows {
     Off,
@@ -54,15 +84,15 @@ impl Effects {
 
 impl Details {
     pub fn resolve(self, q: Quality) -> Effects {
-        self.resolve_for(q, cfg!(target_os = "android"))
+        self.resolve_for(q, Platform::current())
     }
 
-    fn resolve_for(self, q: Quality, android: bool) -> Effects {
+    fn resolve_for(self, q: Quality, platform: Platform) -> Effects {
         let mut effects = Effects {
             // Die vorhandenen Kontaktflächen brauchen keinen zweiten Geometriedurchgang.
             contact_shadows: self.shadows != Some(Shadows::Off),
             shadow: match self.shadows {
-                None if android && q == Quality::Tablet => 0,
+                None if platform != Platform::Desktop && q == Quality::Tablet => 0,
                 None => q.shadow(),
                 Some(Shadows::Off) => 0,
                 Some(Shadows::Low) => Quality::Tablet.shadow(),
@@ -94,7 +124,7 @@ impl Details {
                 None | Some(Distance::M400) => 400,
             },
         };
-        if android
+        if platform != Platform::Desktop
             && q == Quality::Tablet
             && self.msaa.is_none()
             && effects.shadow == 0
@@ -165,12 +195,13 @@ impl Quality {
     }
 
     pub fn internal(self, size: [u32; 2]) -> [u32; 2] {
-        self.internal_for(size, cfg!(target_os = "android"))
+        self.internal_for(size, Platform::current())
     }
 
-    fn internal_for(self, [w, h]: [u32; 2], android: bool) -> [u32; 2] {
+    fn internal_for(self, [w, h]: [u32; 2], platform: Platform) -> [u32; 2] {
         let (width, height, limit) = match self {
-            Self::Tablet if android => (1280., 800., 0.75f32),
+            Self::Tablet if platform == Platform::Fire => (1024., 640., 0.75f32),
+            Self::Tablet if platform == Platform::Android => (1280., 800., 0.75f32),
             Self::Tablet => (960., 540., 0.75f32),
             Self::Mittel => (1600., 900., 0.88),
             Self::Hoch if cfg!(target_os = "macos") => return [w.max(1), h.max(1)],
@@ -209,16 +240,49 @@ mod tests {
     }
 
     #[test]
+    fn fire_reduces_world_pixels_only_in_tablet_profile() {
+        let fire = Platform::android(Some("KFTRWI"));
+        assert_eq!(fire, Platform::Fire);
+        assert_eq!(Platform::android(None), Platform::Android);
+        assert_eq!(Platform::android(Some("23073RPBFG")), Platform::Android);
+        let size = [1920, 1200];
+        let tablet = Quality::Tablet;
+        assert_eq!(tablet.internal_for(size, fire), [1024, 640]);
+        let mut details = Details::default();
+        assert_eq!(details.resolve_for(tablet, fire).samples, 4);
+        details.msaa = Some(false);
+        assert_eq!(details.resolve_for(tablet, fire).samples, 1);
+        for q in [Quality::Mittel, Quality::Hoch] {
+            assert_eq!(
+                q.internal_for(size, fire),
+                q.internal_for(size, Platform::Android)
+            );
+        }
+    }
+
+    #[test]
     fn android_tablet_smooths_edges_and_respects_manual_effects() {
         let tablet = Quality::Tablet;
-        assert_eq!(tablet.internal_for([1920, 1200], true), [1280, 800]);
-        assert_eq!(tablet.internal_for([1920, 1200], false), [864, 540]);
-        assert_eq!(tablet.internal_for([1920, 1080], true), [1280, 720]);
-        assert_eq!(tablet.internal_for([1280, 720], true), [960, 540]);
+        assert_eq!(
+            tablet.internal_for([1920, 1200], Platform::Android),
+            [1280, 800]
+        );
+        assert_eq!(
+            tablet.internal_for([1920, 1200], Platform::Desktop),
+            [864, 540]
+        );
+        assert_eq!(
+            tablet.internal_for([1920, 1080], Platform::Android),
+            [1280, 720]
+        );
+        assert_eq!(
+            tablet.internal_for([1280, 720], Platform::Android),
+            [960, 540]
+        );
         let mut d = Details::default();
-        let resolve = |d: Details| d.resolve_for(tablet, true);
+        let resolve = |d: Details| d.resolve_for(tablet, Platform::Android);
         assert_eq!(resolve(d).samples, 4);
-        assert_eq!(d.resolve_for(tablet, false).samples, 1);
+        assert_eq!(d.resolve_for(tablet, Platform::Desktop).samples, 1);
         d.shadows = Some(Shadows::Off);
         assert_eq!(resolve(d).samples, 4);
         d.msaa = Some(false);
@@ -236,24 +300,36 @@ mod tests {
     #[test]
     fn android_tablet_defaults_to_contacts_and_respects_shadow_overrides() {
         let mut d = Details::default();
-        let contacts = d.resolve_for(Quality::Tablet, true);
+        let contacts = d.resolve_for(Quality::Tablet, Platform::Android);
         assert!(contacts.contact_shadows);
         assert_eq!(contacts.shadow, 0);
-        assert_eq!(d.resolve_for(Quality::Tablet, false).shadow, 768);
+        assert_eq!(
+            d.resolve_for(Quality::Tablet, Platform::Desktop).shadow,
+            768
+        );
         for q in [Quality::Mittel, Quality::Hoch] {
-            assert_eq!(d.resolve_for(q, true), d.resolve_for(q, false));
+            assert_eq!(
+                d.resolve_for(q, Platform::Android),
+                d.resolve_for(q, Platform::Desktop)
+            );
         }
         d.shadows = Some(Shadows::Off);
-        assert!(!d.resolve_for(Quality::Tablet, true).contact_shadows);
+        assert!(
+            !d.resolve_for(Quality::Tablet, Platform::Android)
+                .contact_shadows
+        );
         d.shadows = Some(Shadows::Low);
-        assert_eq!(d.resolve_for(Quality::Tablet, true).shadow, 768);
+        assert_eq!(
+            d.resolve_for(Quality::Tablet, Platform::Android).shadow,
+            768
+        );
     }
 
     #[test]
     fn overrides_affect_only_the_selected_options_in_every_profile() {
         let mut d = Details::default();
         for q in [Quality::Tablet, Quality::Mittel, Quality::Hoch] {
-            let fx = d.resolve_for(q, false);
+            let fx = d.resolve_for(q, Platform::Desktop);
             assert_eq!(fx.samples, q.samples());
             assert_eq!(fx.shadow, q.shadow());
             assert_eq!(fx.mirror > 0, q.reflect());
@@ -319,12 +395,12 @@ mod tests {
     fn slow_hardware_uses_bounded_geometry_and_raster_budgets() {
         let q = Quality::automatic(wgpu::DeviceType::Cpu);
         assert_eq!(q, Quality::Tablet);
-        assert_eq!(q.internal_for([2560, 1600], false), [864, 540]);
+        assert_eq!(q.internal_for([2560, 1600], Platform::Desktop), [864, 540]);
         assert_eq!(q.samples(), 1);
         assert!(!q.reflect());
         assert!(q.shadow() <= 1024);
         for size in [[1, 1], [1280, 720], [1080, 1920]] {
-            let [w, h] = q.internal_for(size, false);
+            let [w, h] = q.internal_for(size, Platform::Desktop);
             assert!(w > 0 && h > 0 && w <= 960 && h <= 540);
         }
     }

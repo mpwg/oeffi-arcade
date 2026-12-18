@@ -335,9 +335,25 @@ fn surface(i:Pixel)->vec4f {
         let sky=mix(cam.sky.rgb*1.65,cam.sky.rgb*.86,smoothstep(.15,.95,reflection.y));
         let ground=mix(cam.ground.rgb*.48,cam.ground.rgb,smoothstep(-.8,.12,reflection.y));
         let gloss=mix(ground,sky,horizon);
-        emit+=gloss*(.056+fresnel*.55)*select(1.,1.7,metal);
+        // Lokale, metrische UVs haften auch an gefederten und drehenden Teilen.
+        // Unbelegte UVs lassen den Lack sauber. Feine Streifen in der Ferne ausblenden.
+        var sheen=1.;
+        if cam.boarding.w>0. && any(i.uv!=vec2f(0.)) {
+            let footprint=max(length(dx),length(dy));
+            let fine=1.-smoothstep(.015,.09,footprint);
+            let mottling=noise(i.uv*2.7)*.65+noise(i.uv*8.6)*.35;
+            let streaks=noise(i.uv*vec2f(31.,1.8));
+            let wash=mix(mottling,streaks,.46*fine);
+            let splash=1.-smoothstep(.31,.67+.62*mottling,i.uv.y);
+            let film=smoothstep(.33,.86,wash)*(.32+.44*splash)+.19*splash;
+            let sediment=smoothstep(.42,.77,mottling)*smoothstep(.72,.99,abs(normal.y));
+            let dust=min(.72,cam.boarding.w*(film+.78*sediment));
+            c=mix(c,vec3f(.43,.384,.323),dust);
+            sheen-=dust*.86;
+        }
+        emit+=sheen*gloss*(.056+fresnel*.55)*select(1.,1.7,metal);
         let exponent=select(64.,116.,metal);
-        emit+=light_color*pow(clamp(spec,0.,1.),exponent)*vis*1.28;
+        emit+=sheen*light_color*pow(clamp(spec,0.,1.),exponent)*vis*1.28;
         light+=vec3f(.085,.085,.075);
     }
     if cam.boarding.w>0. && d<55. && (pavement || wall || (mat==0u && p.y<.85)) {

@@ -46,6 +46,8 @@
     ]
   },
   "parts": [
+    {"mesh": "bus/linie-vorn.mesh", "view": "outside", "mount": "front"},
+    {"mesh": "bus/linie-hinten.mesh", "view": "outside", "mount": "rear"},
     {"mesh": "bus/nachlaeufer-kontakt.mesh", "mount": "rear", "view": "outside", "unsprung": true},
     {"mesh": "bus/vorderwagen-kontakt.mesh", "mount": "front", "view": "outside", "unsprung": true},
     {"mesh": "bus/spiegel.mesh", "view": "both", "mount": "front"},

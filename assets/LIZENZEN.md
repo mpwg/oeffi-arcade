@@ -55,3 +55,5 @@ Die Mitwirkenden an Öffi Arcade haben die folgenden Ergänzungen für dieses Sp
 - Die Mitwirkenden haben in `bus/modell.json` die Federung des Aufbaus und die ungefederten Radbaugruppen für die Fahranimation festgelegt (AGPL-3.0-or-later).
 - `bus/vorderwagen-kontakt.mesh` und `bus/nachlaeufer-kontakt.mesh` enthalten die aus den gleichnamigen eigenen Wagenmodellen herausgelösten Bodenschatten. Die Mitwirkenden von Öffi Arcade haben die vorhandenen Dreiecke für die ungefederte Darstellung getrennt (AGPL-3.0-or-later).
 - Die eigenen Ultra-Materialwerte `wear` in `material/licht.json` steuern Rollspuren, Ausbesserungen und Spritzschmutz im Straßenraum (Öffi Arcade, AGPL-3.0-or-later). Die Spuren sind gestalterische Annahmen.
+
+- Die Mitwirkenden von Öffi Arcade haben für das Busmodell die Dachkonturen, Radläufe, Frontscheinwerfer, Kamerafassung und Heckleuchten in `bus/linie-vorn.mesh` und `bus/linie-hinten.mesh` neu modelliert und die eigenen Brems- und Rückfahrlichtzustände ersetzt. Beide Wagen, Dachflächen und Türflügel erhielten lokale UV-Koordinaten für Schmutz und Laufspuren. Eigene Gestaltung für die Außenansicht unter AGPL-3.0-or-later.

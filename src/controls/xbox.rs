@@ -1,0 +1,156 @@
+//! Ein virtuelles Gamepad fährt die ganze Linie über den SDL-Ereignispfad ab.
+use super::*;
+use crate::{
+    render::{self, Renderer},
+    world,
+};
+
+#[test]
+fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
+    use sdl3::joystick::{JoystickType, VirtualJoystickDescription};
+    let sdl = sdl3::init()?;
+    let joysticks = sdl.joystick()?;
+    let desc = || {
+        VirtualJoystickDescription::new()
+            .joystick_type(JoystickType::Gamepad)
+            .with_axes([
+                Axis::LeftX,
+                Axis::LeftY,
+                Axis::RightX,
+                Axis::RightY,
+                Axis::TriggerLeft,
+                Axis::TriggerRight,
+            ])
+            .with_buttons([
+                Button::South,
+                Button::East,
+                Button::West,
+                Button::North,
+                Button::Back,
+                Button::Guide,
+                Button::Start,
+                Button::LeftStick,
+                Button::RightStick,
+                Button::LeftShoulder,
+                Button::RightShoulder,
+                Button::DPadUp,
+                Button::DPadDown,
+                Button::DPadLeft,
+                Button::DPadRight,
+            ])
+    };
+    let _other = joysticks.attach_virtual_joystick(desc().name("Zweites Gamepad"))?;
+    let mut pad = Pad::open(&sdl)?;
+    let xbox = joysticks.attach_virtual_joystick(desc().name("Xbox-Testgerät"))?;
+    let device = joysticks.open(xbox.id())?;
+    let axis = |a: Axis, v| device.set_virtual_axis(a.to_ll().0 as u32, v);
+    let button = |b: Button, down| device.set_virtual_button(b.to_ll().0 as u32, down);
+    let dt = 1. / 60.;
+    let mut play = crate::Play::new(false, true);
+    axis(Axis::TriggerLeft, i16::MIN)?;
+    axis(Axis::TriggerRight, i16::MIN)?;
+    play.frame(Some(&mut pad), dt);
+    assert!(play.keys.pad, "Xbox-Hinweise direkt nach dem Verbinden");
+    button(Button::DPadLeft, true)?;
+    axis(Axis::TriggerRight, i16::MAX)?;
+    play.frame(Some(&mut pad), dt);
+    assert!(play.game.practice && play.throttle > 0.99);
+    button(Button::DPadLeft, false)?;
+    axis(Axis::TriggerRight, i16::MIN)?;
+    button(Button::DPadRight, true)?;
+    button(Button::RightShoulder, true)?;
+    button(Button::North, true)?;
+    play.frame(Some(&mut pad), dt);
+    assert!(!play.game.practice && !play.game.auto && play.keys.cockpit);
+    let raw = |v: f32, dead: f32| {
+        if v == 0. {
+            0.
+        } else {
+            v.signum() * dead + v * (1. - dead)
+        }
+    };
+    let trigger = |v| (raw(v, 0.025) * 65535. - 32768.) as i16;
+    let mut shot = 0;
+    let mut captures = std::env::var_os("OEFFI_CAPTURE_DIR").map(|dir| {
+        let gfx = Renderer::new(
+            &render::instance(),
+            None,
+            [1280, 720],
+            &world::city(&play.route),
+        )
+        .unwrap();
+        (gfx, std::path::PathBuf::from(dir))
+    });
+    let moments = [
+        ("einstieg", 0.),
+        ("links", play.route.bends[0] + 7.),
+        ("rechts", play.route.bends[1] + 8.),
+        ("ziel", play.route.at[2] + 2.),
+    ];
+
+    for n in 0..12000 {
+        // Nach dem Blick im Cockpit mit Y zurück zur Verfolgerkamera.
+        button(Button::North, n == 60)?;
+        let cmd = crate::support::input_for(&play.game, &play.route);
+        axis(Axis::LeftX, (raw(cmd.steer, 0.14) * 32767.) as i16)?;
+        axis(Axis::TriggerRight, trigger(cmd.throttle))?;
+        axis(Axis::TriggerLeft, trigger(cmd.brake))?;
+        button(Button::South, cmd.door)?;
+        play.frame(Some(&mut pad), dt);
+        assert!(play.game.contact.is_none());
+        let (s, _) = play.route.project(play.game.bus.pos);
+        if let Some((gfx, dir)) = &mut captures
+            && let Some(&(name, dist)) = moments.get(shot)
+            && ((s >= dist && play.time > 1.8) || play.game.finished)
+        {
+            let t = gfx.canvas();
+            let enc = play.draw(gfx, &t.create_view(&Default::default()));
+            gfx.save(enc, &t, dir.join(format!("{name}.png")).to_str().unwrap())
+                .unwrap();
+            shot += 1;
+        }
+
+        if play.game.finished {
+            break;
+        }
+    }
+    assert!(play.game.finished && play.game.done == [true; 3]);
+    assert_eq!(play.game.combo, 4);
+    assert!(!play.keys.cockpit);
+    if captures.is_some() {
+        assert_eq!(shot, moments.len());
+    }
+    button(Button::Back, true)?;
+    // Im Hintergrund gedrückte Tasten dürfen keinen Neustart auslösen.
+    pad.pump.pump_events();
+    pad.restore_focus(&mut play.keys);
+    button(Button::Back, false)?;
+    play.frame(Some(&mut pad), dt);
+    assert!(play.game.finished);
+    button(Button::Back, true)?;
+    play.frame(Some(&mut pad), dt);
+    assert_eq!(play.game.next, 0);
+    assert_eq!(play.game.score, 0);
+    button(Button::Start, true)?;
+    play.frame(Some(&mut pad), dt);
+    assert!(play.keys.paused);
+    button(Button::Start, false)?;
+    play.frame(Some(&mut pad), dt);
+    button(Button::Start, true)?;
+    button(Button::West, true)?;
+    button(Button::East, true)?;
+    axis(Axis::RightX, i16::MAX)?;
+    play.frame(Some(&mut pad), dt);
+    assert!(!play.keys.paused && play.keys.reverse && play.keys.horn && play.keys.look.x > 0.);
+    drop(xbox);
+    play.frame(Some(&mut pad), dt);
+    assert!(play.keys.paused && !play.keys.horn && play.keys.look == Vec2::ZERO);
+    let reconnected = joysticks.attach_virtual_joystick(desc().name("Xbox-Testgerät"))?;
+    let again = joysticks.open(reconnected.id())?;
+    play.frame(Some(&mut pad), dt);
+    assert!(play.keys.pad && play.keys.paused);
+    again.set_virtual_button(Button::Start.to_ll().0 as u32, true)?;
+    play.frame(Some(&mut pad), dt);
+    assert!(!play.keys.paused);
+    Ok(())
+}

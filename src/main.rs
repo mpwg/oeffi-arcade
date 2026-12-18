@@ -47,6 +47,14 @@ impl Play {
             throttle: 0.,
         }
     }
+    fn frame(&mut self, pad: Option<&mut Pad>, dt: f32) {
+        if let Some(pad) = pad {
+            for key in pad.update(&mut self.keys, dt) {
+                self.key(key);
+            }
+        }
+        self.tick(dt);
+    }
     fn tick(&mut self, dt: f32) {
         let input = self.keys.read();
         if self.keys.paused || self.game.finished {
@@ -241,13 +249,7 @@ impl App {
             *frame += 1;
             self.play.tick(0.05);
         } else if screen.focused {
-            if let Some(pad) = &mut self.pad {
-                let keys = pad.update(&mut self.play.keys, dt);
-                for key in keys {
-                    self.play.key(key);
-                }
-            }
-            self.play.tick(dt);
+            self.play.frame(self.pad.as_mut(), dt);
         }
         if let Some(sound) = &mut self.sound {
             let k = &self.play.keys;
@@ -429,23 +431,6 @@ mod sightlines {
             }
         }
         let mut blocked = Vec::new();
-        let mut shot = 0;
-        let mut captures = std::env::var_os("OEFFI_CAPTURE_DIR").map(|dir| {
-            let gfx = Renderer::new(
-                &render::instance(),
-                None,
-                [1280, 720],
-                &world::city(&p.route),
-            )
-            .unwrap();
-            (gfx, std::path::PathBuf::from(dir))
-        });
-        let moments = [
-            ("einstieg", 0.),
-            ("links", p.route.bends[0] + 7.),
-            ("rechts", p.route.bends[1] + 8.),
-            ("ziel", p.route.at[2] + 2.),
-        ];
         for i in 0..12000 {
             let command = support::input_for(&p.game, &p.route);
             let dt = 1. / 60.;
@@ -454,16 +439,6 @@ mod sightlines {
                 .step(&p.route, dt, command, &p.traffic.obstacles(&p.route));
             p.time += dt;
             let (s, _) = p.route.project(p.game.bus.pos);
-            if let Some((gfx, dir)) = &mut captures
-                && let Some(&(name, dist)) = moments.get(shot)
-                && ((s >= dist && p.time > 1.8) || p.game.finished)
-            {
-                let t = gfx.canvas();
-                let enc = p.draw(gfx, &t.create_view(&Default::default()));
-                gfx.save(enc, &t, dir.join(format!("{name}.png")).to_str().unwrap())
-                    .unwrap();
-                shot += 1;
-            }
             if p.game.finished {
                 break;
             }

@@ -188,7 +188,7 @@ fn surface(i:Pixel)->vec4f {
     if mat==14u && cam.sun.w==0. {discard;}
     let base=unpack4x8unorm(i.color).bgr;
     var c=base;
-    if mat==17u {c=textureSampleGrad(atlas,tiles,i.uv,9,dx*1.35,dy*1.35).rgb;}
+    if mat==17u {c=textureSampleGrad(atlas,tiles,i.uv,9,dx*2.35,dy*2.35).rgb;}
     let p=i.pos;
     let dir=normalize(p-cam.eye.xyz);
     let d=distance(cam.eye.xyz,p);

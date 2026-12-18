@@ -10,7 +10,7 @@ use std::io::Cursor;
 use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
 
 const SIZE: usize = 1024;
-const COLOR_LAYERS: usize = 9;
+const COLOR_LAYERS: usize = 10;
 const SURFACE_LAYERS: usize = 3;
 const LAYERS: usize = COLOR_LAYERS + SURFACE_LAYERS;
 type Pixel = [u8; 4];
@@ -399,7 +399,7 @@ mod tests {
         let stride = (SIZE * SIZE * 4 - 1) / 3;
         let surfaces: Vec<serde_json::Value> = assets::load_json("material/atlas.json").unwrap();
         for (i, layer) in surfaces.iter().take(3).enumerate() {
-            let start = (9 + i) * stride;
+            let start = (COLOR_LAYERS + i) * stride;
             let surface = atlas
                 .get(start..start + stride)
                 .expect("Reliefdaten fehlen");

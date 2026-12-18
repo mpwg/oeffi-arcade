@@ -188,6 +188,7 @@ fn surface(i:Pixel)->vec4f {
     if mat==14u && cam.sun.w==0. {discard;}
     let base=unpack4x8unorm(i.color).bgr;
     var c=base;
+    if mat==17u {c=textureSampleGrad(atlas,tiles,i.uv,9,dx*1.35,dy*1.35).rgb;}
     let p=i.pos;
     let dir=normalize(p-cam.eye.xyz);
     let d=distance(cam.eye.xyz,p);
@@ -207,12 +208,12 @@ fn surface(i:Pixel)->vec4f {
         var v=vec3f(0.,0.,-1.);
         var strength=cam.sky.w;
         if wall {
-            m=textureSampleGrad(atlas,tiles,i.uv*.88,11,dx*.88,dy*.88);
+            m=textureSampleGrad(atlas,tiles,i.uv*.88,12,dx*.88,dy*.88);
             u=cross(vec3f(0.,1.,0.),normal);
             v=vec3f(0.,-1.,0.);
             strength=cam.paving.w;
         } else {
-            m=textureSampleGrad(atlas,tiles,uv,select(10,9,mat==2u),du,dv);
+            m=textureSampleGrad(atlas,tiles,uv,select(11,10,mat==2u),du,dv);
             if mat==2u {strength=cam.ground.w;}
             if mat==16u {
                 u=normalize(vec3f(1.,0.,-.216));
@@ -223,7 +224,7 @@ fn surface(i:Pixel)->vec4f {
         // Eine zweite Frequenz aus derselben Materialkarte bricht Wiederholungen im Nahbereich.
         if detail>0. && d<22. {
             let tile=select(uv,i.uv*.88,wall);
-            let micro=textureSampleGrad(atlas,tiles,tile*3.7,select(select(10,9,mat==2u),11,wall),
+            let micro=textureSampleGrad(atlas,tiles,tile*3.7,select(select(11,10,mat==2u),12,wall),
                 select(du,dx*.88,wall)*3.7,select(dv,dy*.88,wall)*3.7);
             let blend=.26*(1.-smoothstep(6.,22.,d));
             m=vec4f(m.xy+(micro.xy-vec2f(128./255.))*blend,m.z*mix(1.,micro.z,blend),m.w);
@@ -437,6 +438,7 @@ struct TabletPixel {
     if mat==5u || mat==13u {
         return TabletPixel(clip,uv*vec2f(1.,-1.),color,light,air,facade_layer(base,mat));
     }
+    if mat==17u {return TabletPixel(clip,uv,color,light,air,9);}
     if mat==8u {return TabletPixel(clip,uv,color,base*base*light,air,7);}
     let solid=mobile_grade(base*base*light+air);
     return TabletPixel(clip,uv,color,solid.rgb,air,-1);
@@ -482,7 +484,7 @@ struct TabletPixel {
     let road=mat==2u || mat==16u;
     let paving=mat==3u || mat==15u;
     var color=base;
-    if road || paving {
+    if mat==17u {color=textureSampleGrad(atlas,tiles,i.uv,9,d_uv_x,d_uv_y).rgb;} else if road || paving {
         let surface=textureSampleGrad(atlas,tiles,tile,select(1,0,mat==2u),d_tile_x,d_tile_y).rgb;
         color=surface*select(cam.granite.rgb,cam.asphalt.rgb,mat==2u);
         if paving {color=base*surface*cam.paving.rgb;}

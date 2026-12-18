@@ -1519,6 +1519,75 @@ mod tests {
         println!("{jumps}/{samples} deutliche Helligkeitssprünge");
         assert!(jumps * 1000 < samples);
     }
+    #[test]
+    fn roof_filter_suppresses_subpixel_flicker() {
+        use crate::vehicle::{Appearance, Suspension};
+        // Kamera um einen Bruchteil eines Pixels bewegen. Nur die Mitte
+        // der Dachfläche auswerten, ohne Silhouette und Schatten.
+        let mut bus = crate::Play::new(false, true).game.bus;
+        bus.heading = 0.;
+        bus.rear_heading = 0.;
+        let mut roof = Mesh::default();
+        let mut previous: Option<Vec<u8>> = None;
+        let mut jumps = 0;
+        let mut samples = 0;
+        let mut gfx = Renderer::create(
+            &instance(),
+            None,
+            [480, 270],
+            Some(Quality::Ultra),
+            false,
+            Details {
+                shadows: Some(Shadows::Off),
+                reflections: Some(Reflections::Off),
+                ..Default::default()
+            },
+            |_| Mesh::default(),
+        )
+        .unwrap();
+        let image = gfx.canvas();
+        let output = image.create_view(&Default::default());
+        for frame in 0..24 {
+            bus.pos = glam::vec2(frame as f32 * 0.1, 0.);
+            roof.vertices.clear();
+            Suspension::default().render(
+                &mut roof,
+                &bus,
+                Appearance {
+                    fine: true,
+                    ..Default::default()
+                },
+            );
+
+            assert!(roof.vertices.len() > 300);
+            let target = Vec3::new(bus.pos.x + (frame % 2) as f32 * 0.008, 3.25, 10.56);
+            let view = View {
+                eye: target + Vec3::new(0., 4.4, 7.),
+                target,
+                fov: 50_f32.to_radians(),
+            };
+            let encoder = gfx.draw(&output, view, &roof, None);
+            let pixels = read_frame(&gfx, encoder, &image, "dach");
+            if let Some(last) = previous {
+                for (i, (a, b)) in pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(last.as_chunks::<4>().0)
+                    .enumerate()
+                {
+                    if !(230..250).contains(&(i % 480)) || !(120..150).contains(&(i / 480)) {
+                        continue;
+                    }
+                    jumps += usize::from((0..3).any(|k| a[k].abs_diff(b[k]) > 16));
+                    samples += 1;
+                }
+            }
+            previous = Some(pixels);
+        }
+        println!("{jumps}/{samples} deutliche Helligkeitssprünge");
+        assert!(jumps * 100 < samples);
+    }
     fn read_frame(
         renderer: &Renderer,
         enc: CommandEncoder,

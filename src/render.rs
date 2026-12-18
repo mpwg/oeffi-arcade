@@ -77,6 +77,8 @@ struct City {
     count: u32,
     indices: Buffer,
     blocks: Vec<visibility::Block>,
+    #[cfg(target_os = "macos")]
+    rays: Option<apple_gpu::Rays>,
 }
 
 pub struct Renderer {
@@ -86,6 +88,8 @@ pub struct Renderer {
     pub format: TextureFormat,
     pub size: [u32; 2],
     pub quality: Quality,
+    #[cfg(target_os = "macos")]
+    ray_tracing: bool,
     effects: Effects,
     adapter: Adapter,
     uniform: Buffer,
@@ -191,7 +195,30 @@ fn city_mesh(route: &Route, quality: Quality) -> Mesh {
     }
 }
 
-fn city_buffers(device: &Device, mesh: &Mesh) -> City {
+#[cfg(target_os = "macos")]
+fn ray_vertices(mesh: &Mesh) -> Vec<[u32; 4]> {
+    mesh.vertices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|face| {
+            !matches!(face[0].color >> 24, 2 | 3 | 7 | 16)
+                && face.iter().any(|v| v.position[1] > 0.03)
+        })
+        .flat_map(|face| {
+            face.iter().map(|v| {
+                [
+                    v.position[0].to_bits(),
+                    v.position[1].to_bits(),
+                    v.position[2].to_bits(),
+                    v.color,
+                ]
+            })
+        })
+        .collect()
+}
+
+fn city_buffers(device: &Device, _queue: &Queue, mesh: &Mesh, _rays: bool) -> City {
     let (indices, blocks) = visibility::partition(mesh);
     let indices = device.create_buffer_init(&util::BufferInitDescriptor {
         label: Some("Stadtblöcke"),
@@ -204,6 +231,12 @@ fn city_buffers(device: &Device, mesh: &Mesh) -> City {
         count,
         indices,
         blocks,
+        #[cfg(target_os = "macos")]
+        rays: if _rays {
+            apple_gpu::Rays::new(device, _queue, &ray_vertices(mesh))
+        } else {
+            None
+        },
     }
 }
 
@@ -316,7 +349,12 @@ impl Renderer {
             size,
             resolution.unwrap_or_else(|| quality.internal(size)),
         );
-        let city = city_buffers(&device, make_city(quality).borrow());
+        let city = city_buffers(
+            &device,
+            &queue,
+            make_city(quality).borrow(),
+            surface.is_some() && quality != Quality::Tablet,
+        );
         let objects = Batch::new(&device, &Mesh::default());
         println!(
             "Öffi Arcade · {} · {:?} · {quality:?} · {} × {} → {} × {} · {} · {} Dreiecke",
@@ -330,6 +368,8 @@ impl Renderer {
             city.count / 3
         );
         Ok(Self {
+            #[cfg(target_os = "macos")]
+            ray_tracing: city.rays.is_some() && quality == Quality::Hoch && effects.mirror > 0,
             hud: crate::hud::Hud::new(&device, format),
             device,
             queue,
@@ -356,6 +396,36 @@ impl Renderer {
         })
     }
 
+    pub fn tracing(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.ray_tracing && self.pipes.mirror.is_some()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn set_rays(&mut self, enable: bool) {
+        self.ray_tracing = enable
+            && self.quality == Quality::Hoch
+            && self.effects.mirror > 0
+            && self.city.rays.is_some();
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    pub fn enable_rays(&mut self, route: &Route) {
+        if self.city.rays.is_none() {
+            self.city.rays = apple_gpu::Rays::new(
+                &self.device,
+                &self.queue,
+                &ray_vertices(&city_mesh(route, self.quality)),
+            );
+        }
+        self.ray_tracing = self.city.rays.is_some();
+    }
     pub fn temporal_active(&self) -> bool {
         self.up.resolution().is_some()
     }
@@ -385,7 +455,12 @@ impl Renderer {
             if let Some(alternate) = &mut self.alternate_city {
                 std::mem::swap(&mut self.city, alternate);
             } else {
-                let next = city_buffers(&self.device, &city_mesh(route, quality));
+                let next = city_buffers(
+                    &self.device,
+                    &self.queue,
+                    &city_mesh(route, quality),
+                    quality != Quality::Tablet,
+                );
                 let old = std::mem::replace(&mut self.city, next);
                 if Quality::automatic(self.adapter.get_info().device_type) == Quality::Hoch {
                     self.alternate_city = Some(old);
@@ -393,6 +468,8 @@ impl Renderer {
             }
         }
         self.configure(self.size, quality, dlss, details.resolve(quality));
+        #[cfg(target_os = "macos")]
+        self.set_rays(true);
     }
 
     pub fn resize(&mut self, size: [u32; 2]) {
@@ -606,7 +683,33 @@ impl Renderer {
             self.pipes.cast.bind(&mut pass);
             self.geometry(&mut pass, light, false);
         }
-        if let Some(mirror) = &self.pipes.mirror {
+        #[cfg(target_os = "macos")]
+        if self.ray_tracing && self.pipes.mirror.is_some() {
+            if !t.mirror_ready.replace(true) {
+                let mut init = self.device.create_command_encoder(&Default::default());
+                drop(init.begin_render_pass(&RenderPassDescriptor {
+                    color_attachments: &[attachment(&t.mirror, None)],
+                    ..Default::default()
+                }));
+                self.queue.submit([init.finish()]);
+            }
+            let camera = [
+                matrix[4],
+                matrix[5],
+                matrix[6],
+                matrix[7],
+                view.eye.extend(self.effects.distance as f32).to_array(),
+                matrix[13],
+            ];
+            self.ray_tracing = self
+                .city
+                .rays
+                .as_mut()
+                .is_some_and(|r| r.trace(&t.mirror, &ray_vertices(objects), &camera));
+        }
+        if let Some(mirror) = &self.pipes.mirror
+            && !self.tracing()
+        {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Spiegelung"),
                 color_attachments: &[attachment(&t.mirror, None)],
@@ -1195,6 +1298,40 @@ mod tests {
             assert!(gfx.targets.temporal.is_none());
             assert_eq!(gfx.pipes.samples, 4);
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_reflections_change_the_street_and_switch_back() {
+        let play = crate::Play::new(false, true);
+        let mut gfx = Renderer::for_route(
+            &instance(),
+            None,
+            [960, 540],
+            &play.route,
+            Some(Quality::Hoch),
+        )
+        .unwrap();
+        let image = gfx.canvas();
+        let draw = |g: &mut Renderer| {
+            let enc = play.draw(g, &image.create_view(&Default::default()));
+            read_frame(g, enc, &image, "rays")
+        };
+        let raster = draw(&mut gfx);
+        gfx.enable_rays(&play.route);
+        let traced = draw(&mut gfx);
+        assert!(gfx.tracing());
+        assert!(
+            raster
+                .iter()
+                .zip(traced)
+                .filter(|(a, b)| a.abs_diff(*b) > 3)
+                .count()
+                > 100
+        );
+        gfx.set_rays(false);
+        let restored = draw(&mut gfx);
+        assert!(raster.iter().zip(restored).all(|(a, b)| a.abs_diff(b) <= 1));
     }
 
     #[test]

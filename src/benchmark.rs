@@ -21,7 +21,7 @@ const SAMPLES: usize = 60;
 fn reference_drive() -> Result<()> {
     let profile = env::var_os("OEFFI_BENCH").unwrap_or_else(|| "hoch".into());
     let (quality, dlss) = match profile.to_str() {
-        Some("hoch" | "metalfx") => (Quality::Hoch, false),
+        Some("hoch" | "metalfx" | "rays") => (Quality::Hoch, false),
         Some("mittel") => (Quality::Mittel, false),
         Some("tablet") => (Quality::Tablet, false),
         Some("dlss") => (Quality::Hoch, true),
@@ -41,6 +41,11 @@ fn reference_drive() -> Result<()> {
     let mut play = Play::line(false, true);
     let gpu = Gpu::new(dlss);
     let mut gfx = Renderer::for_route(&gpu, None, size, &play.route, Some(quality))?;
+    #[cfg(target_os = "macos")]
+    if profile == "rays" {
+        gfx.enable_rays(&play.route);
+    }
+    ensure!(profile != "rays" || gfx.tracing(), "Raytracing fehlt");
     let fx = profile == "metalfx";
     if fx {
         gfx.scale_world(0.75, true);
@@ -113,6 +118,7 @@ fn reference_drive() -> Result<()> {
             !fx || gfx.temporal_active(),
             "MetalFX bei {name} ausgefallen"
         );
+        ensure!(profile != "rays" || gfx.tracing(), "Raytracing ausgefallen");
         report(name, &mut times[first..]);
         report("mit Simulation", &mut total[first..]);
     }

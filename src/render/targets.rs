@@ -10,6 +10,8 @@ pub(super) struct Targets {
     pub multi: Option<TextureView>,
     pub depth: TextureView,
     pub temporal: Option<Temporal>,
+    #[cfg(target_os = "macos")]
+    pub mirror_ready: std::cell::Cell<bool>,
     pub mirror: TextureView,
     pub mirror_depth: TextureView,
     pub scene: BindGroup,
@@ -53,7 +55,20 @@ impl Targets {
             },
         );
         let small = effects.mirror_size(internal).unwrap_or([1, 1]);
-        let mirror = view(small, HDR, 1, sampled);
+        let mirror = view(
+            small,
+            HDR,
+            1,
+            if cfg!(target_os = "macos") {
+                sampled | TextureUsages::STORAGE_BINDING
+            } else {
+                sampled
+            },
+        );
+        // Der native Metal-Pass schreibt außerhalb von wgpu. Das Ziel muss
+        // vor seinem ersten Einsatz als initialisiert gelten.
+        #[cfg(target_os = "macos")]
+        let mirror_ready = std::cell::Cell::new(false);
         let mirror_depth = view(small, DEPTH, 1, TextureUsages::empty());
         let linear = device.create_sampler(&SamplerDescriptor {
             min_filter: FilterMode::Linear,
@@ -133,6 +148,8 @@ impl Targets {
             multi,
             depth,
             temporal,
+            #[cfg(target_os = "macos")]
+            mirror_ready,
             mirror,
             mirror_depth,
             scene,

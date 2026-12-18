@@ -248,3 +248,36 @@ Die Messfahrt mit `--messfahrt` nutzte 3456 × 2168 physische Fensterpixel. Nach
 | 3, extern unterbrochen | 96,84 | 12,54 ms | 1340 von 7224 | 858 |
 
 Beide ungestörten Läufe erfüllten das Ziel bei nativer Auflösung mit Hardware-Raytracing. Im dritten Lauf gab es einen manuellen Eingriff. Die Automatik wechselte auf planare Spiegelungen und danach auf MetalFX mit 2592 × 1626 internen Pixeln. Dieser Lauf ist für den Leistungsvergleich nicht aussagekräftig. Die Messung endet an der Übergabe an macOS. Der tatsächliche Anzeigezeitpunkt bleibt ungeprüft.
+
+## Ultra auf dem M4 Pro · 18. Dezember 2026
+
+Stand `17932bf`, paketierte App, Metal, Vollbild mit 3456 × 2168 Pixeln. Der WindowServer meldete bei beiden Fahrten `FullscreenGameMode=1`. Jede Zeile umfasst 120 Sekunden nach jeweils 30 Sekunden Aufwärmen. Die Prozentwerte zählen strikt kürzere Intervalle als 16,67 ms. Das Metal-HUD rundet auf Hundertstel Millisekunden. Dadurch sind die Abschnittsgrenzen und Werte knapp über 120 fps Näherungen.
+
+| Kamera | Abschnitt | fps | Unter 16,67 ms | p99 | Maximum | GPU-Median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Außen | 1 | 119,33 | 99,399 % | 8,33 ms | 16,67 ms | 8,02 ms |
+| Außen | 2 | 120,05 | 100,000 % | 8,33 ms | 8,34 ms | 7,96 ms |
+| Außen | 3 | 119,83 | 99,819 % | 8,33 ms | 16,67 ms | 8,44 ms |
+| Cockpit | 1 | 119,35 | 99,420 % | 8,33 ms | 25,00 ms | 7,99 ms |
+| Cockpit | 2 | 120,04 | 99,993 % | 8,33 ms | 16,67 ms | 8,34 ms |
+| Cockpit | 3 | 120,05 | 100,000 % | 8,33 ms | 8,34 ms | 8,18 ms |
+
+Beide Kameras erreichten in allen Abschnitten über 60 fps und mindestens 99 % kurze Intervalle. Die App zählte während der Fahrt 119,64 bis 120 Positionswechsel pro Sekunde. Die Automatik reduzierte zeitweise die Spiegelungen und die interne Auflösung bis auf 2557 × 1604. Die Stufen 4 und 5 blieben ungenutzt. Bei einem früheren Lauf vor der letzten Anpassung lagen im dritten Cockpitabschnitt nur 89,106 % unter der Grenze. Die Last kann also schwanken. Der Schlusslauf allein belegt keine ursächliche Wirkung der zusätzlichen Notstufe.
+
+### Messung wiederholen
+
+Nach `uv run tools/paket_macos.py` für jede Kamera einzeln ausführen. Für die zweite Fahrt `aussen` durch `cockpit` ersetzen. Die App während der Fahrt im Vordergrund lassen.
+
+```sh
+caffeinate -di open -nW --stdout "$PWD/target/aussen.out" --stderr "$PWD/target/aussen.err" \
+  --env MTL_HUD_ENABLED=1 --env MTL_HUD_LOG_ENABLED=1 "target/macos/Öffi Arcade.app" \
+  --args --messfahrt --grafik=ultra --kamera=aussen
+python3 tools/metal_hud.py target/aussen.err
+```
+
+### Bildkontrolle
+
+- Beim Abbiegen den Faltenbalg, die gedämpfte Karosserie und das Dach beobachten. Die Lüfterstruktur samt Fugen und Befestigungen nutzt gefilterte Texturen. Der Bewegungstest erfasst auch Schatten und Auflösungswechsel. Einzelne Helligkeitsänderungen bleiben möglich.
+- Bei paralleler Kamerafahrt auf die Reflexionen im Lack achten. Die Glanzlichter folgen der Blickrichtung. Gebrauchsspuren am Bus bleiben an der Oberfläche verankert.
+- In der Neubaugasse Schaufenster, Fassaden, Autos und Fußgänger vergleichen. In Bewegung auf Felgen, Hunde, Tauben und fliegendes Laub achten.
+- Am Haus des Meeres den Sitzbogen und am Wanda-Lanzer-Park den Zaun mit Sträuchern prüfen. Die niedrige Hecke bei der Leibenfrostgasse ist frei gestaltet. Die [Quellen und Bearbeitungen](assets/strasse/LIZENZEN.md) beschreiben die Annäherungen an die Wiener Vorbilder.

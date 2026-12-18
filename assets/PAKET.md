@@ -1,6 +1,8 @@
 # Modelle und Karte austauschen
 
-Das Spiel, die Bildaufnahme und die Referenzfahrt laden dasselbe lokale Paket. In [paket.json](paket.json) steht die Formatversion `2`. Das Paket für Wien im Juni enthält nun auch die Abläufe an den Haltestellen. Ältere Pakete sind unvollständig. Bitte Spiel und Modellpaket gemeinsam aktualisieren. Zuerst gilt der Ordner aus `OEFFI_ASSETS`, dann der Ordner `assets` neben dem Programm. Fehlen beide, lädt das Spiel innerhalb der macOS-App den Ordner `Contents/Resources/assets`. Bei einem direkten Start des Cargo-Builds greift es auf den Asset-Ordner des Projekts zurück. Das gewählte Paket bleibt bis zum Neustart aktiv. Fehlende Dateien werden im gewählten Ordner gemeldet. Modellpfade sind relativ zum Paketstamm, ohne übergeordnete Verzeichnisse.
+Das Spiel, die Bildaufnahme und die Referenzfahrt laden dasselbe lokale Paket. In [paket.json](paket.json) steht die Formatversion `2`. Das Paket für Wien im Juni enthält nun auch die Abläufe an den Haltestellen. Ältere Pakete sind unvollständig. Bitte Spiel und Modellpaket gemeinsam aktualisieren. Unter Linux und macOS gilt zuerst der Ordner aus `OEFFI_ASSETS`, dann der Ordner `assets` neben dem Programm. Fehlen beide, lädt das Spiel innerhalb der macOS-App den Ordner `Contents/Resources/assets`. Bei einem direkten Start des Cargo-Builds greift es auf den Asset-Ordner des Projekts zurück. Das gewählte Paket bleibt bis zum Neustart aktiv. Fehlende Dateien werden im gewählten Ordner gemeldet. Modellpfade sind relativ zum Paketstamm, ohne übergeordnete Verzeichnisse.
+
+Auf Android öffnet das Spiel die Dateien über den AssetManager direkt im APK. Für ein anderes Modellpaket ersetze die Dateien in `assets/` und [baue das APK erneut](../README.md#test-apk-bauen). Quelltextänderungen sind dafür nicht nötig. `OEFFI_ASSETS` gilt nur auf dem Desktop.
 
 ## Eine Bank ohne Neubau ersetzen
 

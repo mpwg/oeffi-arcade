@@ -25,6 +25,47 @@ open "target/macos/Öffi Arcade.app"
 
 Du kannst die App als Ganzes verschieben. Sie enthält eine Kopie der mit Homebrew installierten SDL3-Bibliothek, das Modellpaket, den Quelltext und die Lizenzen. Die App ist lokal ad hoc signiert und hat keine Apple-Notarisierung. Beim erneuten Bauen wird die erzeugte App in `target/macos/` ersetzt. Lege eigene Modellvarianten [außerhalb der App](assets/PAKET.md) ab.
 
+## Android-Vorabversion
+
+Die Test-App startet den 13A im Querformat mit der ganzen Strecke. Sie ist für **ARM64-Geräte ab Android 9 (API 28) mit Vulkan 1.1 und Multitouch** ausgelegt. Das Profil **Tablet** ist voreingestellt. Die App lädt die Daten offline aus dem APK und speichert `grafik.json` im privaten Dateiverzeichnis. Ton und Controller über SDL3 gibt es bisher nur am Desktop.
+
+- **Fahren** geht mit beiden Daumen. Bewege links den Lenkregler und halte rechts Gas oder Bremse. Du kannst direkt von einem Pedal zum anderen gleiten. Halte die Bremse im Stand zum Rückwärtsfahren.
+- **Umsehen** geht durch Ziehen im Fahrbild. **Kamera** wechselt zwischen Cockpit und Außenansicht. Tippe auf **Türen auto**, um auf Handbetrieb umzuschalten. Dann erscheint die Taste **Türen**.
+- **Pause** rechts oben öffnet die Optionen. Nach einem App-Wechsel kannst du mit **Weiterfahren** fortsetzen, solange Android die laufende Fahrt im Speicher behält. Nach der Auswertung stehen **Kurve üben** und **Ganze Fahrt** zur Wahl.
+
+### Test-APK bauen
+
+Du brauchst Rust über rustup, Python ab 3.11 oder `uv`, ein JDK ab 17 mit `javac` und `keytool` im Suchpfad sowie die [Android-Befehlszeilenwerkzeuge](https://developer.android.com/studio#command-tools). Setze `ANDROID_HOME` auf das SDK. Ohne diese Variable verwendet das Paketwerkzeug `target/android-sdk`. Das App-Symbol wird auf macOS mit `sips`, auf Linux x86-64 mit `rsvg-convert` gerastert.
+
+```sh
+rustup target add --toolchain stable aarch64-linux-android
+android sdk install platforms/android-37.2 build-tools/37.0.0 platform-tools ndk/30.0.16248370
+env RUSTUP_TOOLCHAIN=stable uv run tools/paket_android.py
+```
+
+[Das Paketwerkzeug](tools/paket_android.py) baut die Rust-Bibliothek und die kleine Java-Klasse für das Vollbild. Es prüft die Einstiegspunkte, die [Ausrichtung auf 16 KiB](https://developer.android.com/guide/practices/page-sizes), die Signatur und alle mitgelieferten Asset-Dateien. Das APK enthält die [Modelle und Lizenzen](assets/LIZENZEN.md) unter `assets/` und den zugehörigen Quelltext unter `quelltext/`.
+
+Das Ergebnis ist `target/android/oeffi-arcade-arm64.apk`. Der lokale Testschlüssel in `target/android/debug.keystore` ist ausschließlich für Entwicklungsgeräte gedacht. `cargo clean` entfernt auch diesen Schlüssel und ein unter `target/` abgelegtes SDK. Für ein Update einer bestehenden Installation brauchst du denselben Schlüssel.
+
+Mit einem ausgewählten Gerät oder ARM64-Emulator und `adb` aus den Platform-Tools im Suchpfad kannst du die App installieren und starten.
+
+```sh
+adb install -r target/android/oeffi-arcade-arm64.apk
+adb shell am start -W -n xyz.gehri.oeffi_arcade/.ArcadeActivity
+adb logcat -s RustStdoutStderr
+```
+
+### Android prüfen
+
+```sh
+cargo +stable clippy --workspace --locked --target aarch64-linux-android --all-targets -- -D warnings
+cargo test --locked --bin oeffi-arcade hud::touch
+```
+
+Die Touch-Tests laufen auf dem Entwicklungsrechner. Für die Funktionsprüfung im Emulator oder am Gerät wechsle beim Fahren ins Cockpit, ändere die 3D-Auflösung, gehe zum Startbildschirm und kehre ins Spiel zurück. Prüfe, ob die Fahrt pausiert ist und nach **Weiterfahren** kein Pedal gedrückt bleibt. Beende die App über das Menü und starte sie erneut. Die Auflösung soll erhalten bleiben und die Fahrt wieder an der Skodagasse beginnen.
+
+Die Vorabversion wurde auf macOS gebaut und im ARM64-Emulator mit Android 17 (API 37) und Vulkan erprobt. Im Emulator ließen sich Lenken und Gasgeben mit zwei simulierten Berührungen gleichzeitig steuern. Eine vollständige Linienfahrt auf Android sowie Bedienung und Leistung auf echter Hardware sind noch offen.
+
 ## Losfahren unter Linux und macOS
 
 Im Projektordner startet der vorhandene Build mit
@@ -137,7 +178,7 @@ Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super 
 
 ## Technik und Daten
 
-Das Spiel verwendet Rust, winit und wgpu mit Metal unter macOS und Vulkan auf den anderen Zielplattformen. SDL3 übernimmt Controller und Ton, egui die Anzeige. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet `unsafe` im Spiel. Nur das separate Crate `apple-gpu` nutzt es für die native Metal-Anbindung. Das [lokale Paket](assets/PAKET.md) enthält Karten, Modelle, Animationen, Beleuchtung und Texturen. Für die Fahrt ist keine Internetverbindung erforderlich.
+Das Spiel verwendet Rust, winit und wgpu mit Metal unter macOS und Vulkan auf den anderen Zielplattformen. SDL3 übernimmt auf dem Desktop Controller und Ton, egui die Anzeige. Android verarbeitet die Ereignisse der NativeActivity direkt über die von winit bereitgestellte Android-Anbindung. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet `unsafe` im Spiel. Die separate Metal-Anbindung `apple-gpu` nutzt `unsafe`. In `crates/android` ist nur das Exportattribut des Android-Einstiegs davon ausgenommen. Das [lokale Paket](assets/PAKET.md) enthält Karten, Modelle, Animationen, Beleuchtung und Texturen. Für die Fahrt ist keine Internetverbindung erforderlich.
 
 Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Karte umfasst die Hinfahrt zum Hauptbahnhof. Die Straßen liegen auf einer Ebene. Eigene 3D-Bauteile und einzelne markante Häuser orientieren sich an [Wiener Fotovorlagen](assets/STRECKENBILDER.md). Die Fenster der Schadekgasse 2 und die Materialien für Asphalt, Granit und Putz verwenden [Fototexturen](assets/LIZENZEN.md). Gebäudedetails, Auslagen, der Bahnhofsvorplatz und die [Verkehrsabläufe](assets/leben/QUELLEN.md) sind für das Spiel vereinfacht.
 

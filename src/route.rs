@@ -1,0 +1,121 @@
+use glam::Vec2;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct Building {
+    pub base: Vec<Vec2>,
+    pub height: f32,
+    pub roof: f32,
+}
+#[derive(Deserialize)]
+pub struct Route {
+    pub stops: [Vec2; 3],
+    pub curbs: Vec<[Vec2; 2]>,
+    pub road: Vec<[Vec2; 3]>,
+    pub buildings: Vec<Building>,
+    pub trees: Vec<Vec2>,
+    pub route: Vec<Vec2>,
+    #[serde(skip)]
+    pub at: [f32; 3],
+    #[serde(skip)]
+    pub bends: [f32; 2],
+    #[serde(skip)]
+    pub gates: Vec<[Vec2; 2]>,
+    #[serde(skip)]
+    distances: Vec<f32>,
+}
+impl Route {
+    pub fn vienna() -> Self {
+        let mut v: Self =
+            serde_json::from_str(include_str!("../assets/wien.json")).expect("Karte 13A");
+        v.distances.push(0.);
+        for points in v.route.windows(2) {
+            v.distances
+                .push(v.distances.last().unwrap() + points[0].distance(points[1]));
+        }
+        v.at = v.stops.map(|p| v.project(p).0);
+        v.bends = [Vec2::new(88., 365.), Vec2::new(360., 384.)].map(|p| v.project(p).0);
+        // Querstraßen im lokalen Koordinatensystem der Vermessung.
+        v.gates = [
+            [(9., 40.), (9., 51.)],
+            [(6., 168.), (6., 175.)],
+            [(89., 376.), (102., 373.)],
+            [(154., 376.), (163., 376.)],
+            [(184., 362.), (196., 362.)],
+            [(248., 367.), (265., 367.)],
+            [(368., 380.), (368., 387.)],
+            [(362., 410.), (365., 418.)],
+            [(376., 410.), (378., 421.)],
+            [(364., 468.), (376., 469.)],
+        ]
+        .map(|edge| edge.map(|(x, z)| Vec2::new(x, z)))
+        .to_vec();
+        v
+    }
+
+    /// Position und Fahrtrichtung in einer Entfernung ab Kartenbeginn.
+    pub fn frame(&self, s: f32) -> (Vec2, Vec2) {
+        let i = self
+            .distances
+            .partition_point(|d| *d <= s)
+            .clamp(1, self.route.len() - 1);
+        let a = self.route[i - 1];
+        let f = (self.route[i] - a).normalize();
+        (a + f * (s - self.distances[i - 1]), f)
+    }
+
+    /// Strecke bis zum nächsten Lotfußpunkt und Abstand nach rechts.
+    pub fn project(&self, p: Vec2) -> (f32, f32) {
+        let mut best = f32::INFINITY;
+        let mut result = (0., 0.);
+        for (pair, &s) in self.route.windows(2).zip(&self.distances) {
+            let axis = pair[1] - pair[0];
+            let t = ((p - pair[0]).dot(axis) / axis.length_squared()).clamp(0., 1.);
+            let d = p - (pair[0] + t * axis);
+            if d.length_squared() < best {
+                best = d.length_squared();
+                let len = axis.length();
+                result = (s + t * len, d.dot(axis.perp()) / len);
+            }
+        }
+        result
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stops_follow_13a_in_metres_towards_hauptbahnhof() {
+        let v = Route::vienna();
+        assert!((320.0..342.).contains(&(v.at[1] - v.at[0])));
+        assert!((384.0..410.).contains(&(v.at[2] - v.at[1])));
+        for i in 0..3 {
+            let (p, f) = v.frame(v.at[i]);
+            assert!(p.distance(v.stops[i]) < 0.15 && f.y > 0.8);
+        }
+    }
+    #[test]
+    fn right_of_bus_is_west_approaching_siebensterngasse() {
+        let v = Route::vienna();
+        let (s, x) = v.project(Vec2::new(-4., 20.));
+        assert!(
+            (s - v.at[0] - 20.).abs() < 1.0 && (2.0..4.0).contains(&x),
+            "{s}, {x}"
+        );
+    }
+    #[test]
+    fn turns_are_left_then_right_and_barriers_leave_the_lane_clear() {
+        let v = Route::vienna();
+        assert!(v.bends[0] > v.at[1] + 35. && v.bends[1] > v.bends[0] + 230.);
+        assert!(v.frame(v.bends[0] + 20.).1.x > 0.96);
+        assert!(v.frame(v.bends[1] + 20.).1.y > 0.9);
+        assert!(v.gates.len() >= 2);
+        for &[a, b] in &v.gates {
+            for t in 0..=10 {
+                let p = a.lerp(b, t as f32 / 10.);
+                let (s, _) = v.project(p);
+                assert!(v.frame(s.min(v.at[2])).0.distance(p) > 3., "Fahrspur blockiert bei {p}");
+            }
+        }
+    }
+}

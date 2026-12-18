@@ -1,0 +1,27 @@
+[package]
+name = "oeffi-arcade"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "oeffi-arcade"
+
+[dependencies]
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+earcutr = "0.5"
+egui = "0.33"
+egui-wgpu = { version = "0.33", default-features = false }
+glam = { version = "0.32", features = ["serde"] }
+png = "0.18"
+pollster = "0.4"
+sdl3 = { version = "0.23", features = ["raw-window-handle", "use-pkg-config"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = { version = "27", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

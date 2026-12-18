@@ -72,6 +72,8 @@ impl Targets {
                 pipe,
                 &[
                     uniform.as_entire_binding(),
+                    BindingResource::TextureView(&p.materials),
+                    BindingResource::Sampler(&p.repeat),
                     BindingResource::TextureView(sun),
                     BindingResource::Sampler(&shadow),
                     BindingResource::TextureView(&mirror),

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod materials;
 mod passes;
 mod quality;
 mod targets;
@@ -87,6 +88,7 @@ pub struct Renderer {
     pipes: Passes,
     targets: Targets,
     sun: TextureView,
+    materials: TextureView,
     city: City,
     alternate_city: Option<City>,
     objects: Batch,
@@ -290,7 +292,10 @@ impl Renderer {
         let sun = shadow_map(&device, effects.shadow);
         let resolution = up.resolution();
         let active = resolution.is_some();
-        let pipes = Passes::new(&device, format, quality, effects, &uniform, active);
+        let materials = materials::upload(&device, &queue)?;
+        let pipes = Passes::new(
+            &device, format, quality, effects, &uniform, active, &materials,
+        );
         let targets = Targets::new(
             &device,
             &pipes,
@@ -326,6 +331,7 @@ impl Renderer {
             pipes,
             targets,
             sun,
+            materials,
             city,
             alternate_city: None,
             objects,
@@ -407,6 +413,7 @@ impl Renderer {
                 effects,
                 &self.uniform,
                 active,
+                &self.materials,
             );
         }
         if resized || rebuild_pipes || before != effects {
@@ -1224,5 +1231,50 @@ mod tests {
             range(170..310) > 20,
             "Laub hat eine durchgehend flache Farbe"
         );
+    }
+    #[test]
+    fn halt_changes_from_yellow_to_green_on_both_road_surfaces() {
+        for material in [2, 16] {
+            let mut road = Mesh::default();
+            road.quad(
+                Vec3::new(-8., 0., 12.),
+                Vec3::new(8., 0., 12.),
+                Vec3::new(8., 0., -12.),
+                Vec3::new(-8., 0., -12.),
+                (material << 24) | 0x747477,
+            );
+            let mut renderer = Renderer::new(&instance(), None, [320, 240], &road).unwrap();
+            let image = renderer.canvas();
+            let mut draw = |inside| {
+                let view = View {
+                    eye: Vec3::new(0., 15., 7.),
+                    target: Vec3::ZERO,
+                    fov: 1.,
+                };
+                let zone = StopZone {
+                    center: glam::Vec2::ZERO,
+                    forward: glam::Vec2::NEG_Y,
+                };
+                let encoder = renderer.draw(
+                    &image.create_view(&Default::default()),
+                    view,
+                    &Mesh::default(),
+                    Some((zone, inside)),
+                );
+                read_frame(&renderer, encoder, &image, "haltezone")
+            };
+            let (before, after) = (draw(false), draw(true));
+            let changed = before
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(after.as_chunks::<4>().0)
+                .filter(|(a, b)| a[0] > a[1] && b[1] > b[0].saturating_add(35))
+                .count();
+            assert!(
+                changed > 1400,
+                "Belag {material}, nur {changed} Markierungspixel"
+            );
+        }
     }
 }

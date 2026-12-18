@@ -3,6 +3,8 @@ use super::*;
 
 pub(super) struct Passes {
     pub samples: u32,
+    pub materials: TextureView,
+    pub repeat: Sampler,
     pub cast: CameraPass,
     pub scene: RenderPipeline,
     pub moving: Option<RenderPipeline>,
@@ -12,7 +14,7 @@ pub(super) struct Passes {
     pub bloom: Option<RenderPipeline>,
 }
 
-/// Diese Durchläufe binden nur die Kamera und bleiben bei Größenänderungen gültig.
+/// Kamera und Oberflächen bleiben bei Größenänderungen gültig.
 pub(super) struct CameraPass {
     pipeline: RenderPipeline,
     camera: BindGroup,
@@ -33,6 +35,7 @@ impl Passes {
         effects: Effects,
         uniform: &Buffer,
         temporal: bool,
+        materials: &TextureView,
     ) -> Self {
         let samples = if temporal { 1 } else { effects.samples };
         let shader = device.create_shader_module(include_wgsl!("../city.wgsl"));
@@ -132,16 +135,39 @@ impl Passes {
                 cache: None,
             })
         };
+        let repeat = device.create_sampler(&SamplerDescriptor {
+            address_mode_u: AddressMode::Repeat,
+            address_mode_v: AddressMode::Repeat,
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            mipmap_filter: FilterMode::Linear,
+            anisotropy_clamp: if settings == Quality::Hoch { 4 } else { 1 },
+            ..Default::default()
+        });
+        let with_material = |pipeline| CameraPass {
+            camera: group(
+                device,
+                &pipeline,
+                &[
+                    uniform.as_entire_binding(),
+                    BindingResource::TextureView(materials),
+                    BindingResource::Sampler(&repeat),
+                ],
+            ),
+            pipeline,
+        };
         let with_camera = |pipeline| CameraPass {
             camera: group(device, &pipeline, &[uniform.as_entire_binding()]),
             pipeline,
         };
         Self {
             samples,
-            cast: with_camera(cast),
+            cast: with_material(cast),
             scene,
             moving,
-            mirror: mirror.map(with_camera),
+            mirror: mirror.map(with_material),
+            materials: materials.clone(),
+            repeat,
             sky: with_camera(sky),
             post: fullscreen(
                 if settings == Quality::Tablet {

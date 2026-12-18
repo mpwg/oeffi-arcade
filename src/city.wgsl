@@ -4,11 +4,13 @@ struct Camera {
     stop:vec4f, zone:vec4f, prev:mat4x4f, screen:vec4f, options:vec4f
 }
 @group(0) @binding(0) var<uniform> cam:Camera;
-@group(0) @binding(1) var depth:texture_depth_2d;
-@group(0) @binding(2) var shadows:sampler_comparison;
+@group(0) @binding(1) var atlas:texture_2d_array<f32>;
+@group(0) @binding(2) var tiles:sampler;
+@group(0) @binding(3) var depth:texture_depth_2d;
+@group(0) @binding(4) var shadows:sampler_comparison;
 
-@group(0) @binding(3) var water:texture_2d<f32>;
-@group(0) @binding(4) var filtering:sampler;
+@group(0) @binding(5) var water:texture_2d<f32>;
+@group(0) @binding(6) var filtering:sampler;
 
 struct Pixel {
     @builtin(position) clip:vec4f,
@@ -47,18 +49,8 @@ fn noise(p:vec2f)->f32{
     let u=smoothstep(vec2f(0.),vec2f(1.),fract(p));
     return mix(mix(hash(b),hash(b+vec2f(1.,0.)),u.x),mix(hash(b+vec2f(0.,1.)),hash(b+1.),u.x),u.y);
 }
-// Überlappende Blattbüschel mit gezacktem Außenrand und Lichtlücken.
 fn leaf_mask(uv:vec2f,p:vec3f)->f32{
-    let t=(uv-.5)*2.;
-    let basis=uv*10.+vec2f(p.x+p.z,p.y)*5.;
-    let detail=basis+.26*vec2f(sin(basis.y*1.72),cos(basis.x*1.33));
-    let seed=hash(floor(detail));
-    let local=fract(detail)-.5;
-    let v=vec2f(seed-.5,.2);
-    let axis=normalize(v);
-    let leaf=length(vec2f(dot(local,axis)*.8,dot(local,vec2f(-axis.y,axis.x))*1.36));
-    let edge=1.04-length(t)+.34*(noise(uv*7.)-.5)+.2*(seed-.5);
-    return min(edge,.34+seed*.25-leaf);
+    return textureSampleLevel(atlas,tiles,uv,7,1.).a-.49;
 }
 fn sky_color(dir:vec3f)->vec3f{
     let h=clamp(dir.y,0.,1.);
@@ -100,31 +92,16 @@ fn light_level(p:vec3f,n:vec3f)->f32{
     }
     return mix(visibility,.48,smoothstep(.78,1.,extent));
 }
-// Helle Putzfassaden mit profilierten Gewänden, Sprossen, Sims und Jalousien.
-fn house(uv:vec2f,p:vec3f,stone:vec3f,dir:vec3f)->vec3f{
-    let tile=fract(uv);
-    let x=abs(tile.x-.5);
-    let y=tile.y;
-    let seed=hash(floor(uv)+floor(p.xz/7.));
-    let frame=stone*.36+vec3f(.61,.59,.56);
-    var c=stone*(.87+.13*smoothstep(0.,.11,1.-y));
-    if y<.032 {c=frame;}
-    if x<.341 && y>.117 && y<.888 {
-        c=frame;
-        if x>.31 || y<.147 || y>.859 {c=stone*.78;}
-        if x<.263 && y>.18 && y<.818{
-            let glint=smoothstep(-.05,.26,-dir.y+.04*seed);
-            c=mix(vec3f(.12,.16,.19),vec3f(.39,.5,.61),glint)*(.78+seed*.46);
-            if seed>.91 {c=vec3f(.54,.42,.3);}
-            if seed<.31 && y>.45+seed {c=vec3f(.68,.65,.59)*(.91+.09*sin(y*190.));}
-            if x<.012 || abs(y-.63)<.012 || abs(x-.22)<.009 {c=frame*.85;}
-            if x>.242 || y>.79 || y<.196 {c=vec3f(.19,.18,.16);}
-        }
-    }
-    if x<.39 && abs(y-.135)<.028 {c=frame*select(.68,1.08,y>.13);}
-    if x<.375 && abs(y-.88)<.035 {c=frame*select(.72,1.06,y>.88);}
-    if x<.3 && (y<.09 || y>.965) {c*=.89;}
-    return c;
+// Alle Fensterprofile einschließlich ihrer Silhouetten liegen im Materialpaket.
+fn facade(uv:vec2f,base:vec3f,mat:u32,lod:f32)->vec4f {
+    let choice=i32(hash(base.xy+base.z)*3.);
+    let layer=select(3+min(choice,2),6,mat==13u);
+    let bay=textureSampleLevel(atlas,tiles,vec2f(uv.x,-uv.y),layer,lod);
+    let wall=textureSampleLevel(atlas,tiles,uv*.88,2,lod);
+    let stone=base*(vec3f(.22)+wall.rgb*vec3f(1.05,1.10,1.19));
+    let frame=bay.rgb*mix(vec3f(.95),base,.3);
+    let glazing=bay.a*(1.-smoothstep(.42,.71,bay.g));
+    return vec4f(mix(stone,frame,bay.a),glazing);
 }
 
 // Die Haltezone wird nur in die Fahrbahn eingefärbt. Schatten und Körnung
@@ -141,7 +118,7 @@ fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
     let band=1.-smoothstep(.15-feather,.15+feather,edge);
     let stripe=remaining.y<.85 && fract((q.x-q.y)*1.5)<.48;
     let tick=remaining.x<.42 && fract(q.y*.5)<.1;
-    var coverage=select(.3,.78,stripe || tick);
+    var coverage=select(.19,.78,stripe || tick);
     // In Fahrtrichtung strecken, damit das H aus flachem Blickwinkel lesbar bleibt.
     let mark=q*vec2f(1.,.51);
     let circle=abs(length(mark)-1.21);
@@ -163,6 +140,7 @@ fn glazing(r:vec3f, p:vec3f)->vec3f{
 
 fn surface(i:Pixel)->vec4f {
     let mat=i.color>>24u;
+    let drivable=mat==2u || mat==16u;
     if mat==14u && cam.options.z==0. {discard;}
     let base=unpack4x8unorm(i.color).bgr;
     var c=base;
@@ -180,64 +158,49 @@ fn surface(i:Pixel)->vec4f {
     let half_vector=normalize(sun-dir);
     let spec=max(dot(n,half_vector),0.);
     let grain=(hash(floor(i.clip.xy))-.5);
-    let light_color=vec3f(1.93,1.34,.79);
-    let ambient=mix(vec3f(.24,.182,.153),vec3f(.38,.47,.61),n.y*.5+.5);
+    let light_color=vec3f(1.72,1.38,.995);
+    let ambient=mix(vec3f(.24,.182,.153),vec3f(.405,.50,.655),n.y*.5+.5);
     let street=mix(vec3f(.76,.80,.85),vec3f(1.),smoothstep(0.,13.,p.y));
     var light=ambient*street+light_color*direct;
     var emit=vec3f(0.);
-    if mat==2u {
+    let lod=clamp(log2(max(.01,d)*.38),0.,9.);
+    if drivable {
+        let granite=mat==16u;
         let grain3=noise(p.xz*35.);
         let aggregate=noise(p.xz*6.7);
         let wetness=noise(p.xz*.78)*.42+noise(p.xz*.24)*.46+aggregate*.12;
-        let film=smoothstep(.36,.7,wetness);
-        c*=.57+.20*aggregate+.20*(grain3-.5)-.16*film;
-        let seam=fract((p.x+p.z*.34)*.153+aggregate*.002);
-        if seam<.002 {c*=.59;}
+        let film=smoothstep(.57,.74,wetness);
+        let st=select(p.xz/4.7,vec2f(p.x-.216*p.z,p.z+.216*p.x)/vec2f(3.55,1.95),granite);
+        let sample=textureSampleLevel(atlas,tiles,st,select(0,1,granite),lod);
+        c=select(sample.rgb*vec3f(.88,.9,.95),sample.rgb*vec3f(1.08,1.19,1.32),granite);
+        c*=.93+.18*aggregate-.13*film;
         if cam.options.x>.5 {
             let uv=i.clip.xy/cam.screen.xy;
-            let distort=vec2f(grain3-.5,aggregate-.5)*vec2f(.003,.02)*(1.-film*.85);
+            let distort=vec2f(grain3-.5,aggregate-.5)*vec2f(.005,.025)*(1.-film*.85);
             let image=textureSampleLevel(water,filtering,uv+distort,0.);
-            let sky=sky_color(reflection);
-            let reflected= image.rgb+sky*(1.-image.a);
-            let amount=.027+fresnel*.29+film*film*.215;
-            emit+=reflected*amount;
-            emit+=light_color*pow(spec,128.)*vis*(.1+film*1.5);
+            let reflected=image.rgb+sky_color(reflection)*(1.-image.a);
+            let amount=.009+fresnel*.066+film*film*.13;
+            emit+=reflected*amount*select(1.,.53,granite);
+            emit+=light_color*pow(spec,128.)*vis*(.033+film*.85);
         } else {
-            emit+=vec3f(.19,.23,.3)*fresnel+pow(spec,32.)*direct*.34;
+            emit+=vec3f(.055,.078,.115)*fresnel+pow(spec,32.)*direct*.16;
         }
     }
-    if mat==3u {
-        let slab=p.xz*vec2f(1.56,2.77);
-        let row=vec2f(slab.x+floor(slab.y)*.5,slab.y);
-        let edge=abs(fract(row)-.5);
-        let joint=smoothstep(.476,.50,max(edge.x,edge.y));
-        c*=.675+.18*hash(floor(row))+.12*noise(p.xz*2.7)+grain*.04;
-        c*=1.-joint*.3;
-        emit+=vec3f(.073,.09,.116)*(fresnel+pow(spec,36.)*direct)*(1.-joint);
+    if mat==3u || mat==15u {
+        let slab=textureSampleLevel(atlas,tiles,p.xz/vec2f(2.6,1.75),1,lod);
+        c*=slab.rgb*vec3f(1.73,1.86,2.1)*(.93+.15*noise(p.xz*1.1));
+        emit+=vec3f(.018,.021,.027)*(fresnel+pow(spec,36.)*direct);
     }
-    if mat==5u {
-        c=house(i.uv,p,c,dir)*(.95+noise(p.xz*.6+p.y*.4)*.068+grain*.022);
-        let tile=fract(i.uv);
-        let x=abs(tile.x-.5);
-        let y=tile.y;
-        let room=hash(floor(i.uv)+floor(p.xz/12.));
-        if x<.242 && x>.015 && abs(x-.22)>.012 && y>.196 && y<.79 && abs(y-.63)>.013 {
-            if room>.86 {
-                emit+=vec3f(.83,.415,.133)*(.46+.54*y);
-            } else {
-                emit+=glazing(reflection,p)*(.095+.44*fresnel);
-            }
+    if mat==5u || mat==13u {
+        let finish=facade(i.uv,base,mat,lod);
+        let room=hash(floor(i.uv)+base.xy*100.);
+        c=finish.rgb*(.96+noise(p.xz*.6+p.y*.4)*.068+grain*.022);
+        c*=1.-finish.a*(.22+.35*room);
+        if room>.92 {
+            emit+=vec3f(.41,.19,.045)*finish.a;
+        } else {
+            emit+=glazing(reflection,p)*(.095+.44*fresnel)*finish.a;
         }
-    }
-    if mat==13u {
-        let q=abs(fract(i.uv)-.5);
-        let seed=hash(floor(i.uv));
-        if q.x<.418 && q.y<.33 {
-            let frame=q.x>.39 || q.y>.302 || q.x<.013;
-            c=select(vec3f(.16,.233,.292)*(.64+.5*seed),vec3f(.14,.16,.17),frame);
-            if !frame { emit+=glazing(reflection,p)*(.175+.53*fresnel); }
-        }
-        if q.y>.48 {c*=.6;}
     }
     if mat==8u || mat==6u {
         if mat==8u && leaf_mask(i.uv,p)<0. {discard;}
@@ -265,8 +228,8 @@ fn surface(i:Pixel)->vec4f {
     // Materialfarben sind als sRGB kodiert. Alle Summen ab hier sind linear.
     var lit=c*c*light+emit;
     if mat==1u {lit=base*base*(.87+1.9*max(base.r,base.g));}
-    if mat==2u {lit=stop_area(lit,p.xz,d);}
-    let haze=1.-exp(-.000019*d*d);
+    if drivable {lit=stop_area(lit,p.xz,d);}
+    let haze=1.-exp(-.000012*d*d);
     let forward_light=pow(max(0.,dot(dir,sun)),4.);
     let air=vec3f(.46,.59,.77)+forward_light*vec3f(.69,.39,.165);
     lit=mix(lit,air,haze);
@@ -290,10 +253,11 @@ fn velocity(clip:vec4f, previous:vec4f)->vec2f {
 }
 @fragment fn mirror_pixel(i:Pixel)->@location(0) vec4f{
     let mat=i.color>>24u;
-    if i.pos.y<=.03 || mat==2u || mat==3u || mat==7u {discard;}
+    let drivable=mat==2u || mat==16u;
+    if i.pos.y<=.03 || drivable || mat==3u || mat==7u {discard;}
     if mat==8u && leaf_mask(i.uv,i.pos)<0. {discard;}
     var c=unpack4x8unorm(i.color).bgr;
-    if mat==5u { c=house(i.uv,i.pos,c,vec3f(0.,-.1,1.)); }
+    if mat==5u || mat==13u { c=facade(i.uv,c,mat,3.).rgb; }
     let light=.42+.89*abs(dot(cam.sun.xyz,i.normal));
     let d=distance(cam.eye.xyz,vec3f(i.pos.x,-i.pos.y,i.pos.z));
     let fade=1.-smoothstep(.75*cam.options.w,cam.options.w,d);

@@ -262,7 +262,11 @@ mod tests {
         let essential = |m: &oeffi_arcade::mesh::Mesh| {
             m.vertices
                 .iter()
-                .filter(|v| v.color == 0x02747477 || v.color == 0x01c6001d || v.color == 0x01ffb324)
+                .filter(|v| {
+                    matches!(v.color >> 24, 2 | 16)
+                        || v.color == 0x01c6001d
+                        || v.color == 0x01ffb324
+                })
                 .map(|v| v.position)
                 .collect::<Vec<_>>()
         };

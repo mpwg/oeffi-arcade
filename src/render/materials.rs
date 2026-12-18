@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Einmalig beim Laden die im Paket definierten Bildausschnitte auf UV-Flächen abbilden.
+use super::*;
+use anyhow::ensure;
+use glam::Vec2;
+use oeffi_arcade::assets;
+use serde::Deserialize;
+use std::{io::Cursor, sync::OnceLock};
+use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
+
+const SIZE: usize = 1024;
+type Pixel = [u8; 4];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Layer {
+    file: String,
+    uv: Option<[Vec2; 4]>,
+    rect: Option<[f32; 4]>,
+}
+
+struct Photo {
+    width: usize,
+    height: usize,
+    rgb: Vec<u8>,
+}
+
+impl Photo {
+    fn open(path: &str) -> Result<Self> {
+        let bytes = assets::read(path)?;
+        let mut decoder = JpegDecoder::new(ZCursor::new(bytes.as_slice()));
+        decoder.decode_headers()?;
+        let (width, height) = decoder.dimensions().context("Bildmaße fehlen")?;
+        ensure!(width * height <= 24_000_000, "Foto zu groß");
+        let rgb = decoder.decode()?;
+        ensure!(rgb.len() == width * height * 3, "RGB-JPEG erwartet");
+        Ok(Self { width, height, rgb })
+    }
+
+    fn tile(&self, layer: &Layer) -> Result<Vec<Pixel>> {
+        let Some([a, b, c, d]) = layer.uv else {
+            ensure!(
+                self.width == SIZE && self.height == SIZE,
+                "Texturgröße muss {SIZE}² sein"
+            );
+            return Ok(self
+                .rgb
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|&[r, g, b]| [r, g, b, 255])
+                .collect());
+        };
+        let [x, y, x2, y2] = layer.rect.context("Zielfläche fehlt")?;
+        ensure!(
+            0. <= x && x < x2 && x2 <= 1. && 0. <= y && y < y2 && y2 <= 1.,
+            "Ungültige Zielfläche"
+        );
+        let bounds = Vec2::new(self.width as f32, self.height as f32);
+        ensure!(
+            [a, b, c, d]
+                .iter()
+                .all(|v| v.cmpge(Vec2::ZERO).all() && v.cmplt(bounds).all()),
+            "UV außerhalb des Fotos"
+        );
+        let mut pixels = vec![[0; 4]; SIZE * SIZE];
+        for j in 0..SIZE {
+            let v = (j as f32 / SIZE as f32 - y) / (y2 - y);
+            if !(0. ..=1.).contains(&v) {
+                continue;
+            }
+            let left = a.lerp(d, v);
+            let right = b.lerp(c, v);
+            for i in 0..SIZE {
+                let u = (i as f32 / SIZE as f32 - x) / (x2 - x);
+                if !(0. ..=1.).contains(&u) {
+                    continue;
+                }
+                let p = left.lerp(right, u).as_usizevec2();
+                let offset = (p.y * self.width + p.x) * 3;
+                let [r, g, b] = self.rgb[offset..offset + 3] else {
+                    unreachable!()
+                };
+                pixels[j * SIZE + i] = [r, g, b, 255];
+            }
+        }
+        Ok(pixels)
+    }
+}
+
+fn png_layer(path: &str) -> Result<Vec<Pixel>> {
+    let mut decoder = png::Decoder::new(Cursor::new(assets::read(path)?)).read_info()?;
+    let info = decoder.info();
+    ensure!(
+        info.width == SIZE as u32
+            && info.height == SIZE as u32
+            && info.color_type == png::ColorType::Rgba
+            && info.bit_depth == png::BitDepth::Eight,
+        "RGBA8 mit {SIZE}² erwartet"
+    );
+    let mut buf = vec![[0; 4]; SIZE * SIZE];
+    decoder.next_frame(bytemuck::cast_slice_mut(&mut buf))?;
+    Ok(buf)
+}
+
+fn mipmaps(mut pixels: Vec<Pixel>, output: &mut Vec<Pixel>) {
+    let mut width = SIZE;
+    output.extend_from_slice(&pixels);
+    while width > 1 {
+        for j in 0..width / 2 {
+            for i in 0..width / 2 {
+                let k = 2 * (j * width + i);
+                pixels[j * width / 2 + i] = std::array::from_fn(|c| {
+                    let sum = [k, k + 1, k + width, k + width + 1]
+                        .iter()
+                        .map(|&index| u16::from(pixels[index][c]))
+                        .sum::<u16>();
+                    ((sum + 2) / 4) as u8
+                });
+            }
+        }
+        width /= 2;
+        output.extend_from_slice(&pixels[..width * width]);
+    }
+}
+
+fn load() -> Result<Vec<Pixel>> {
+    let layers: [Layer; 8] = assets::load_json("material/atlas.json")?;
+    let mut last: Option<(String, Photo)> = None;
+    let mut atlas = Vec::with_capacity(SIZE * SIZE * layers.len() * 4 / 3);
+    for layer in layers {
+        let path = &layer.file;
+        let pixels = if path.ends_with(".png") {
+            png_layer(path)
+        } else {
+            if last.as_ref().is_none_or(|(name, _)| name != path) {
+                last = Some((
+                    path.clone(),
+                    Photo::open(path).with_context(|| format!("Foto „{path}“"))?,
+                ));
+            }
+            last.as_ref().unwrap().1.tile(&layer)
+        }
+        .with_context(|| format!("Textur „{path}“"))?;
+        mipmaps(pixels, &mut atlas);
+    }
+    Ok(atlas)
+}
+
+pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
+    static DATA: OnceLock<Result<Vec<Pixel>, String>> = OnceLock::new();
+    let data = DATA
+        .get_or_init(|| load().map_err(|e| format!("{e:#}")))
+        .as_ref()
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let texture = device.create_texture_with_data(
+        queue,
+        &TextureDescriptor {
+            label: Some("Wiener Oberflächen"),
+            size: Extent3d {
+                width: SIZE as u32,
+                height: SIZE as u32,
+                depth_or_array_layers: 8,
+            },
+            mip_level_count: SIZE.ilog2() + 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        },
+        util::TextureDataOrder::LayerMajor,
+        bytemuck::cast_slice(data),
+    );
+    Ok(texture.create_view(&Default::default()))
+}

@@ -312,14 +312,61 @@ fn fine_meshes_follow_their_parent_in_both_views() {
     let mut bus = Bus::new(Vec2::ZERO, 0.);
     for cockpit in [false, true] {
         let mut a = Mesh::default();
-        draw_fine(&mut a, &bus, cockpit);
+        Suspension::default().render(
+            &mut a,
+            &bus,
+            Appearance {
+                fine: true,
+                cockpit,
+                ..Default::default()
+            },
+        );
         assert!(!a.vertices.is_empty());
         bus.pos.x += 10.;
         let mut b = Mesh::default();
-        draw_fine(&mut b, &bus, cockpit);
+        Suspension::default().render(
+            &mut b,
+            &bus,
+            Appearance {
+                fine: true,
+                cockpit,
+                ..Default::default()
+            },
+        );
         assert_eq!(a.vertices.len(), b.vertices.len());
         for (u, v) in a.vertices.iter().zip(b.vertices) {
             assert!((v.position[0] - u.position[0] - 10.).abs() < 1e-4);
         }
     }
+}
+
+#[test]
+fn braking_dips_the_front_and_settles_without_moving_wheels() {
+    let mut bus = Bus::new(Vec2::ZERO, 0.);
+    let mut springs = Suspension::default();
+    for i in 0..60 {
+        bus.speed = 5. - (i + 1) as f32 / 30.;
+        springs.advance(bus.speed + 1. / 30., &bus, 2., 1. / 120.);
+    }
+    assert!(springs.pose.y < -0.004);
+    let mut m = Mesh::default();
+    springs.render(&mut m, &bus, Appearance::default());
+    let (f, r) = springs.frames(&bus);
+    assert!(
+        f.transform_point3(Vec3::Z * drive::HITCH)
+            .distance(r.transform_point3(Vec3::ZERO))
+            < 0.0001
+    );
+    let wheel = |m: &Mesh| {
+        m.vertices
+            .iter()
+            .map(|v| v.position[1])
+            .fold(f32::INFINITY, f32::min)
+    };
+    assert_eq!(wheel(&m), wheel(&image(&bus, false, false)));
+    bus.speed = 0.;
+    for _ in 0..360 {
+        springs.advance(0., &bus, 2., 1. / 120.);
+    }
+    assert!(springs.pose.length() < 0.0001 && springs.trailer.length() < 0.0001);
 }

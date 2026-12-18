@@ -23,6 +23,7 @@ const MANIFEST: &str = "bus/modell.json";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rig {
+    suspension: Option<Springs>,
     eye: Vec3,
     dimensions: Dimensions,
     parts: Vec<Part>,
@@ -56,6 +57,8 @@ struct Display {
 struct Part {
     mesh: Model,
     fine: Option<Model>,
+    #[serde(default)]
+    unsprung: bool,
     mount: Mount,
     view: View,
     #[serde(default)]
@@ -143,20 +146,106 @@ pub fn draw(m: &mut Mesh, bus: &Bus, door: f32, cockpit: bool, brake: bool, trav
         .draw(m, bus, door, cockpit, brake, travel);
 }
 
-pub fn draw_fine(m: &mut Mesh, bus: &Bus, cockpit: bool) {
-    let rig = rig().expect("Busmodell vor der Fahrt prüfen");
-    let front = frame(bus.pos, bus.heading);
-    let rear = frame(bus.joint(), bus.rear_heading);
-    for part in &rig.parts {
-        if let Some(model) = &part.fine
-            && (part.view == View::Both || (part.view == View::Cockpit) == cockpit)
-        {
-            model.place(
-                m,
-                rig.dimensions.mount(part.mount, front, rear) * Mat4::from_translation(part.offset),
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Springs {
+    frequency: f32,
+    damping: f32,
+    pitch: f32,
+    roll: f32,
+    travel: f32,
+    wavelength: f32,
+    camera: f32,
+}
+
+/// Hub, Nicken und Wanken. Die Reifen und die Fahrphysik bleiben in der Kartenebene.
+#[derive(Clone, Copy, Default)]
+pub struct Suspension {
+    pose: Vec3,
+    velocity: Vec3,
+    trailer: Vec3,
+    trailer_velocity: Vec3,
+}
+
+impl Suspension {
+    pub fn advance(&mut self, old_speed: f32, bus: &Bus, distance: f32, dt: f32) {
+        let Some(s) = &rig().expect("geprüftes Fahrzeug").suspension else {
+            return;
+        };
+        if dt <= 0. {
+            return;
+        }
+        let accel = ((bus.speed - old_speed) / dt).clamp(-6., 4.);
+        let lateral = bus.speed.powi(2) * bus.steer_angle().tan() / drive::WHEELBASE;
+        let omega = std::f32::consts::TAU * s.frequency;
+        // Beide Wagen überfahren dieselben Unebenheiten zeitversetzt.
+        let road = |x: f32| {
+            let phase = x * std::f32::consts::TAU / s.wavelength;
+            (phase.sin() + 0.42 * (phase * 2.37).sin()) * s.travel * (bus.speed.abs() * 0.5).min(1.)
+        };
+        let n = (dt * 120.).ceil().max(1.) as u32;
+        let h = dt / n as f32;
+        for i in 1..=n {
+            let x = distance - bus.speed * (dt - h * i as f32);
+            let (a, b, c) = (
+                road(x),
+                road(x - drive::WHEELBASE),
+                road(x - drive::HITCH - drive::DRAWBAR),
             );
+            let target = Vec3::new(
+                (a + b) * 0.5,
+                s.pitch * accel + (a - b) / drive::WHEELBASE,
+                s.roll * lateral,
+            );
+            let step = |pose: &mut Vec3, velocity: &mut Vec3, goal: Vec3| {
+                *velocity +=
+                    ((goal - *pose) * omega * omega - 2. * s.damping * omega * *velocity) * h;
+                *pose += *velocity * h;
+            };
+            step(&mut self.pose, &mut self.velocity, target);
+            let rear = Vec3::new(
+                c,
+                (self.pose.x - self.pose.y * (drive::HITCH - drive::WHEELBASE * 0.5) - c)
+                    / drive::DRAWBAR,
+                self.pose.z,
+            );
+            step(&mut self.trailer, &mut self.trailer_velocity, rear);
         }
     }
+    fn front(self, amount: f32) -> Mat4 {
+        let pivot = Vec3::Z * (drive::WHEELBASE * 0.5);
+        Mat4::from_translation(pivot + Vec3::Y * self.pose.x * amount)
+            * Mat4::from_rotation_x(self.pose.y * amount)
+            * Mat4::from_rotation_z(self.pose.z * amount)
+            * Mat4::from_translation(-pivot)
+    }
+    fn frames(self, bus: &Bus) -> (Mat4, Mat4) {
+        let front = frame(bus.pos, bus.heading) * self.front(1.);
+        let joint = front.transform_point3(Vec3::Z * drive::HITCH);
+        let rear = Mat4::from_translation(joint)
+            * Mat4::from_rotation_y(-bus.rear_heading)
+            * Mat4::from_rotation_x(self.trailer.y)
+            * Mat4::from_rotation_z(self.trailer.z);
+        (front, rear)
+    }
+    pub fn camera(self, bus: &Bus) -> Vec3 {
+        let rig = rig().expect("geprüftes Fahrzeug");
+        let amount = rig.suspension.as_ref().map_or(0., |s| s.camera);
+        (frame(bus.pos, bus.heading) * self.front(amount)).transform_point3(rig.eye)
+    }
+    pub fn render(self, m: &mut Mesh, bus: &Bus, state: Appearance) {
+        rig()
+            .expect("geprüftes Fahrzeug")
+            .render(m, bus, state, self);
+    }
+}
+#[derive(Default)]
+pub struct Appearance {
+    pub door: f32,
+    pub cockpit: bool,
+    pub brake: bool,
+    pub travel: f32,
+    pub fine: bool,
 }
 
 impl Rig {
@@ -176,8 +265,28 @@ impl Rig {
     }
 
     fn draw(&self, m: &mut Mesh, bus: &Bus, door: f32, cockpit: bool, brake: bool, travel: f32) {
-        let front = frame(bus.pos, bus.heading);
-        let rear = frame(bus.joint(), bus.rear_heading);
+        self.render(
+            m,
+            bus,
+            Appearance {
+                door,
+                cockpit,
+                brake,
+                travel,
+                fine: false,
+            },
+            Suspension::default(),
+        );
+    }
+    fn render(&self, m: &mut Mesh, bus: &Bus, state: Appearance, suspension: Suspension) {
+        let Appearance {
+            door,
+            cockpit,
+            brake,
+            travel,
+            fine,
+        } = state;
+        let (front, rear) = suspension.frames(bus);
         let door = door.clamp(0., 1.);
         let kph = bus.speed.abs() * 3.6;
         let steer_angle = bus.steer_angle();
@@ -200,8 +309,16 @@ impl Rig {
                     continue;
                 }
             }
-            let mut transform = self.dimensions.mount(part.mount, front, rear)
-                * Mat4::from_translation(part.offset);
+            let (body, tail) = if part.unsprung {
+                (
+                    frame(bus.pos, bus.heading),
+                    frame(bus.joint(), bus.rear_heading),
+                )
+            } else {
+                (front, rear)
+            };
+            let mut transform =
+                self.dimensions.mount(part.mount, body, tail) * Mat4::from_translation(part.offset);
             for rotation in &part.rotations {
                 let value = match rotation.input {
                     Input::Door => door,
@@ -214,6 +331,9 @@ impl Rig {
                 transform *= Mat4::from_axis_angle(rotation.axis, angle);
             }
             part.mesh.place(m, transform);
+            if fine && let Some(detail) = &part.fine {
+                detail.place(m, transform);
+            }
         }
         if cockpit {
             self.speed_display.draw(m, front, kph);

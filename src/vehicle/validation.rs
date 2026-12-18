@@ -5,6 +5,18 @@ use anyhow::{Result, ensure};
 
 impl Rig {
     pub(super) fn validate(&self) -> Result<()> {
+        if let Some(s) = &self.suspension {
+            ensure!(
+                (0.2..=4.).contains(&s.frequency)
+                    && (0.1..=1.).contains(&s.damping)
+                    && s.wavelength > 0.
+                    && (0.0..=1.).contains(&s.camera)
+                    && (0.0..=0.05).contains(&s.travel)
+                    && s.pitch.abs() <= 0.01
+                    && s.roll.abs() <= 0.02,
+                "Ungültige Federung"
+            );
+        }
         let d = &self.dimensions;
         for (name, value, expected) in [
             ("Vorderer Überhang", d.front_overhang, drive::FRONT_OVERHANG),

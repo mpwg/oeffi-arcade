@@ -50,6 +50,7 @@ use winit::{
 struct Play {
     route: Route,
     game: Game,
+    suspension: vehicle::Suspension,
     traffic: oeffi_arcade::life::Traffic,
     stories: Stories,
     keys: Controls,
@@ -77,6 +78,7 @@ impl Play {
             stories: Stories::new(&route, &game, 0),
             route,
             game,
+            suspension: Default::default(),
             traffic: Default::default(),
             keys: Controls::default(),
             #[cfg(any(target_os = "android", test))]
@@ -109,7 +111,10 @@ impl Play {
         self.throttle = input.throttle;
         self.traffic.step(&self.route, &self.game.bus, dt);
         let traffic = self.traffic.obstacles(&self.route);
+        let previous_speed = self.game.bus.speed;
         self.game.step(&self.route, dt, input, &traffic);
+        self.suspension
+            .advance(previous_speed, &self.game.bus, self.game.wheel_travel, dt);
         self.stories.step(&self.route, &self.game, self.time);
         self.brake |= self.game.assisted_braking();
     }
@@ -125,6 +130,7 @@ impl Play {
             #[cfg(any(target_os = "android", test))]
             self.cancel_touches();
             self.time = 0.;
+            self.suspension = Default::default();
             self.traffic = Default::default();
             self.stories.restart(&self.route, &self.game);
             self.brake = false;
@@ -134,7 +140,7 @@ impl Play {
         let bus = &self.game.bus;
         let look = self.keys.look;
         if self.keys.cockpit {
-            let eye = vehicle::eye(bus);
+            let eye = self.suspension.camera(bus);
             View {
                 eye,
                 target: eye + xyz(forward(bus.heading + look.x), (-0.2 - look.y).tan()),
@@ -161,18 +167,18 @@ impl Play {
     fn draw(&self, gfx: &mut Renderer, output: &wgpu::TextureView) -> wgpu::CommandEncoder {
         let mut objects = std::mem::take(&mut gfx.frame_mesh);
         objects.vertices.clear();
-        vehicle::draw(
+        self.suspension.render(
             &mut objects,
             &self.game.bus,
-            self.game.door,
-            self.keys.cockpit,
-            self.brake,
-            self.game.wheel_travel,
+            vehicle::Appearance {
+                door: self.game.door,
+                cockpit: self.keys.cockpit,
+                brake: self.brake,
+                travel: self.game.wheel_travel,
+                fine: gfx.effects.models,
+            },
         );
         let view = self.viewpoint();
-        if gfx.effects.models {
-            vehicle::draw_fine(&mut objects, &self.game.bus, self.keys.cockpit);
-        }
         if gfx.effects.particles {
             gfx.particles(&mut objects, view.eye, &self.game.bus, self.time);
         }

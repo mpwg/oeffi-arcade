@@ -52,3 +52,5 @@ Die Mitwirkenden an Öffi Arcade haben die folgenden Ergänzungen für dieses Sp
 
 - `bus/lamellen.mesh` und `bus/wischer.mesh` sind eigene Dreieckslisten für Kühlgitter, Befestigungen, Positionsleuchten und Scheibenwischer. `bus/modell.json` ordnet sie dem Nachläufer und dem Fahrerplatz zu.
 - `material/blatt.mesh` ist ein eigenes beidseitiges Blattmodell. `material/licht.json` enthält die Bewegung von Laub und Baumkronen im Wind und am Bus sowie eine eigene Lichtstimmung für Ultra, zusätzliche Reliefstärken und die optische Fenstertiefe. Der Shader nutzt dafür die vorhandenen, unveränderten Materialkarten.
+- Die Mitwirkenden haben in `bus/modell.json` die Federung des Aufbaus und die ungefederten Radbaugruppen für die Fahranimation festgelegt (AGPL-3.0-or-later).
+- `bus/vorderwagen-kontakt.mesh` und `bus/nachlaeufer-kontakt.mesh` enthalten die aus den gleichnamigen eigenen Wagenmodellen herausgelösten Bodenschatten. Die Mitwirkenden von Öffi Arcade haben die vorhandenen Dreiecke für die ungefederte Darstellung getrennt (AGPL-3.0-or-later).

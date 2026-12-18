@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 struct Camera {
+    // sun.w aktiviert die Kontaktflächen unabhängig von der Schattenkarte.
     vp:mat4x4f, inv:mat4x4f, light:mat4x4f, eye:vec4f, sun:vec4f,
     stop:vec4f, zone:vec4f, prev:mat4x4f, screen:vec4f, options:vec4f,
     daylight:vec4f, ground:vec4f, sky:vec4f, asphalt:vec4f, granite:vec4f,
@@ -166,7 +167,7 @@ fn surface(i:Pixel)->vec4f {
     let uv=tile_uv(i.pos.xz,mat);
     let du=tile_uv(dpdx(i.pos.xz),mat);
     let dv=tile_uv(dpdy(i.pos.xz),mat);
-    if mat==14u && cam.options.z==0. {discard;}
+    if mat==14u && cam.sun.w==0. {discard;}
     let base=unpack4x8unorm(i.color).bgr;
     var c=base;
     let p=i.pos;
@@ -334,7 +335,7 @@ fn mobile_sky_color(height:f32)->vec3f {
         let leaves=textureSampleGrad(atlas,tiles,i.uv,7,d_uv_x,d_uv_y);
         if leaves.a<.49 {discard;}
         color*=leaves.rgb;
-    } else if mat==14u && cam.options.z==0. {
+    } else if mat==14u && cam.sun.w==0. {
         discard;
     }
 

@@ -436,7 +436,9 @@ impl Options<'_> {
             let (label, value) = match field {
                 Field::Shadow => (
                     "Schatten",
-                    if fx.shadow == 0 {
+                    if fx.shadow == 0 && fx.contact_shadows {
+                        "Kontaktschatten".into()
+                    } else if fx.shadow == 0 {
                         "Aus".into()
                     } else {
                         format!("{} × {} px", fx.shadow, fx.shadow)
@@ -448,6 +450,13 @@ impl Options<'_> {
                         .map_or_else(|| "Aus".into(), |[w, h]| format!("{w} × {h} px")),
                 ),
                 Field::Edges => ("Kantenglättung", edge_status(m, fx.samples).to_owned()),
+                Field::Range
+                    if cfg!(target_os = "android")
+                        && m.quality() == Quality::Tablet
+                        && d.distance.is_none() =>
+                {
+                    ("Sichtweite", "Auto · 240–400 m".into())
+                }
                 Field::Range => ("Sichtweite", format!("{} m", fx.distance)),
             };
             let y = 145. + 86. * field as usize as f32;

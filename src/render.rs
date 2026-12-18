@@ -2,6 +2,10 @@
 mod materials;
 mod passes;
 mod quality;
+#[cfg(any(test, target_os = "android"))]
+mod tablet;
+#[cfg(target_os = "android")]
+pub use tablet::TabletBudget;
 mod targets;
 #[cfg(all(feature = "dlss", target_os = "linux", target_arch = "x86_64"))]
 mod upscale;
@@ -546,6 +550,12 @@ impl Renderer {
         }
     }
 
+    // Projektion und Nebel lesen den Wert pro Bild. Kein Umbau der Renderziele.
+    #[cfg(target_os = "android")]
+    pub fn set_view_distance(&mut self, metres: u32) {
+        self.effects.distance = metres;
+    }
+
     pub fn rescale(&mut self, factor: f32) {
         self.scale_world(factor, false);
     }
@@ -666,7 +676,9 @@ impl Renderer {
         matrix[4..8].copy_from_slice(&render_vp.inverse().to_cols_array_2d());
         matrix[8..12].copy_from_slice(&light.to_cols_array_2d());
         matrix[12] = view.eye.extend(1.).to_array();
-        matrix[13] = sun.extend(0.).to_array();
+        matrix[13] = sun
+            .extend(f32::from(self.effects.contact_shadows))
+            .to_array();
         if let Some((zone, inside)) = marking {
             matrix[14] = [zone.center.x, zone.center.y, zone.forward.x, zone.forward.y];
             matrix[15] = [

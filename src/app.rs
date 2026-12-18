@@ -195,6 +195,8 @@ impl Play {
 struct Screen {
     window: Arc<Window>,
     budget: FrameBudget,
+    #[cfg(target_os = "android")]
+    tablet: render::TabletBudget,
     #[cfg(target_os = "macos")]
     metal: render::MetalBudget,
     applied: Settings,
@@ -267,6 +269,8 @@ impl Screen {
         Ok(Self {
             applied: *options,
             budget: Self::frame_budget(&window),
+            #[cfg(target_os = "android")]
+            tablet: Default::default(),
             #[cfg(target_os = "macos")]
             metal: Default::default(),
             window,
@@ -281,6 +285,16 @@ impl Screen {
 
     fn observe(&mut self, play: &mut Play, elapsed: f32) {
         play.menu.observe(elapsed);
+        #[cfg(target_os = "android")]
+        if self.gfx.quality == Quality::Tablet {
+            if !play.keys.paused
+                && !play.game.finished
+                && play.menu.settings.details.distance.is_none()
+            {
+                self.gfx.set_view_distance(self.tablet.observe(elapsed));
+            }
+            return;
+        }
         if !play.keys.paused
             && !play.game.finished
             && play.menu.settings.scale == Scale::Auto
@@ -328,6 +342,10 @@ impl Screen {
         let next = menu.settings;
         let reconfigure = next.quality != self.applied.quality || next.dlss != self.applied.dlss;
         if reconfigure || next.details != self.applied.details {
+            #[cfg(target_os = "android")]
+            {
+                self.tablet = Default::default();
+            }
             menu.reset_meter();
             self.gfx
                 .apply_graphics(&play.route, menu.quality(), next.dlss, next.details);

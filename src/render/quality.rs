@@ -38,6 +38,7 @@ pub struct Details {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Effects {
     pub shadow: u32,
+    pub contact_shadows: bool,
     /// Teiler der internen Kantenlängen, 0 deaktiviert die Spiegelung.
     pub mirror: u32,
     pub samples: u32,
@@ -53,8 +54,15 @@ impl Effects {
 
 impl Details {
     pub fn resolve(self, q: Quality) -> Effects {
+        self.resolve_for(q, cfg!(target_os = "android"))
+    }
+
+    fn resolve_for(self, q: Quality, android: bool) -> Effects {
         Effects {
+            // Die vorhandenen Kontaktflächen brauchen keinen zweiten Geometriedurchgang.
+            contact_shadows: self.shadows != Some(Shadows::Off),
             shadow: match self.shadows {
+                None if android && q == Quality::Tablet => 0,
                 None => q.shadow(),
                 Some(Shadows::Off) => 0,
                 Some(Shadows::Low) => Quality::Tablet.shadow(),
@@ -184,6 +192,22 @@ mod tests {
         assert_eq!(q.internal([3456, 2234]), [3456, 2234]);
         assert_eq!(q.internal([0, 0]), [1, 1]);
         assert_eq!(Quality::Mittel.internal([2560, 1440]), [1600, 900]);
+    }
+
+    #[test]
+    fn android_tablet_defaults_to_contacts_and_respects_shadow_overrides() {
+        let mut d = Details::default();
+        let contacts = d.resolve_for(Quality::Tablet, true);
+        assert!(contacts.contact_shadows);
+        assert_eq!(contacts.shadow, 0);
+        assert_eq!(d.resolve_for(Quality::Tablet, false).shadow, 768);
+        for q in [Quality::Mittel, Quality::Hoch] {
+            assert_eq!(d.resolve_for(q, true), d.resolve_for(q, false));
+        }
+        d.shadows = Some(Shadows::Off);
+        assert!(!d.resolve_for(Quality::Tablet, true).contact_shadows);
+        d.shadows = Some(Shadows::Low);
+        assert_eq!(d.resolve_for(Quality::Tablet, true).shadow, 768);
     }
 
     #[test]

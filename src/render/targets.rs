@@ -29,7 +29,7 @@ impl Targets {
         p: &Passes,
         uniform: &Buffer,
         sun: &TextureView,
-        settings: Quality,
+        mirror_divisor: u32,
         size: [u32; 2],
         internal: [u32; 2],
     ) -> Self {
@@ -51,8 +51,8 @@ impl Targets {
                 TextureUsages::empty()
             },
         );
-        let small = if settings.reflect() {
-            internal.map(|x| (x / 2).max(1))
+        let small = if mirror_divisor != 0 {
+            internal.map(|x| (x / mirror_divisor).max(1))
         } else {
             [1, 1]
         };

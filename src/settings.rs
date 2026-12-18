@@ -13,6 +13,7 @@ pub struct Settings {
     pub dlss: bool,
     pub scale: Scale,
     pub fps: bool,
+    pub details: crate::render::Details,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -99,6 +100,22 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn older_files_keep_profile_defaults_and_individual_options_survive_reloading() {
+        use crate::render::{Details, Distance, Reflections, Shadows};
+        let mut s: Settings =
+            serde_json::from_str(r#"{"quality":"Hoch","scale":"Fast","fps":true}"#).unwrap();
+        assert_eq!(s.details, Details::default());
+        s.details = Details {
+            shadows: Some(Shadows::Off),
+            reflections: Some(Reflections::Quarter),
+            msaa: Some(true),
+            distance: Some(Distance::M160),
+        };
+        let encoded = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&encoded).unwrap(), s);
+        assert!(serde_json::from_str::<Settings>(r#"{"details":{"distance":0}}"#).is_err());
+    }
 
     #[test]
     fn scales_set_the_initial_resolution() {
@@ -137,6 +154,7 @@ mod tests {
             dlss: true,
             scale: Scale::Balanced,
             fps: true,
+            ..Default::default()
         };
         settings.save_to(&path)?;
         assert_eq!(Settings::load_from(&path), settings);

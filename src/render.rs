@@ -7,7 +7,8 @@ mod upscale;
 #[path = "render/portable.rs"]
 mod upscale;
 use passes::{Passes, attachment, depth};
-pub use quality::{FrameBudget, Quality};
+use quality::Effects;
+pub use quality::{Details, Distance, FrameBudget, Quality, Reflections, Shadows};
 use targets::Targets;
 pub use upscale::Gpu;
 use upscale::Upscaler;
@@ -79,6 +80,7 @@ pub struct Renderer {
     pub format: TextureFormat,
     pub size: [u32; 2],
     pub quality: Quality,
+    effects: Effects,
     adapter: Adapter,
     uniform: Buffer,
     pipes: Passes,
@@ -192,10 +194,10 @@ fn city_buffers(device: &Device, mesh: &Mesh) -> City {
     }
 }
 
-fn shadow_map(device: &Device, quality: Quality) -> TextureView {
+fn shadow_map(device: &Device, size: u32) -> TextureView {
     texture(
         device,
-        [quality.shadow(); 2],
+        [size.max(1); 2],
         DEPTH,
         1,
         TextureUsages::TEXTURE_BINDING,
@@ -211,7 +213,15 @@ impl Renderer {
         size: [u32; 2],
         city: &Mesh,
     ) -> Result<Self> {
-        Self::create(gpu, surface, size, Some(Quality::Hoch), true, |_| city)
+        Self::create(
+            gpu,
+            surface,
+            size,
+            Some(Quality::Hoch),
+            true,
+            Details::default(),
+            |_| city,
+        )
     }
 
     pub fn for_route(
@@ -221,7 +231,9 @@ impl Renderer {
         route: &Route,
         quality: Option<Quality>,
     ) -> Result<Self> {
-        Self::create(gpu, surface, size, quality, true, |q| city_mesh(route, q))
+        Self::create(gpu, surface, size, quality, true, Details::default(), |q| {
+            city_mesh(route, q)
+        })
     }
 
     pub fn for_window(
@@ -231,8 +243,9 @@ impl Renderer {
         route: &Route,
         quality: Option<Quality>,
         dlss: bool,
+        details: Details,
     ) -> Result<Self> {
-        Self::create(gpu, Some(surface), size, quality, dlss, |q| {
+        Self::create(gpu, Some(surface), size, quality, dlss, details, |q| {
             city_mesh(route, q)
         })
     }
@@ -243,6 +256,7 @@ impl Renderer {
         size: [u32; 2],
         quality: Option<Quality>,
         dlss: bool,
+        details: Details,
         make_city: impl FnOnce(Quality) -> T,
     ) -> Result<Self> {
         let adapter = pollster::block_on(gpu.instance.request_adapter(&RequestAdapterOptions {
@@ -271,16 +285,17 @@ impl Renderer {
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let sun = shadow_map(&device, quality);
+        let effects = details.resolve(quality);
+        let sun = shadow_map(&device, effects.shadow);
         let resolution = up.resolution();
         let active = resolution.is_some();
-        let pipes = Passes::new(&device, format, quality, &uniform, active);
+        let pipes = Passes::new(&device, format, quality, effects, &uniform, active);
         let targets = Targets::new(
             &device,
             &pipes,
             &uniform,
             &sun,
-            quality,
+            effects.mirror,
             size,
             resolution.unwrap_or_else(|| quality.internal(size)),
         );
@@ -304,6 +319,7 @@ impl Renderer {
             format,
             size,
             quality,
+            effects,
             adapter,
             uniform,
             pipes,
@@ -333,7 +349,13 @@ impl Renderer {
         self.targets.internal
     }
 
-    pub fn apply_graphics(&mut self, route: &Route, quality: Quality, dlss: bool) {
+    pub fn apply_graphics(
+        &mut self,
+        route: &Route,
+        quality: Quality,
+        dlss: bool,
+        details: Details,
+    ) {
         if (quality == Quality::Tablet) != (self.quality == Quality::Tablet) {
             // Ein Renderer gehört zu einer Strecke. Hoch und Mittel teilen
             // sich die Geometrie, nur Tablet hat eigene Stadtblöcke.
@@ -347,14 +369,14 @@ impl Renderer {
                 }
             }
         }
-        self.configure(self.size, quality, dlss);
+        self.configure(self.size, quality, dlss, details.resolve(quality));
     }
 
     pub fn resize(&mut self, size: [u32; 2]) {
-        self.configure(size, self.quality, self.dlss_requested);
+        self.configure(size, self.quality, self.dlss_requested, self.effects);
     }
 
-    fn configure(&mut self, size: [u32; 2], quality: Quality, dlss: bool) {
+    fn configure(&mut self, size: [u32; 2], quality: Quality, dlss: bool, effects: Effects) {
         let resized = self.size != size;
         let profile_changed = self.quality != quality;
         let requested = quality == Quality::Hoch && dlss;
@@ -364,19 +386,41 @@ impl Renderer {
             self.up
                 .configure(&self.device, &self.queue, size, requested);
         }
-        if profile_changed {
-            self.quality = quality;
-            self.sun = shadow_map(&self.device, quality);
+        let before = std::mem::replace(&mut self.effects, effects);
+        self.quality = quality;
+        if before.shadow != effects.shadow {
+            self.sun = shadow_map(&self.device, effects.shadow);
         }
         let resolution = self.up.resolution();
         let active = resolution.is_some();
-        if profile_changed || self.pipes.moving.is_some() != active {
-            self.pipes = Passes::new(&self.device, self.format, quality, &self.uniform, active);
-        } else if !resized {
-            return;
+        let temporal_changed = self.pipes.moving.is_some() != active;
+        let rebuild_pipes = profile_changed
+            || temporal_changed
+            || (!active && before.samples != effects.samples)
+            || (before.mirror == 0) != (effects.mirror == 0);
+        if rebuild_pipes {
+            self.pipes = Passes::new(
+                &self.device,
+                self.format,
+                quality,
+                effects,
+                &self.uniform,
+                active,
+            );
         }
-        self.previous = None;
-        self.rebuild_targets(resolution.unwrap_or_else(|| quality.internal(size)));
+        if resized || rebuild_pipes || before != effects {
+            self.previous = None;
+        }
+        // Sichtweite und Schattenfilter stecken in den Kameradaten. Bei
+        // Detailänderungen die dynamisch gewählte Auflösung beibehalten.
+        if resized || profile_changed || temporal_changed {
+            self.rebuild_targets(resolution.unwrap_or_else(|| quality.internal(size)));
+        } else if rebuild_pipes
+            || before.shadow != effects.shadow
+            || before.mirror != effects.mirror
+        {
+            self.rebuild_targets(self.targets.internal);
+        }
     }
 
     pub fn rescale(&mut self, factor: f32) {
@@ -398,7 +442,7 @@ impl Renderer {
             &self.pipes,
             &self.uniform,
             &self.sun,
-            self.quality,
+            self.effects.mirror,
             self.size,
             internal,
         );
@@ -438,7 +482,7 @@ impl Renderer {
         let [w, h] = self.targets.internal.map(|x| x as f32);
         let jitter = self.up.jitter(self.frame, self.targets.internal);
         self.frame = self.frame.wrapping_add(1);
-        let vp = Mat4::perspective_rh(view.fov, w / h, 0.12, 400.)
+        let vp = Mat4::perspective_rh(view.fov, w / h, 0.12, self.effects.distance as f32)
             * Mat4::look_at_rh(view.eye, view.target, Vec3::Y);
         let axis = (view.target - view.eye).normalize();
         let reset = self
@@ -454,15 +498,11 @@ impl Renderer {
         let render_vp = Mat4::from_translation(shift) * vp;
         let sun = Vec3::new(0.189, 0.54, 0.85).normalize();
         let focus = view.target.with_y(0.) + Vec3::new(axis.x, 0., axis.z) * 13.;
-        let radius = if self.quality == Quality::Tablet {
-            39.
-        } else {
-            66.
-        };
+        let radius = if self.effects.shadow <= 768 { 39. } else { 66. };
         let light = Mat4::orthographic_rh(-radius, radius, -radius, radius, 1., 250.)
             * Mat4::look_at_rh(focus + sun * 116., focus, Vec3::Y);
         // Das Schattenraster bei langsamer Fahrt an festen Weltpixeln ausrichten.
-        let unit = 2. / self.quality.shadow() as f32;
+        let unit = 2. / self.effects.shadow.max(1) as f32;
         let offset = (light.w_axis.truncate() / unit).round() * unit - light.w_axis.truncate();
         let light = Mat4::from_translation(offset.with_z(0.)) * light;
         let mut matrix = SceneUniform::default();
@@ -483,15 +523,19 @@ impl Renderer {
         matrix[16..20].copy_from_slice(&last.to_cols_array_2d());
         matrix[20] = [w, h, jitter[0], jitter[1]];
         matrix[21] = [
-            f32::from(self.quality.reflect()),
-            f32::from(self.quality == Quality::Tablet),
-            unit / 2.,
-            0.,
+            f32::from(self.effects.mirror != 0),
+            f32::from(self.effects.shadow <= 768),
+            if self.effects.shadow == 0 {
+                0.
+            } else {
+                unit / 2.
+            },
+            self.effects.distance as f32,
         ];
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&matrix));
         let t = &self.targets;
-        {
+        if self.effects.shadow != 0 {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Sonne"),
                 depth_stencil_attachment: depth(&self.sun, true),
@@ -574,7 +618,7 @@ impl Renderer {
         // Bei einem DLSS-Fehler zeigt dieses Bild direkt die HDR-Szene.
         // Ab dem nächsten Bild wieder die normale Auflösung und MSAA verwenden.
         if t.temporal.is_some() && stable.is_none() {
-            self.configure(self.size, self.quality, self.dlss_requested);
+            self.configure(self.size, self.quality, self.dlss_requested, self.effects);
         }
         encoder
     }
@@ -633,6 +677,150 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distant_signs_fade_to_the_sky_before_the_far_plane() {
+        let mut scene = Mesh::default();
+        scene.cuboid(
+            Vec3::new(0., 2., -79.95),
+            Vec3::new(20., 20., 0.01),
+            0.,
+            0x01ff0000,
+        );
+        let mut gfx = Renderer::new(&instance(), None, [320, 180], &scene).unwrap();
+        let route = Route::vienna();
+        let mut center = |distance| {
+            gfx.apply_graphics(
+                &route,
+                Quality::Hoch,
+                false,
+                Details {
+                    distance: Some(distance),
+                    ..Default::default()
+                },
+            );
+            let image = gfx.canvas();
+            let view = View {
+                eye: Vec3::Y * 2.,
+                target: Vec3::Y * 2. - Vec3::Z,
+                fov: 1.,
+            };
+            let enc = gfx.draw(
+                &image.create_view(&Default::default()),
+                view,
+                &Mesh::default(),
+                None,
+            );
+            let bytes = read_frame(&gfx, enc, &image, "sichtweite");
+            let i = (90 * 320 + 160) * 4;
+            (bytes[i], bytes[i + 2])
+        };
+        let (r, b) = center(Distance::M400);
+        assert!(r > b.saturating_add(100));
+        let (r, b) = center(Distance::M80);
+        assert!(r.abs_diff(b) < 45, "Harte Fernkante {r} / {b}");
+    }
+
+    #[test]
+    fn disabled_shadows_leave_a_sunlit_front_bright() {
+        let mut scene = Mesh::default();
+        scene.cuboid(Vec3::ZERO, Vec3::new(8., 8., 0.1), 0., 0x999999);
+        let mut gfx = Renderer::new(&instance(), None, [320, 180], &scene).unwrap();
+        gfx.apply_graphics(
+            &Route::vienna(),
+            Quality::Hoch,
+            false,
+            Details {
+                shadows: Some(Shadows::Off),
+                ..Default::default()
+            },
+        );
+        let image = gfx.canvas();
+        let view = View {
+            eye: Vec3::Z * 4.,
+            target: Vec3::ZERO,
+            fov: 1.,
+        };
+        let enc = gfx.draw(
+            &image.create_view(&Default::default()),
+            view,
+            &Mesh::default(),
+            None,
+        );
+        let bytes = read_frame(&gfx, enc, &image, "sonne");
+        let red = bytes[(90 * 320 + 160) * 4];
+        assert!(
+            red > 180,
+            "Fassade bei abgeschalteten Schatten zu dunkel ({red})"
+        );
+    }
+    #[test]
+    fn individual_effects_change_the_rendered_picture_without_reloading_the_city() {
+        let play = crate::Play::new(false, true);
+        let route = &play.route;
+        let mut gfx =
+            Renderer::for_route(&instance(), None, [960, 540], route, Some(Quality::Hoch)).unwrap();
+        let image = gfx.canvas();
+        let output = image.create_view(&Default::default());
+        let draw = |gfx: &mut Renderer| {
+            let encoder = play.draw(gfx, &output);
+            read_frame(gfx, encoder, &image, "effekte")
+        };
+        let original = draw(&mut gfx);
+        let city = gfx.city.vertices.clone();
+        for d in [
+            Details {
+                shadows: Some(Shadows::Off),
+                ..Details::default()
+            },
+            Details {
+                reflections: Some(Reflections::Off),
+                ..Details::default()
+            },
+            Details {
+                msaa: Some(false),
+                ..Details::default()
+            },
+            Details {
+                distance: Some(Distance::M80),
+                ..Details::default()
+            },
+        ] {
+            gfx.apply_graphics(route, Quality::Hoch, false, d);
+            let fx = d.resolve(Quality::Hoch);
+            assert_eq!(gfx.sun.texture().width(), fx.shadow.max(1));
+            assert_eq!(gfx.pipes.mirror.is_some(), fx.mirror > 0);
+            assert_eq!(gfx.pipes.samples, fx.samples);
+            assert_eq!(gfx.city.vertices, city);
+            let pixels = draw(&mut gfx);
+            let changed = original
+                .iter()
+                .zip(pixels)
+                .filter(|(a, b)| a.abs_diff(*b) > 10)
+                .count();
+            assert!(
+                changed > 800,
+                "Kein sichtbarer Unterschied bei {d:?} ({changed})"
+            );
+        }
+        gfx.apply_graphics(route, Quality::Hoch, false, Details::default());
+        assert!(original == draw(&mut gfx));
+        let d = Details {
+            shadows: Some(Shadows::High),
+            reflections: Some(Reflections::Quarter),
+            msaa: Some(true),
+            distance: Some(Distance::M160),
+        };
+        gfx.apply_graphics(route, Quality::Tablet, false, d);
+        gfx.resize([1280, 720]);
+        assert_eq!(gfx.targets.mirror.texture().width(), 240);
+        assert_eq!(gfx.pipes.samples, 4);
+        assert_eq!(gfx.sun.texture().width(), 2048);
+        assert_eq!(gfx.effects.distance, 160);
+        let out = gfx.canvas().create_view(&Default::default());
+        let cmd = play.draw(&mut gfx, &out);
+        gfx.queue.submit([cmd.finish()]);
+        gfx.device.poll(PollType::wait_indefinitely()).unwrap();
+    }
 
     #[test]
     fn changing_profiles_rebuilds_the_city_and_renders_to_the_same_texture() {
@@ -654,13 +842,13 @@ mod tests {
         let full = gfx.city.count;
         let detailed_vertices = gfx.city.vertices.clone();
         let initial = draw(&mut gfx);
-        gfx.apply_graphics(&play.route, Quality::Mittel, false);
+        gfx.apply_graphics(&play.route, Quality::Mittel, false, Details::default());
         assert_eq!(gfx.internal_size(), [704, 396]);
         assert_eq!(gfx.city.count, full);
         assert_eq!(gfx.sun.texture().width(), 1280);
         assert!(draw(&mut gfx) != initial);
 
-        gfx.apply_graphics(&play.route, Quality::Tablet, false);
+        gfx.apply_graphics(&play.route, Quality::Tablet, false, Details::default());
         assert_eq!(gfx.internal_size(), [600, 338]);
         assert!(gfx.city.count < full / 2);
         assert_eq!(gfx.sun.texture().width(), 768);
@@ -669,7 +857,7 @@ mod tests {
         gfx.resize([640, 360]);
         assert_eq!(gfx.internal_size(), [480, 270]);
         gfx.resize([800, 450]);
-        gfx.apply_graphics(&play.route, Quality::Hoch, false);
+        gfx.apply_graphics(&play.route, Quality::Hoch, false, Details::default());
         assert_eq!(gfx.internal_size(), [800, 450]);
         assert_eq!(gfx.city.count, full);
         assert_eq!(gfx.sun.texture().width(), 2048);
@@ -692,7 +880,7 @@ mod tests {
         gfx.rescale(0.7);
         assert!(!gfx.dlss_available());
         for requested in [false, true, false] {
-            gfx.apply_graphics(&route, Quality::Hoch, requested);
+            gfx.apply_graphics(&route, Quality::Hoch, requested, Details::default());
             assert!(!gfx.dlss_active());
             assert_eq!(gfx.internal_size(), [560, 315]);
         }
@@ -739,6 +927,7 @@ mod tests {
             [1280, 720],
             Some(Quality::Hoch),
             false,
+            Details::default(),
             |_| crate::world::city(&play.route),
         )
         .unwrap();
@@ -752,7 +941,7 @@ mod tests {
         assert!(!gfx.dlss_active());
         gfx.resize([960, 540]);
         assert!(!gfx.dlss_active());
-        gfx.apply_graphics(&play.route, Quality::Hoch, true);
+        gfx.apply_graphics(&play.route, Quality::Hoch, true, Details::default());
         draw(&mut gfx);
         assert!(gfx.dlss_active());
         assert!(gfx.internal_size()[0] < 960);
@@ -763,14 +952,14 @@ mod tests {
         gfx.resize([1280, 720]);
         draw(&mut gfx);
         assert!(gfx.dlss_active());
-        gfx.apply_graphics(&play.route, Quality::Mittel, true);
+        gfx.apply_graphics(&play.route, Quality::Mittel, true, Details::default());
         assert!(gfx.dlss_available());
         assert!(!gfx.dlss_active());
         draw(&mut gfx);
-        gfx.apply_graphics(&play.route, Quality::Hoch, true);
+        gfx.apply_graphics(&play.route, Quality::Hoch, true, Details::default());
         draw(&mut gfx);
         assert!(gfx.dlss_active());
-        gfx.apply_graphics(&play.route, Quality::Hoch, false);
+        gfx.apply_graphics(&play.route, Quality::Hoch, false, Details::default());
         gfx.resize([960, 540]);
         draw(&mut gfx);
         assert!(!gfx.dlss_active());

@@ -1,5 +1,86 @@
 use wgpu::DeviceType;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Shadows {
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Reflections {
+    Off,
+    Quarter,
+    Half,
+    Full,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Distance {
+    M80,
+    M160,
+    M240,
+    M400,
+}
+
+/// Ein fehlender Wert folgt auch beim Schnellwechsel dem aktuellen Profil.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Details {
+    pub shadows: Option<Shadows>,
+    pub reflections: Option<Reflections>,
+    pub msaa: Option<bool>,
+    pub distance: Option<Distance>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Effects {
+    pub shadow: u32,
+    /// Teiler der internen Kantenlängen, 0 deaktiviert die Spiegelung.
+    pub mirror: u32,
+    pub samples: u32,
+    pub distance: u32,
+}
+
+impl Details {
+    pub fn resolve(self, q: Quality) -> Effects {
+        Effects {
+            shadow: match self.shadows {
+                None => q.shadow(),
+                Some(Shadows::Off) => 0,
+                Some(Shadows::Low) => 768,
+                Some(Shadows::Medium) => 1280,
+                Some(Shadows::High) => 2048,
+            },
+            mirror: match self.reflections {
+                None => {
+                    if q.reflect() {
+                        2
+                    } else {
+                        0
+                    }
+                }
+                Some(Reflections::Off) => 0,
+                Some(Reflections::Quarter) => 4,
+                Some(Reflections::Half) => 2,
+                Some(Reflections::Full) => 1,
+            },
+            samples: match self.msaa {
+                None => q.samples(),
+                Some(true) => 4,
+                Some(false) => 1,
+            },
+            distance: match self.distance {
+                Some(Distance::M80) => 80,
+                Some(Distance::M160) => 160,
+                Some(Distance::M240) => 240,
+                None | Some(Distance::M400) => 400,
+            },
+        }
+    }
+}
+
 /// Mit VSync lässt sich die ungenutzte GPU-Zeit nicht aus dem Bildabstand ablesen.
 /// Daher bis zur nächsten Größenänderung nur absenken, nie hin- und herschalten.
 pub struct FrameBudget {
@@ -85,6 +166,43 @@ impl Quality {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn overrides_affect_only_the_selected_options_in_every_profile() {
+        let mut d = Details::default();
+        for q in [Quality::Tablet, Quality::Mittel, Quality::Hoch] {
+            let fx = d.resolve(q);
+            assert_eq!(fx.samples, q.samples());
+            assert_eq!(fx.shadow, q.shadow());
+            assert_eq!(fx.mirror > 0, q.reflect());
+            assert_eq!(fx.distance, 400);
+        }
+        d.shadows = Some(Shadows::High);
+        d.distance = Some(Distance::M80);
+        let tablet = d.resolve(Quality::Tablet);
+        assert_eq!(
+            (
+                tablet.samples,
+                tablet.shadow,
+                tablet.mirror,
+                tablet.distance
+            ),
+            (1, 2048, 0, 80)
+        );
+        d.msaa = Some(false);
+        d.reflections = Some(Reflections::Quarter);
+        d.shadows = None;
+        let medium = d.resolve(Quality::Mittel);
+        assert_eq!(
+            (
+                medium.samples,
+                medium.shadow,
+                medium.mirror,
+                medium.distance
+            ),
+            (1, 1280, 4, 80)
+        );
+        assert_eq!(d.resolve(Quality::Hoch).samples, 1);
+    }
     #[test]
     fn normal_vsync_or_rare_stalls_keep_the_initial_resolution() {
         for hz in [30, 50, 60, 120] {

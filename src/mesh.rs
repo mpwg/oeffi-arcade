@@ -7,6 +7,7 @@ pub const ASPHALT: u32 = 2 << 24;
 pub const PAVING: u32 = 3 << 24;
 pub const GLASS: u32 = 4 << 24;
 pub const STUCCO: u32 = 5 << 24;
+const VEHICLE_SHADOW: u32 = 14 << 24;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -113,7 +114,13 @@ impl Mesh {
         let x = xyz(f.perp(), 0.) * (width * 0.5);
         let z = xyz(f, 0.) * (length * 0.5);
         let c = center.with_y(0.018);
-        self.quad(c - x - z, c + x - z, c + x + z, c - x + z, 0x28272a);
+        self.quad(
+            c - x - z,
+            c + x - z,
+            c + x + z,
+            c - x + z,
+            VEHICLE_SHADOW | 0x28272a,
+        );
     }
 
     pub fn text(&mut self, origin: Vec3, right: Vec3, down: Vec3, txt: &str, color: u32) {

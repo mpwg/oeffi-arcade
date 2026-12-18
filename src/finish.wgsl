@@ -47,6 +47,7 @@ fn grade(c:vec3f,uv:vec2f)->vec4f {
             glow+=textureSampleLevel(bright,linear_sampler,uv+offset*step,0.).rgb*weight;
         }
     }
+    if camera[21].z==0. {return grade(rgb+glow*.011,uv);}
     var occ=0.;
     let reach=clamp(240./max(center.a,.5),3.,27.);
     for(var k=0;k<12;k++){

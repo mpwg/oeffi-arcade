@@ -77,10 +77,11 @@ struct Sky { @builtin(position) pos:vec4f, @location(0) ray:vec3f }
     return Sky(p,r.xyz-cam.eye.xyz*r.w);
 }
 @fragment fn sky(s:Sky)->@location(0) vec4f{
-    return vec4f(sky_color(normalize(s.ray)),400.);
+    return vec4f(sky_color(normalize(s.ray)),cam.options.w);
 }
 
 fn light_level(p:vec3f,n:vec3f)->f32{
+    if cam.options.z==0. {return 1.;}
     let proj=cam.light*vec4f(p+n*.058,1.);
     let q=proj.xy*vec2f(.5,-.5)+.5;
     let extent=max(abs(proj.x),abs(proj.y));
@@ -161,11 +162,13 @@ fn glazing(r:vec3f, p:vec3f)->vec3f{
 
 fn surface(i:Pixel)->vec4f {
     let mat=i.color>>24u;
+    if mat==14u && cam.options.z==0. {discard;}
     let base=unpack4x8unorm(i.color).bgr;
     var c=base;
     let p=i.pos;
     let dir=normalize(p-cam.eye.xyz);
     let d=distance(cam.eye.xyz,p);
+    if d>=cam.options.w {discard;}
     let n=select(i.normal,-i.normal,dot(dir,i.normal)>0.);
     let sun=cam.sun.xyz;
     let vis=light_level(p,n);
@@ -266,6 +269,8 @@ fn surface(i:Pixel)->vec4f {
     let forward_light=pow(max(0.,dot(dir,sun)),4.);
     let air=vec3f(.46,.59,.77)+forward_light*vec3f(.69,.39,.165);
     lit=mix(lit,air,haze);
+    let start=.75*cam.options.w;
+    if d>start {lit=mix(lit,sky_color(dir),smoothstep(start,cam.options.w,d));}
     return vec4f(lit,d);
 }
 
@@ -280,7 +285,7 @@ fn velocity(clip:vec4f, previous:vec4f)->vec2f {
     return Temporal(surface(i),velocity(i.clip,i.previous));
 }
 @fragment fn sky_temporal(i:Sky)->Temporal {
-    return Temporal(vec4f(sky_color(normalize(i.ray)),400.),velocity(i.pos,cam.prev*vec4f(i.ray,0.)));
+    return Temporal(vec4f(sky_color(normalize(i.ray)),cam.options.w),velocity(i.pos,cam.prev*vec4f(i.ray,0.)));
 }
 @fragment fn mirror_pixel(i:Pixel)->@location(0) vec4f{
     let mat=i.color>>24u;
@@ -289,5 +294,7 @@ fn velocity(clip:vec4f, previous:vec4f)->vec2f {
     var c=unpack4x8unorm(i.color).bgr;
     if mat==5u { c=house(i.uv,i.pos,c,vec3f(0.,-.1,1.)); }
     let light=.42+.89*abs(dot(cam.sun.xyz,i.normal));
-    return vec4f(c*c*select(light,2.75,mat==1u),1.);
+    let d=distance(cam.eye.xyz,vec3f(i.pos.x,-i.pos.y,i.pos.z));
+    let fade=1.-smoothstep(.75*cam.options.w,cam.options.w,d);
+    return vec4f(c*c*select(light,2.75,mat==1u),1.)*fade;
 }

@@ -184,6 +184,7 @@ impl Screen {
             &play.route,
             options.quality,
             options.dlss,
+            options.details,
         )?;
         options.quality = Some(gfx.quality);
         if !gfx.dlss_active() && options.scale.factor() < 1. {
@@ -226,9 +227,10 @@ impl Screen {
         let menu = &mut play.menu;
         let next = menu.settings;
         let reconfigure = next.quality != self.applied.quality || next.dlss != self.applied.dlss;
-        if reconfigure {
+        if reconfigure || next.details != self.applied.details {
+            menu.reset_meter();
             self.gfx
-                .apply_graphics(&play.route, menu.quality(), next.dlss);
+                .apply_graphics(&play.route, menu.quality(), next.dlss, next.details);
         }
         if resized || reconfigure || next.scale != self.applied.scale {
             self.budget = Self::frame_budget(&self.window);
@@ -557,7 +559,7 @@ fn main() -> Result<()> {
             quality,
         )?;
         if preview {
-            gfx.apply_graphics(&play.route, gfx.quality, dlss);
+            gfx.apply_graphics(&play.route, gfx.quality, dlss, play.menu.settings.details);
             play.menu.settings.quality = Some(gfx.quality);
             play.menu.settings.dlss = gfx.dlss_active();
             play.menu.read_renderer(&gfx);

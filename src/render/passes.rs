@@ -29,10 +29,11 @@ impl Passes {
         device: &Device,
         format: TextureFormat,
         settings: Quality,
+        effects: Effects,
         uniform: &Buffer,
         temporal: bool,
     ) -> Self {
-        let samples = if temporal { 1 } else { settings.samples() };
+        let samples = if temporal { 1 } else { effects.samples };
         let shader = device.create_shader_module(include_wgsl!("../city.wgsl"));
         let layout = VertexBufferLayout {
             array_stride: size_of::<Vertex>() as u64,
@@ -103,9 +104,8 @@ impl Passes {
             true,
             true,
         );
-        let mirror = settings
-            .reflect()
-            .then(|| pipeline("mirror", "mirror_pixel", false, false));
+        let mirror =
+            (effects.mirror != 0).then(|| pipeline("mirror", "mirror_pixel", false, false));
         let cast = pipeline("shadow_depth", "cutout", false, false);
         let post_shader = device.create_shader_module(include_wgsl!("../finish.wgsl"));
         let fullscreen = |name: &str, format: TextureFormat| {

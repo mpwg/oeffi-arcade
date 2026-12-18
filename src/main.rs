@@ -544,7 +544,7 @@ impl ApplicationHandler for App {
 
 fn main() -> Result<()> {
     oeffi_arcade::assets::validate()?;
-    Route::validate()?;
+    oeffi_arcade::street::validate()?;
     oeffi_arcade::life::validate()?;
     vehicle::validate()?;
     oeffi_arcade::mesh::validate()?;

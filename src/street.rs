@@ -1,13 +1,204 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Standortbezogene Details im Korridor des 13A. Quellen in assets/QUELLEN.md.
+//! Das Straßenbild kombiniert Kartenstandorte und austauschbare Modelle.
+//! Quellen und Datenformat sind in assets/QUELLEN.md und assets/strasse/README.md beschrieben.
+use std::{collections::HashMap, sync::OnceLock};
+
+use anyhow::{Result, ensure};
+use glam::{Mat4, Vec2, Vec3};
+use serde::Deserialize;
+
 use crate::{
-    mesh::{LIT, Mesh, xyz},
+    assets,
+    mesh::{Mesh, xyz},
+    model::Model,
     route::Route,
 };
-use glam::{Vec2, Vec3};
 
-const STEEL: u32 = 0x454947;
-const ENAMEL: u32 = 0x133875;
+mod plants;
+mod terrain;
+use plants::{Greenery, Plants};
+pub use terrain::terrain;
+use terrain::{Fittings, Surface};
+
+type Crossing = (Vec2, Vec2, f32);
+
+#[derive(Deserialize)]
+struct Models {
+    paving: Model,
+    curb: Model,
+    asphalt: u32,
+    surfaces: Vec<Surface>,
+    manhole: Model,
+    drain: Model,
+    lamp: Model,
+    bollard: Model,
+    subway: Model,
+    stripe: Model,
+    stripe_spacing: f32,
+    turn: Model,
+    line: Model,
+    arrow_spacing: f32,
+    finish: Model,
+    flag_spacing: f32,
+    pole: Model,
+    shelter: Model,
+    posters: Vec<Model>,
+    full: Variants,
+    light: Variants,
+    plants: Plants,
+}
+
+#[derive(Deserialize)]
+struct Variants {
+    bench: Model,
+    trunk: Model,
+    crowns: Vec<Model>,
+}
+
+#[derive(Deserialize)]
+struct Locations {
+    bollards: Vec<Vec2>,
+    lamps: Vec<Vec2>,
+    benches: Vec<Vec2>,
+    plaques: Vec<(Vec2, Model)>,
+    subway: Vec<Vec2>,
+    crossings: Vec<Crossing>,
+    stations: HashMap<String, Station>,
+}
+
+#[derive(Deserialize)]
+struct Station {
+    sign: Model,
+    pole: Vec2,
+    shelter: Option<(Vec2, usize)>,
+}
+
+struct Scene {
+    models: Models,
+    locations: Locations,
+    crossings: Vec<Crossing>,
+    fittings: Fittings,
+    long: Greenery,
+    short: Greenery,
+}
+
+impl Scene {
+    fn load() -> Result<Self> {
+        let full = Route::load(true)?;
+        let short = Route::load(false)?;
+        let models: Models = assets::load_json("strasse/szene.json")?;
+        ensure!(
+            !models.posters.is_empty()
+                && !models.full.crowns.is_empty()
+                && !models.light.crowns.is_empty(),
+            "strasse/szene.json benötigt Plakate und Baumkronen für beide Detailstufen"
+        );
+        ensure!(
+            [
+                models.stripe_spacing,
+                models.arrow_spacing,
+                models.flag_spacing
+            ]
+            .iter()
+            .all(|d| d.is_finite() && *d > 0.),
+            "Ungültige Markierungsabstände in strasse/szene.json"
+        );
+        for surface in &models.surfaces {
+            surface.validate()?;
+        }
+        models.plants.validate()?;
+        let locations: Locations = assets::load_json("strasse/standorte.json")?;
+        for (name, station) in &locations.stations {
+            if let Some((_, poster)) = station.shelter {
+                ensure!(
+                    poster < models.posters.len(),
+                    "Unbekanntes Plakat bei {name} in strasse/standorte.json"
+                );
+            }
+        }
+        for name in full.names.iter().chain(&short.names) {
+            ensure!(
+                locations.stations.contains_key(name),
+                "Fehlendes Haltestellenschild für {name} in strasse/standorte.json"
+            );
+        }
+        let crossings: Vec<Crossing> = assets::load_json("strasse/querungen.json")?;
+        for &(a, b, width) in crossings
+            .iter()
+            .chain(&locations.crossings)
+            .chain(&full.crossings)
+            .chain(&short.crossings)
+        {
+            ensure!(
+                a != b && width > 0. && a.distance(b) / models.stripe_spacing < 4096.,
+                "Ungültiger Schutzweg bei {a}"
+            );
+        }
+        for &[a, b] in full.gates.iter().chain(&short.gates) {
+            ensure!(
+                a != b && a.distance(b) / models.arrow_spacing.min(models.flag_spacing) < 4096.,
+                "Ungültige Streckenbegrenzung bei {a}"
+            );
+        }
+        let long = Greenery::load("13a-gruen.json", full.trees.len(), &models.plants)?;
+        let short = Greenery::load("gruen.json", short.trees.len(), &models.plants)?;
+        Ok(Self {
+            models,
+            locations,
+            crossings,
+            fittings: assets::load_json("strasse/einbauten.json")?,
+            long,
+            short,
+        })
+    }
+}
+
+static SCENE: OnceLock<Result<Scene>> = OnceLock::new();
+
+pub fn validate() -> Result<()> {
+    SCENE
+        .get_or_init(Scene::load)
+        .as_ref()
+        .map(|_| ())
+        .map_err(|e| anyhow::anyhow!("{e:#}"))
+}
+
+fn scene() -> &'static Scene {
+    SCENE
+        .get_or_init(Scene::load)
+        .as_ref()
+        .expect("Straßenszene")
+}
+
+/// Lokales X entlang der vorgegebenen Achse, Y nach oben, Z quer dazu.
+fn pose(point: Vec2, axis: Vec2) -> Mat4 {
+    Mat4::from_cols(
+        xyz(axis, 0.).extend(0.),
+        Vec3::Y.extend(0.),
+        xyz(axis.perp(), 0.).extend(0.),
+        xyz(point, 0.).extend(1.),
+    )
+}
+
+fn scale(x: f32, y: f32, z: f32) -> Mat4 {
+    Mat4::from_scale(Vec3::new(x, y, z))
+}
+
+/// Simulation und Fahrbahnmarkierung verwenden dieselben Schutzwegachsen.
+pub fn crossings(route: &Route) -> impl Iterator<Item = Crossing> {
+    let scene = scene();
+    let extra: &[Crossing] = if route.is_full() {
+        &scene.crossings
+    } else {
+        &[]
+    };
+    route
+        .crossings
+        .iter()
+        .chain(&scene.locations.crossings)
+        .chain(extra)
+        .copied()
+}
 
 pub fn dress(mesh: &mut Mesh, route: &Route) {
     dress_scene(mesh, route, Detail::Full);
@@ -24,532 +215,181 @@ enum Detail {
     Light,
 }
 
-fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
-    vegetation(mesh, route, detail);
-    for &(a, b, width) in &route.crossings {
-        crossing(mesh, a, b, width);
+impl Detail {
+    fn variants(self) -> &'static Variants {
+        match self {
+            Self::Full => &scene().models.full,
+            Self::Light => &scene().models.light,
+        }
     }
-    for &foot in &route.lamps {
+}
+
+fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
+    let scene = scene();
+    let models = &scene.models;
+    let locations = &scene.locations;
+    let survey = if route.is_full() {
+        &scene.long
+    } else {
+        &scene.short
+    };
+    survey.plant(mesh, route, detail);
+    for (a, b, width) in crossings(route) {
+        let count = (a.distance(b) / models.stripe_spacing).round().max(1.);
+        let step = (b - a) / count;
+        let size = scale(step.length(), 1., width);
+        let direction = step.normalize();
+        for stripe in 0..count as usize {
+            let center = a + step * (stripe as f32 + 0.5);
+            models.stripe.place(mesh, pose(center, direction) * size);
+        }
+    }
+    for &foot in route.lamps.iter().chain(&locations.lamps) {
         let (s, _) = route.project(foot);
         lamp(mesh, foot, (route.frame(s).0 - foot).normalize());
     }
-
-    // Poller entlang der Gehsteigkanten an der Siebensterngasse und
-    // der Einmündung in die Kaunitzgasse. Die Schutzwege bleiben frei.
-    for (x, z) in [
-        (2.43, -8.7),
-        (2.55, -6.3),
-        (2.67, -3.9),
-        (2.8, -1.5),
-        (359.2, 379.96),
-        (361.9, 380.9),
-        (366., 385.),
-        (359.7, 390.5),
-        (360.55, 393.),
-        (361.4, 395.5),
-        (362.25, 398.),
-    ] {
-        bollard(mesh, Vec2::new(x, z));
+    for &p in &locations.bollards {
+        models.bollard.place(mesh, pose(p, Vec2::X));
     }
-    // Schutzwege aus der Flächen-MZK. Jeweils die beiden Enden der
-    // Querungsachse plus Breite in Metern, bis knapp vor den Randstein.
-    for (a, b, width) in [
-        ((-4.9, -27.2), (0.5, -27.4), 3.7),
-        ((71.9, 339.0), (77.35, 336.45), 4.4),
-        ((78.35, 351.85), (83.40, 349.05), 5.65),
-        ((93.05, 382.35), (100.88, 378.55), 3.55),
-        ((105.55, 362.6), (105.90, 368.1), 6.7),
-        ((367.25, 409.25), (371.25, 407.84), 4.5),
-        ((363.37, 415.67), (361.30, 426.5), 4.0),
-        ((375.85, 410.29), (378.0, 419.02), 4.0),
-        ((367.02, 429.2), (373.54, 427.46), 3.95),
-    ] {
-        crossing(mesh, a.into(), b.into(), width);
-    }
-
-    // Ausgewählte kartierte Sitzbänke. Die Lehne zeigt von der Fahrbahn weg.
-    for (x, z) in [
-        (4.22, -6.78),
-        (4.27, -4.29),
-        (4.77, 6.64),
-        (6.05, 18.44),
-        (7.07, 64.01),
-        (8.62, 84.06),
-        (0.79, 95.35),
-        (12.56, 116.2),
-        (16.46, 144.28),
-        (21.16, 217.84),
-        (29.98, 204.48),
-        (42.33, 247.42),
-        (52.02, 276.24),
-        (54.86, 282.75),
-        (92.06, 356.12),
-        (77.5, 361.96),
-        (87.7, 353.37),
-        (223.84, 380.9),
-        (228.85, 381.04),
-        (236.99, 381.64),
-        (253.09, 382.54),
-        (302.12, 392.15),
-        (321.98, 393.34),
-        (337.51, 394.33),
-    ] {
-        let p = Vec2::new(x, z);
+    for &p in &locations.benches {
         let (s, side) = route.project(p);
         let axis = route.frame(s).1 * side.signum();
-        bench(mesh, p, axis);
+        detail.variants().bench.place(mesh, pose(p, axis));
     }
-
-    // Auf dem Gehsteig gesetzte Leuchten mit kurzem Ausleger zur Fahrbahn.
-    for (x, z) in [
-        (-4.09, 10.1),
-        (-0.73, 78.01),
-        (8.45, 145.63),
-        (23.79, 212.14),
-        (40.48, 242.66),
-        (43.85, 277.47),
-        (63.92, 305.94),
-        (71.35, 339.85),
-        (93.1, 361.88),
-        (125.33, 370.16),
-        (159.85, 362.64),
-        (227.72, 367.73),
-        (295.51, 372.71),
-        (364.57, 382.83),
-        (375.17, 451.47),
-    ] {
-        let foot = Vec2::new(x, z);
-        let (s, _) = route.project(foot);
-        lamp(mesh, foot, (route.frame(s).0 - foot).normalize());
+    for (p, plaque) in &locations.plaques {
+        let along = route.frame(route.project(*p).0).1;
+        plaque.place(mesh, pose(*p, along.perp()));
     }
-
-    for (x, z, name) in [
-        (7.0, 40.0, "7. NEUBAUGASSE"),
-        (85., 347., "6. MARIAHILFER STRASSE"),
-        (96., 360., "6. SCHADEKGASSE"),
-        (376.0, 432.0, "6. KAUNITZGASSE"),
-    ] {
-        let p = Vec2::new(x, z);
-        let along = route.frame(route.project(p).0).1;
-        plaque(mesh, p, along, name);
-    }
-
-    // Station Neubaugasse. Die Kuben stehen vor den jeweiligen Ausgängen.
-    subway(mesh, Vec2::new(109.09, 358.3));
-    subway(mesh, Vec2::new(119., 315.));
-}
-
-// Materialkennungen für die Blatt- und Grasstruktur in der Stadtansicht.
-const LEAF: u32 = 6 << 24;
-const GRASS: u32 = 7 << 24;
-const SPRIG: u32 = 8 << 24;
-
-#[derive(serde::Deserialize)]
-struct Greenery {
-    grass: Vec<[Vec2; 3]>,
-    trees: Vec<Tree>,
-}
-
-#[derive(serde::Deserialize)]
-struct Tree {
-    index: usize,
-    height: f32,
-    radius: f32,
-    trunk: f32,
-    offset: Vec2,
-}
-
-fn vegetation(mesh: &mut Mesh, route: &Route, detail: Detail) {
-    let survey: Greenery = serde_json::from_str(if route.is_full() {
-        include_str!("../assets/13a-gruen.json")
-    } else {
-        include_str!("../assets/gruen.json")
-    })
-    .expect("Wiener Baumkataster und Grünflächen");
-    for [a, b, c] in survey.grass {
-        mesh.tri(
-            xyz(a, -0.009),
-            xyz(b, -0.009),
-            xyz(c, -0.009),
-            GRASS | 0x74864a,
-        );
-        if detail == Detail::Full {
-            let center = (a + b + c) / 3.;
-            let (s, _) = route.project(center);
-            if center.distance(route.frame(s).0) < 8. {
-                ground_cover(mesh, a, b, c);
-            }
-        }
-    }
-    for tree in survey.trees {
-        let root = route.trees[tree.index];
-        tree.grow(mesh, root, detail);
-        if detail == Detail::Full {
-            let (s, _) = route.project(root);
-            let (p, along) = route.frame(s);
-            if p.distance(root) < 12. {
-                tree.planting(mesh, root, along);
-            }
-        }
-    }
-}
-
-fn ground_cover(mesh: &mut Mesh, a: Vec2, b: Vec2, c: Vec2) {
-    let area = (b - a).perp_dot(c - a).abs() * 0.5;
-    // Gleichmäßig über die eingelesenen Dreiecke verteilen. Der Import
-    // lässt 18 cm bis zur Straße frei, die Büschel reichen 15 cm weit.
-    for i in 0..((area * 3.) as usize).min(40) {
-        let t = i as f32 + 0.5;
-        let u = (t * 0.75488).fract().sqrt();
-        let v = (t * 0.56984).fract();
-        let p = a.lerp(b.lerp(c, v), u);
-        let base = xyz(p, -0.009);
-        let w = xyz(Vec2::from_angle(t * 2.4) * 0.15, 0.);
-        let top = base + Vec3::Y * (0.18 + 0.13 * v);
-        let color = [0x78813b, 0x576a36, 0x84934a][i % 3];
-        mesh.leaf_card(base - w, base + w, top + w, top - w, SPRIG | color);
-    }
-}
-
-impl Tree {
-    fn grow(&self, mesh: &mut Mesh, root: Vec2, detail: Detail) {
-        let seed = root.x * 1.53 + root.y * 0.91;
-        let h = self.height + 0.42 * seed.sin();
-        let foliage = root + self.offset;
-        let r = self.radius;
-        let radius = self.trunk;
-        let bark = if seed.sin() > 0. { 0x665649 } else { 0x52483d };
-        let base = (h * 0.4).clamp(1.95, 4.2);
-        let crown = h - base;
-        let lower = xyz(root, base * 0.24);
-        let fork = xyz(root + self.offset * 0.2, base);
-        let stem = xyz(foliage, base + crown * 0.81);
-        let sides = if detail == Detail::Full { 7 } else { 4 };
-        taper(
-            mesh,
-            xyz(root, -0.035),
-            lower,
-            radius * 1.38,
-            radius,
-            sides,
-            bark,
-        );
-        taper(mesh, lower, fork, radius, radius * 0.76, sides, bark);
-        taper(mesh, fork, stem, radius * 0.76, radius * 0.14, sides, bark);
-
-        // Versetzte Astgabeln. Im Sparmodus erreicht nur ein Ast pro
-        // Laubgruppe die geschlossene Krone, ganz ohne Alpha-Test.
-        let tiers = if h < 6. { 5 } else { 7 };
-        let branches = if detail == Detail::Full {
-            tiers + 3
-        } else {
-            tiers
-        };
-        let colors = [0x597334, 0x657d39, 0x526b35, 0x70863d, 0x455f31];
-        let tint = (seed.abs() * 17.) as usize;
-        for i in 0..=branches {
-            let phase = seed + 2.4 * i as f32;
-            let direction = Vec2::from_angle(phase);
-            let level = i as f32 / branches as f32;
-            let spread = 0.46 + 0.09 * (phase * 1.3).sin() - 0.1 * level.powi(3);
-            let tip = if i == branches {
-                stem
-            } else {
-                xyz(
-                    foliage + direction * r * spread,
-                    base + crown * (0.23 + 0.57 * level + 0.045 * phase.sin()),
-                )
-            };
-            let start = fork.lerp(stem, level * 0.7);
-            let width = radius * (0.41 - 0.2 * level);
-            let color = colors[(i + tint) % colors.len()];
-            if detail == Detail::Light {
-                if i < branches {
-                    taper(mesh, start, tip, width, width * 0.12, 3, bark);
-                }
-                let span = r * (0.98 - spread);
-                leaves(mesh, tip, span, crown * 0.19, phase, color);
-                continue;
-            }
-            if i < branches {
-                let elbow = start.lerp(tip, 0.53) + xyz(direction.perp() * r * 0.1, -0.06 * crown);
-                let twig = tip + xyz(direction.perp() * r * 0.19, -0.085 * crown);
-                taper(mesh, start, elbow, width, width * 0.62, 3, bark);
-                taper(mesh, elbow, tip, width * 0.62, width * 0.14, 3, bark);
-                taper(mesh, elbow, twig, width * 0.37, width * 0.09, 3, bark);
-            }
-            // Kleinere, dunkle Kerne bleiben hinter den durchbrochenen
-            // Zweigen. Die äußeren Blattspitzen fangen direktes Licht.
-            leaves(mesh, tip, r * 0.225, crown * 0.115, phase, 0x425c30);
-            sprigs(mesh, tip, foliage, r, crown, phase, color);
-        }
-    }
-
-    fn planting(&self, mesh: &mut Mesh, root: Vec2, along: Vec2) {
-        // Die Baumscheibe bleibt auch bei stark versetzter Krone auf
-        // dem Gehsteig. Den Boden knapp über die Grasfläche setzen.
-        let bed = (self.radius - self.offset.length()).clamp(0.31, 0.74);
-        if bed < self.trunk * 1.5 {
-            return;
-        }
-        let center = xyz(root, -0.002);
-        let mut last = along;
-        for i in 1..=12 {
-            let radial = along.rotate(Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_6));
-            let rim = |dir| center + xyz(dir * bed, 0.);
-            let soil = if i % 3 == 0 { 0x5d503b } else { 0x69573f };
-            mesh.tri(center, rim(radial), rim(last), soil);
-            let plant = center + xyz(radial * bed * 0.72, 0.);
-            let w = xyz(radial.perp() * 0.16, 0.);
-            let growth = xyz(radial * 0.09, 0.21 + 0.09 * (i as f32 + root.y).sin());
-            mesh.leaf_card(
-                plant - w,
-                plant + w,
-                plant + w + growth,
-                plant - w + growth,
-                SPRIG | 0x758840,
-            );
-            last = radial;
-        }
-        if self.height < 6. && bed > 0.5 {
-            for side in [-0.4, 0.4] {
-                let p = root + along * side;
-                mesh.cylinder(xyz(p, -0.025), xyz(p, 1.53), 0.04, 6, 0x987754);
-                mesh.cylinder(
-                    xyz(p, 1.4),
-                    xyz(root + self.offset * 0.13, 1.4),
-                    0.021,
-                    4,
-                    0x433c33,
-                );
-            }
-        }
-    }
-}
-
-/// Stamm und Äste verjüngen sich zur Spitze hin.
-fn taper(mesh: &mut Mesh, start: Vec3, end: Vec3, base: f32, tip: f32, sides: usize, color: u32) {
-    let axis = (end - start).normalize();
-    let x = axis.any_orthonormal_vector();
-    let y = axis.cross(x);
-    let mut prev = x;
-    for i in 1..=sides {
-        let (s, c) = (i as f32 * std::f32::consts::TAU / sides as f32).sin_cos();
-        let radial = c * x + s * y;
-        mesh.quad(
-            start + prev * base,
-            start + radial * base,
-            end + radial * tip,
-            end + prev * tip,
-            color,
-        );
-        prev = radial;
-    }
-}
-
-fn leaves(mesh: &mut Mesh, center: Vec3, span: f32, height: f32, seed: f32, color: u32) {
-    let ring = std::array::from_fn::<_, 5, _>(|i| {
-        let angle = seed + i as f32 * std::f32::consts::TAU / 5.;
-        center
-            + xyz(
-                Vec2::from_angle(angle) * span,
-                (angle * 7.3).sin() * height * 0.35,
-            )
-    });
-    let rise = Vec3::Y * height;
-    for (&a, &b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
-        mesh.tri(a, b, center - rise, LEAF | color);
-        mesh.tri(a, center + rise, b, LEAF | color);
-    }
-}
-
-fn sprigs(
-    mesh: &mut Mesh,
-    tip: Vec3,
-    center: Vec2,
-    radius: f32,
-    crown: f32,
-    seed: f32,
-    color: u32,
-) {
-    for i in 0..14 {
-        let angle = seed + i as f32 * 2.4;
-        let dir = Vec2::from_angle(angle);
-        let jitter = (angle * 5.17).sin();
-        let base = tip
-            + xyz(
-                dir * radius * (0.19 + jitter * 0.08),
-                crown * (0.017 * i as f32 - 0.21),
-            );
-        let width = xyz(
-            dir.perp() * radius * (0.30 + 0.055 * jitter),
-            crown * 0.045 * (angle * 9.31).sin(),
-        );
-        let rise = xyz(
-            dir * radius * (0.24 + 0.08 * jitter),
-            crown * (0.19 - jitter * 0.04),
-        );
-        // Der gesamte Zweig bleibt innerhalb der beim Import freigehaltenen
-        // Krone, auch an schmalen Verkehrsinseln.
-        let clip = |p: Vec3| {
-            let d = Vec2::new(p.x, p.z) - center;
-            xyz(center + d.clamp_length_max(radius), p.y)
-        };
-        mesh.leaf_card(
-            clip(base - width),
-            clip(base + width),
-            clip(base + width + rise),
-            clip(base - width + rise),
-            SPRIG | color,
-        );
-    }
-}
-
-fn bollard(mesh: &mut Mesh, p: Vec2) {
-    let at = |h| xyz(p, h);
-    taper(mesh, at(-0.035), at(0.75), 0.084, 0.062, 8, 0x373d40);
-    taper(mesh, at(0.75), at(0.81), 0.062, 0.062, 8, 0xd1d2c8);
-    mesh.cylinder(at(0.81), at(0.87), 0.065, 8, 0x343a3d);
-}
-
-fn crossing(mesh: &mut Mesh, a: Vec2, b: Vec2, width: f32) {
-    let count = a.distance(b).round();
-    let step = (b - a) / count;
-    let across = step * 0.25;
-    let along = step.perp().normalize() * (width * 0.5);
-    for stripe in 0..count as usize {
-        let center = a + step * (stripe as f32 + 0.5);
-        let p = |v| xyz(center + v, 0.011);
-        mesh.quad(
-            p(-across - along),
-            p(-across + along),
-            p(across + along),
-            p(across - along),
-            0xe2dfd0,
-        );
-    }
-}
-
-fn bench(mesh: &mut Mesh, p: Vec2, axis: Vec2) {
-    let depth = axis.perp();
-    let angle = axis.y.atan2(axis.x);
-    for side in [-0.62, 0.62] {
-        let leg = p + axis * side;
-        mesh.cuboid(xyz(leg, 0.19), Vec3::new(0.095, 0.45, 0.44), angle, STEEL);
-        mesh.cuboid(
-            xyz(leg + depth * 0.27, 0.62),
-            Vec3::new(0.065, 0.56, 0.06),
-            angle,
-            STEEL,
-        );
-    }
-    for i in 0..4 {
-        let wood = if i % 2 == 0 { 0x915533 } else { 0xae6f44 };
-        let place = p + depth * (i as f32 * 0.13 - 0.195);
-        mesh.cuboid(
-            xyz(place, 0.436),
-            Vec3::new(1.85, 0.055, 0.113),
-            angle,
-            wood,
-        );
-        if i < 3 {
-            mesh.cuboid(
-                xyz(p + depth * 0.21, 0.60 + i as f32 * 0.125),
-                Vec3::new(1.85, 0.105, 0.055),
-                angle,
-                wood,
-            );
-        }
+    for &p in &locations.subway {
+        models.subway.place(mesh, pose(p, Vec2::X));
     }
 }
 
 fn lamp(mesh: &mut Mesh, p: Vec2, toward: Vec2) {
-    let at = |d, h| xyz(p + toward * d, h);
-    let metal = 0x606766;
-    let sleeve = at(0., 0.72);
-    let shoulder = at(0., 6.08);
-    let bend = at(0.13, 6.44);
-    let neck = at(0.48, 6.67);
-    taper(mesh, at(0., -0.05), sleeve, 0.116, 0.104, 8, STEEL);
-    mesh.cylinder(sleeve, at(0., 0.774), 0.108, 8, 0x88908e);
-    taper(mesh, sleeve, shoulder, 0.085, 0.05, 8, metal);
-    for (a, b) in [(shoulder, bend), (bend, neck), (neck, at(1.48, 6.84))] {
-        mesh.cylinder(a, b, 0.049, 6, metal);
-    }
+    scene().models.lamp.place(mesh, pose(p, toward));
+}
 
-    // Gewölbter Kopf mit umlaufendem Schirm und ebener Streuscheibe.
-    let base = at(1.69, 6.74);
-    let top = at(1.6, 6.95);
-    let mut previous = xyz(toward * 0.39, 0.);
-    for i in 1..=10 {
-        let (s, c) = (i as f32 * std::f32::consts::TAU / 10.).sin_cos();
-        let next = xyz(toward * (c * 0.39) + toward.perp() * (s * 0.18), 0.);
-        let a = base + previous + Vec3::Y * 0.075;
-        let b = base + next + Vec3::Y * 0.075;
-        mesh.tri(a, top, b, metal);
-        mesh.quad(a, b, base + next * 0.87, base + previous * 0.87, STEEL);
-        mesh.tri(
-            base,
-            base + previous * 0.87,
-            base + next * 0.87,
-            LIT | 0xf1e8d7,
-        );
-        previous = next;
+pub fn station(mesh: &mut Mesh, route: &Route, index: usize) {
+    let scene = scene();
+    let models = &scene.models;
+    let station = &scene.locations.stations[&route.names[index]];
+    let (point, along) = route.frame(route.at[index]);
+    let transform = |p: Vec2| pose(point + along.perp() * p.x - along * p.y, along.perp());
+    let sign = transform(station.pole);
+    models.pole.place(mesh, sign);
+    station.sign.place(mesh, sign);
+    if let Some((location, poster)) = station.shelter {
+        let house = transform(location);
+        models.shelter.place(mesh, house);
+        models.posters[poster].place(mesh, house);
     }
 }
 
-fn plaque(mesh: &mut Mesh, p: Vec2, along: Vec2, name: &str) {
-    let angle = along.x.atan2(-along.y);
-    let right = xyz(along.perp(), 0.);
-    let back = xyz(along, 0.);
-    let center = xyz(p, 2.72);
-    let width = (6 * name.len() - 1) as f32 * 0.014;
-    mesh.cylinder(xyz(p, -0.05), center, 0.036, 7, 0x747575);
-    for (depth, margin, color) in [
-        (0., 0.17, ENAMEL),
-        (0.014, 0.137, 0xeaeae6),
-        (0.023, 0.115, ENAMEL),
-    ] {
-        mesh.cuboid(
-            center - back * depth,
-            Vec3::new(width + margin, 0.15 + margin, 0.02),
-            angle,
-            color,
-        );
-    }
-    mesh.text(
-        center - back * 0.036 - right * width * 0.5 + Vec3::Y * 0.081,
-        right * 0.014,
-        -Vec3::Y * 0.023,
-        name,
-        0xf8f8ef,
-    );
-}
-
-fn subway(mesh: &mut Mesh, p: Vec2) {
-    mesh.cylinder(xyz(p, -0.05), xyz(p, 3.8), 0.084, 10, 0x8c9399);
-    mesh.cuboid(xyz(p, 4.35), Vec3::splat(1.2), 0., 0x134e9a);
-    for normal in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
-        let right = Vec3::Y.cross(normal);
-        let center = xyz(p, 4.35) + normal * 0.606;
-        mesh.text(
-            center - right * 0.388 + Vec3::Y * 0.463,
-            right * 0.155,
-            -Vec3::Y * 0.132,
-            "U",
-            LIT | 0xffffff,
-        );
+/// Die Linie folgt genau der Kollisionskante. Die Pfeile weisen in
+/// Fahrtrichtung, das Zielflaggenmuster zeigt dem ankommenden Bus entgegen.
+pub fn barrier(mesh: &mut Mesh, a: Vec2, b: Vec2, route: &Route) {
+    let models = &scene().models;
+    let mid = (a + b) * 0.5;
+    let width = a.distance(b);
+    let mut axis = (b - a) / width;
+    let distance = route.project(mid).0;
+    let dir = route.frame(distance).1;
+    let finish = distance > *route.at.last().unwrap();
+    let (model, spacing) = if finish {
+        if dir.dot(axis.perp()) < 0. {
+            axis = -axis;
+        }
+        (&models.finish, models.flag_spacing)
+    } else {
+        if dir.dot(axis) < 0. {
+            axis = -axis;
+        }
+        models
+            .line
+            .place(mesh, pose(mid, axis) * scale(width, 1., 1.));
+        (&models.turn, models.arrow_spacing)
+    };
+    let count = (width / spacing).round().max(1.);
+    let step = width / count;
+    let size = if finish {
+        scale(step, 1., 1.)
+    } else {
+        Mat4::IDENTITY
+    };
+    for i in 0..count as usize {
+        let p = mid + axis * ((i as f32 + 0.5) * step - width * 0.5);
+        model.place(mesh, pose(p, axis) * size);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mesh::LIT;
+
+    #[test]
+    fn stations_leave_the_road_clear_at_all_eighteen_stops() {
+        let line = Route::full();
+        for (index, name) in line.names.iter().enumerate() {
+            let mut mesh = Mesh::default();
+            station(&mut mesh, &line, index);
+            for v in mesh.vertices.iter().filter(|v| v.position[1] < 0.60) {
+                let p = Vec2::new(v.position[0], v.position[2]);
+                assert!(
+                    !line.road.iter().any(|&tri| contains(tri, p)),
+                    "Haltestelle {name} ragt bei {p} auf die Fahrbahn"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn new_crossings_on_the_long_route_have_painted_stripes() {
+        let mut mesh = Mesh::default();
+        dress_light(&mut mesh, &Route::full());
+        for center in [Vec2::new(-32.8, -1179.1), Vec2::new(369.8, 920.2)] {
+            let marks = mesh
+                .vertices
+                .iter()
+                .filter(|v| {
+                    let [x, y, z] = v.position;
+                    (0.001..0.05).contains(&y) && center.distance(Vec2::new(x, z)) < 3.
+                })
+                .count();
+            assert!(marks >= 12, "Unmarkierter Schutzweg bei {center}");
+        }
+    }
+
+    #[test]
+    fn the_canopy_has_lighter_young_leaves_above_the_shaded_core() {
+        let mut mesh = Mesh::default();
+        dress(&mut mesh, &Route::vienna());
+        let mut core = Vec::new();
+        let mut outer = Vec::new();
+        for vertex in mesh.vertices {
+            if vertex.position[1] > 4. {
+                let green = (vertex.color >> 8) & 255;
+                match vertex.color >> 24 {
+                    6 => core.push(green),
+                    8 => outer.push(green),
+                    _ => {}
+                }
+            }
+        }
+        let median = |values: &mut Vec<u32>| {
+            values.sort_unstable();
+            values[values.len() / 2]
+        };
+        assert!(
+            median(&mut outer) > median(&mut core) + 32,
+            "Laub wirkt flach"
+        );
+    }
 
     #[test]
     fn crown_edges_are_cutouts_and_stay_within_the_surveyed_clearance() {
         let route = Route::vienna();
-        let survey: Greenery = serde_json::from_str(include_str!("../assets/gruen.json")).unwrap();
+        let survey: Greenery = assets::load_json("gruen.json").unwrap();
         for tree in survey.trees {
             let root = route.trees[tree.index];
             let mut mesh = Mesh::default();
@@ -581,7 +421,7 @@ mod tests {
         let triangles = mesh.vertices.len() / 3;
         assert!(triangles < 55_000, "{triangles} Dreiecke im Sparmodus");
         assert!(mesh.vertices.iter().all(|v| v.color >> 24 != 8));
-        let survey: Greenery = serde_json::from_str(include_str!("../assets/gruen.json")).unwrap();
+        let survey: Greenery = assets::load_json("gruen.json").unwrap();
         for tree in survey.trees {
             let root = route.trees[tree.index];
             assert!(

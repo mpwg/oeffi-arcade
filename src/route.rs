@@ -69,12 +69,6 @@ impl Route {
         Self::load(true).expect("Vollkarte")
     }
 
-    pub fn validate() -> Result<()> {
-        Self::load(true)?;
-        Self::load(false)?;
-        Ok(())
-    }
-
     pub fn is_full(&self) -> bool {
         self.names.len() > 3
     }
@@ -86,7 +80,7 @@ impl Route {
             .expect("Übungshalt")
     }
 
-    fn load(full: bool) -> Result<Self> {
+    pub(crate) fn load(full: bool) -> Result<Self> {
         let path = if full { "13a.json" } else { "wien.json" };
         let mut v: Self = assets::load_json(path)?;
         let section: Section = assets::load_json("linie.json")?;

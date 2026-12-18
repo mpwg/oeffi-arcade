@@ -1,0 +1,80 @@
+{
+  "paving": "strasse/gehsteig.mesh",
+  "curb": "strasse/randstein.mesh",
+  "asphalt": 41186423,
+  "surfaces": [
+    {
+      "color": 278960526,
+      "outline": [[-18, -310], [-1, -309], [11, 85], [-10, 85]]
+    },
+    {
+      "color": 278960526,
+      "outline": [[-10, 85], [11, 85], [26, 174], [7, 178]]
+    },
+    {
+      "color": 278960526,
+      "outline": [[7, 178], [26, 174], [54, 273], [37, 279]]
+    },
+    {
+      "color": 278960526,
+      "outline": [[37, 279], [54, 273], [84, 341], [70, 348]]
+    }
+  ],
+  "manhole": "strasse/kanaldeckel.mesh",
+  "drain": "strasse/einlauf.mesh",
+  "lamp": "strasse/laterne.mesh",
+  "bollard": "strasse/poller.mesh",
+  "subway": "strasse/u-bahn.mesh",
+  "stripe": "strasse/schutzweg.mesh",
+  "stripe_spacing": 1.0,
+  "turn": "strasse/pfeil.mesh",
+  "line": "strasse/grenzlinie.mesh",
+  "arrow_spacing": 1.45,
+  "finish": "strasse/ziel.mesh",
+  "flag_spacing": 0.6,
+  "pole": "strasse/haltestelle.mesh",
+  "shelter": "strasse/wartehaus.mesh",
+  "posters": [
+    "strasse/plakat-1.mesh",
+    "strasse/plakat-2.mesh",
+    "strasse/plakat-3.mesh",
+    "strasse/plakat-4.mesh"
+  ],
+  "full": {
+    "bench": "strasse/bank.mesh",
+    "trunk": "strasse/stamm.mesh",
+    "crowns": [
+      "strasse/krone-1.mesh",
+      "strasse/krone-2.mesh",
+      "strasse/krone-3.mesh",
+      "strasse/krone-4.mesh"
+    ]
+  },
+  "light": {
+    "bench": "strasse/bank-kompakt.mesh",
+    "trunk": "strasse/stamm-kompakt.mesh",
+    "crowns": [
+      "strasse/krone-1-kompakt.mesh",
+      "strasse/krone-2-kompakt.mesh",
+      "strasse/krone-3-kompakt.mesh",
+      "strasse/krone-4-kompakt.mesh"
+    ]
+  },
+  "plants": {
+    "lawn": 125273170,
+    "lawn_level": -0.009,
+    "ground_cover": ["strasse/gras-1.mesh", "strasse/gras-2.mesh", "strasse/gras-3.mesh"],
+    "density": 3.0,
+    "max_per_patch": 40,
+    "cover_distance": 8.0,
+    "bed": "strasse/baumscheibe.mesh",
+    "support": "strasse/stuetze.mesh",
+    "bed_distance": 12.0,
+    "bed_radius": [0.31, 0.74],
+    "support_height": 6.0,
+    "support_clearance": 0.5,
+    "base_ratio": 0.4,
+    "base": [1.95, 4.2],
+    "fork": 0.205
+  }
+}

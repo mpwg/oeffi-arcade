@@ -1,0 +1,168 @@
+{
+  "bollards": [
+    [2.43, -8.7],
+    [2.55, -6.3],
+    [2.67, -3.9],
+    [2.8, -1.5],
+    [359.2, 379.96],
+    [361.9, 380.9],
+    [366.0, 385.0],
+    [359.7, 390.5],
+    [360.55, 393.0],
+    [361.4, 395.5],
+    [362.25, 398.0]
+  ],
+  "crossings": [
+    [[-4.9, -27.2], [0.5, -27.4], 3.7],
+    [[71.9, 339.0], [77.35, 336.45], 4.4],
+    [[78.35, 351.85], [83.4, 349.05], 5.65],
+    [[93.05, 382.35], [100.88, 378.55], 3.55],
+    [[105.55, 362.6], [105.9, 368.1], 6.7],
+    [[367.25, 409.25], [371.25, 407.84], 4.5],
+    [[363.37, 415.67], [361.3, 426.5], 4.0],
+    [[375.85, 410.29], [378.0, 419.02], 4.0],
+    [[367.02, 429.2], [373.54, 427.46], 3.95]
+  ],
+  "benches": [
+    [4.22, -6.78],
+    [4.27, -4.29],
+    [4.77, 6.64],
+    [6.05, 18.44],
+    [7.07, 64.01],
+    [8.62, 84.06],
+    [0.79, 95.35],
+    [12.56, 116.2],
+    [16.46, 144.28],
+    [21.16, 217.84],
+    [29.98, 204.48],
+    [42.33, 247.42],
+    [52.02, 276.24],
+    [54.86, 282.75],
+    [92.06, 356.12],
+    [77.5, 361.96],
+    [87.7, 353.37],
+    [223.84, 380.9],
+    [228.85, 381.04],
+    [236.99, 381.64],
+    [253.09, 382.54],
+    [302.12, 392.15],
+    [321.98, 393.34],
+    [337.51, 394.33]
+  ],
+  "lamps": [
+    [-4.09, 10.1],
+    [-0.73, 78.01],
+    [8.45, 145.63],
+    [23.79, 212.14],
+    [40.48, 242.66],
+    [43.85, 277.47],
+    [63.92, 305.94],
+    [71.35, 339.85],
+    [93.1, 361.88],
+    [125.33, 370.16],
+    [159.85, 362.64],
+    [227.72, 367.73],
+    [295.51, 372.71],
+    [364.57, 382.83],
+    [375.17, 451.47]
+  ],
+  "plaques": [
+    [[7.0, 40.0], "strasse/neubaugasse.mesh"],
+    [[85.0, 347.0], "strasse/mariahilfer-strasse.mesh"],
+    [[96.0, 360.0], "strasse/schadekgasse.mesh"],
+    [[376.0, 432.0], "strasse/kaunitzgasse.mesh"]
+  ],
+  "subway": [[109.09, 358.3], [119.0, 315.0]],
+  "stations": {
+    "Alser Straße, Skodagasse": {
+      "sign": "strasse/halt-01.mesh",
+      "pole": [2.95, -3.2],
+      "shelter": [[4, 7.7], 0]
+    },
+    "Laudongasse": {
+      "sign": "strasse/halt-02.mesh",
+      "pole": [3.75, -3.2],
+      "shelter": null
+    },
+    "Lederergasse": {
+      "sign": "strasse/halt-03.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": null
+    },
+    "Strozzigasse": {
+      "sign": "strasse/halt-04.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[4, 7.7], 3]
+    },
+    "Neubaugasse, Burggasse": {
+      "sign": "strasse/halt-05.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[4, 7.7], 0]
+    },
+    "Siebensterngasse": {
+      "sign": "strasse/halt-06.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[3.77, 7.7], 1]
+    },
+    "Neubaugasse": {
+      "sign": "strasse/halt-07.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[4, 7.7], 2]
+    },
+    "Haus des Meeres": {
+      "sign": "strasse/halt-08.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[4, 7.7], 3]
+    },
+    "Esterházygasse": {
+      "sign": "strasse/halt-09.mesh",
+      "pole": [2.75, -3.2],
+      "shelter": null
+    },
+    "Pilgramgasse": {
+      "sign": "strasse/halt-10.mesh",
+      "pole": [3.65, -3.2],
+      "shelter": [[5.1, 7.7], 1]
+    },
+    "Margaretenplatz/Schönbrunner Straße": {
+      "sign": "strasse/halt-11.mesh",
+      "pole": [3.35, -3.2],
+      "shelter": [[5.0, 7.7], 2]
+    },
+    "Ziegelofengasse": {
+      "sign": "strasse/halt-12.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": null
+    },
+    "Leibenfrostgasse": {
+      "sign": "strasse/halt-13.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[4, 7.7], 0]
+    },
+    "Johann-Strauß-Gasse": {
+      "sign": "strasse/halt-14.mesh",
+      "pole": [2.85, -3.2],
+      "shelter": [[4, 7.7], 1]
+    },
+    "Rainergasse": {
+      "sign": "strasse/halt-15.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[4, 7.7], 2]
+    },
+    "Belvederegasse": {
+      "sign": "strasse/halt-16.mesh",
+      "pole": [5.95, -3.2],
+      "shelter": [[6.7, 7.7], 3]
+    },
+    "Kolschitzkygasse": {
+      "sign": "strasse/halt-17.mesh",
+      "pole": [2.45, -3.2],
+      "shelter": [[4, 7.7], 0]
+    },
+    "Hauptbahnhof": {
+      "sign": "strasse/halt-18.mesh",
+      "pole": [3.95, -3.2],
+      "shelter": [[4.6, 7.7], 1]
+    }
+  }
+}

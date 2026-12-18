@@ -115,6 +115,16 @@ ROUTE = [
 ]
 STOPS = [ROUTE[1], ROUTE[15], ROUTE[-3]]
 CORRIDOR = LineString(ROUTE).buffer(95)
+# An den Abzweigungen und an der Endhaltestelle blickt man weit über
+# die Sperren hinaus. Für die Kulisse reichen hier Straßen und Baukörper.
+SCENERY = union_all(
+    [
+        CORRIDOR,
+        LineString([(95, 370), (164, 500), (233, 600)]).buffer(52),
+        LineString([(360, 385), (425, 401), (577, 365)]).buffer(55),
+        LineString([(370, 465), (365, 610)]).buffer(44),
+    ]
+)
 
 
 def download(name, url):
@@ -129,7 +139,7 @@ def download(name, url):
     return file
 
 
-def layer(name):
+def layer(name, area=CORRIDOR):
     url = (
         "https://data.wien.gv.at/daten/geo?service=WFS&request=GetFeature&version=1.0.0"
         f"&typeName=ogdwien:{name}&outputFormat=application/json&srsName=EPSG:31256&bbox={BBOX}"
@@ -141,7 +151,7 @@ def layer(name):
         geometry = transform(
             shape(record["geometry"]), lambda xy: (xy - ORIGIN) * [1, -1]
         )
-        if geometry.intersects(CORRIDOR):
+        if geometry.intersects(area):
             yield geometry, record["properties"]
 
 
@@ -158,19 +168,21 @@ def roads():
         "Ruhender Verkehr",
     }
     tiles = [
-        geom for geom, data in layer("FMZKVERKEHR1OGD") if data["LAYER"] in pavement
+        geom
+        for geom, data in layer("FMZKVERKEHR1OGD", SCENERY)
+        if data["LAYER"] in pavement
     ]
     road = set_precision(union_all(tiles), 0.01).simplify(0.05)
     # Erst vereinigen, dann den Rand ausschneiden. So entstehen keine
     # Kollisionskanten an Blattgrenzen oder an den Enden des Ausschnitts.
-    edges = get_parts(road.boundary.intersection(CORRIDOR))
+    edges = get_parts(road.boundary.intersection(SCENERY))
     curbs = [
         pairs([p, q])
         for line in edges
         for p, q in zip(line.coords, line.coords[1:])
         if p != q
     ]
-    triangular = constrained_delaunay_triangles(road.intersection(CORRIDOR))
+    triangular = constrained_delaunay_triangles(road.intersection(SCENERY))
     return [pairs(face.exterior.coords[:-1]) for face in get_parts(triangular)], curbs
 
 
@@ -232,11 +244,11 @@ def architecture(addresses):
 
 def buildings():
     roofs = roof_vertices()
-    addresses = list(layer("GEBAEUDEINFOOGD"))
+    addresses = list(layer("GEBAEUDEINFOOGD", SCENERY))
     points = STRtree([point for point, _ in addresses])
     by_code = {record["ACD"]: record for _, record in addresses}
     result = []
-    for geom, data in layer("FMZKBKMOGD"):
+    for geom, data in layer("FMZKBKMOGD", SCENERY):
         if data["LAYER"] not in {"Gebäude", "Überbauung"} or not data["O_KOTE"]:
             continue
         eaves = data["O_KOTE"]

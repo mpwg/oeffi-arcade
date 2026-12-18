@@ -99,6 +99,14 @@ class MapTest(unittest.TestCase):
             outside.any(), f"Bordsteinberührung bei {distances[outside][:6]} m"
         )
 
+    def test_sightlines_continue_past_the_two_turn_barriers(self):
+        # Blick aus dem Bus in die abzweigenden Straßen hinter den Sperren.
+        roads = union_all(polygons(self.city["road"]))
+        for x, z in [(161, 498), (204, 556), (515, 400), (365, 615)]:
+            self.assertTrue(roads.contains(Point(x, z)), (x, z))
+        for x, z in [(148, 500), (516, 385)]:
+            self.assertGreater(self.building_at(x, z)["height"], 2)
+
     def test_real_roof_of_neubaugasse_at_first_stop(self):
         # Baukörper 011830. DGM 46,1 m, Traufe 67,8 m, First rund 72 m.
         front = next(

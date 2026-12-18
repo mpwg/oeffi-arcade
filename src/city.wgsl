@@ -182,6 +182,8 @@ fn surface(i:Pixel)->vec4f {
     let drivable=mat==2u || mat==16u;
     let pavement=mat==3u || mat==15u;
     let wall=mat==5u || mat==13u;
+    let dpdxGrass=dpdx(i.pos.xz)*.29;
+    let dpdyGrass=dpdy(i.pos.xz)*.29;
     let uv=tile_uv(i.pos.xz,mat);
     let du=tile_uv(dpdx(i.pos.xz),mat);
     let dv=tile_uv(dpdy(i.pos.xz),mat);
@@ -208,12 +210,12 @@ fn surface(i:Pixel)->vec4f {
         var v=vec3f(0.,0.,-1.);
         var strength=cam.sky.w;
         if wall {
-            m=textureSampleGrad(atlas,tiles,i.uv*.88,12,dx*.88,dy*.88);
+            m=textureSampleGrad(atlas,tiles,i.uv*.88,13,dx*.88,dy*.88);
             u=cross(vec3f(0.,1.,0.),normal);
             v=vec3f(0.,-1.,0.);
             strength=cam.paving.w;
         } else {
-            m=textureSampleGrad(atlas,tiles,uv,select(11,10,mat==2u),du,dv);
+            m=textureSampleGrad(atlas,tiles,uv,select(12,11,mat==2u),du,dv);
             if mat==2u {strength=cam.ground.w;}
             if mat==16u {
                 u=normalize(vec3f(1.,0.,-.216));
@@ -224,7 +226,7 @@ fn surface(i:Pixel)->vec4f {
         // Eine zweite Frequenz aus derselben Materialkarte bricht Wiederholungen im Nahbereich.
         if detail>0. && d<22. {
             let tile=select(uv,i.uv*.88,wall);
-            let micro=textureSampleGrad(atlas,tiles,tile*3.7,select(select(11,10,mat==2u),12,wall),
+            let micro=textureSampleGrad(atlas,tiles,tile*3.7,select(select(12,11,mat==2u),13,wall),
                 select(du,dx*.88,wall)*3.7,select(dv,dy*.88,wall)*3.7);
             let blend=.26*(1.-smoothstep(6.,22.,d));
             m=vec4f(m.xy+(micro.xy-vec2f(128./255.))*blend,m.z*mix(1.,micro.z,blend),m.w);
@@ -307,17 +309,38 @@ fn surface(i:Pixel)->vec4f {
         let lit_room=smoothstep(.85,.96,room);
         emit+=(vec3f(.30,.155,.052)*lit_room+glazing(reflect(dir,face),p)*(.15+.46*fresnel))*finish.a;
     }
+    if mat==18u {
+        let bark=noise(p.xz*17.+p.y*.81);
+        c*=.81+.43*bark;
+    }
+    // Nur im Blickkorridor der Außenkamera nahe Äste und Blätter ausblenden.
+    if cam.eye.y>4. && p.y>1.5 && (mat==8u || mat==6u || mat==18u) && d<10. {
+        let center=length(i.clip.xy/cam.screen.xy-vec2f(.5,.53));
+        let clear=1.-smoothstep(.24,.43,center);
+        let fade=1.-smoothstep(1.7+6.6*clear,4.7+5.3*clear,d);
+        if fade>.0 && fade>hash(floor(i.clip.xy)) {discard;}
+    }
     if mat==8u || mat==6u {
-        if mat==8u && leaf_mask(i.uv,p)<0. {discard;}
+        let leaf=textureSampleGrad(atlas,tiles,i.uv,7,dx,dy);
+        if mat==8u && leaf.a<mix(.55,.38,smoothstep(7.,38.,d)) {discard;}
         let canopy=p.xz+p.y*vec2f(.36,.86);
         let leaves=mix(noise(canopy*12.),.5,smoothstep(8.,32.,d));
         c*=.69+.38*noise(canopy*1.6)+.28*leaves;
         let backlight=pow(max(0.,dot(sun,dir)),2.)*vis;
         light+=vec3f(.62,.49,.18)*(.22+.39*vis+backlight)*(1.-.6*facing);
-        if mat==8u {c*=textureSampleGrad(atlas,tiles,i.uv,7,dx,dy).rgb*1.12;}
+        if mat==6u {c=mix(c,vec3f(.20,.29,.145),.42);}
+        if mat==8u {
+            let tone=mix(vec3f(1.04,1.,.88),vec3f(.87,.99,1.11),noise(p.xz*.19));
+            c*=mix(leaf.rgb,vec3f(.87,.91,.78),.39)*tone*1.09;
+            light+=vec3f(.085,.10,.065)*smoothstep(2.,11.,p.y);
+        }
     }
     if mat==7u {
-        c*=.65+.48*noise(p.xz*1.35)+grain*.145;
+        let meadow=textureSampleGrad(atlas,tiles,p.xz*.29,10,dpdxGrass,dpdyGrass).rgb;
+        let cover=noise(p.xz*.61)*.52+noise(p.xz*2.64)*.29+noise(p.xz*8.92)*.19;
+        let dry=smoothstep(.55,.85,cover);
+        let tint=mix(vec3f(.63,.70,.64),vec3f(.99,.83,.80),dry);
+        c=mix(c,meadow,.86)*tint*(.81+.38*cover);
     }
     if mat==4u {
         emit+=glazing(reflection,p)*(.22+.53*fresnel);

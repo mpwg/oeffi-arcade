@@ -89,7 +89,11 @@
       "strasse/krone-1.mesh",
       "strasse/krone-2.mesh",
       "strasse/krone-3.mesh",
-      "strasse/krone-4.mesh"
+      "strasse/krone-4.mesh",
+      "strasse/krone-5.mesh",
+      "strasse/krone-6.mesh",
+      "strasse/krone-7.mesh",
+      "strasse/krone-8.mesh"
     ]
   },
   "light": {
@@ -105,10 +109,10 @@
   "plants": {
     "lawn": 125273170,
     "lawn_level": -0.009,
-    "ground_cover": ["strasse/gras-1.mesh", "strasse/gras-2.mesh", "strasse/gras-3.mesh"],
-    "density": 3.0,
-    "max_per_patch": 40,
-    "cover_distance": 8.0,
+    "ground_cover": ["strasse/gras-1.mesh", "strasse/bueschel-0.mesh", "strasse/bueschel-1.mesh", "strasse/bueschel-2.mesh", "strasse/bueschel-3.mesh"],
+    "density": 2.5,
+    "max_per_patch": 25,
+    "cover_distance": 16.0,
     "bed": "strasse/baumscheibe.mesh",
     "support": "strasse/stuetze.mesh",
     "bed_distance": 12.0,

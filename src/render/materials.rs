@@ -10,7 +10,7 @@ use std::io::Cursor;
 use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
 
 const SIZE: usize = 1024;
-const COLOR_LAYERS: usize = 10;
+const COLOR_LAYERS: usize = 11;
 const SURFACE_LAYERS: usize = 3;
 const LAYERS: usize = COLOR_LAYERS + SURFACE_LAYERS;
 type Pixel = [u8; 4];

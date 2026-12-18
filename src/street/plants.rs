@@ -50,12 +50,17 @@ impl Plants {
         let area = (b - a).perp_dot(c - a).abs() * 0.5;
         // Gleichmäßige Abdeckung über baryzentrische Koordinaten.
         for i in 0..((area * self.density) as usize).min(self.max_per_patch) {
+            let seed = (a.x * 0.762 + a.y * 0.413).abs();
             let t = i as f32 + 0.5;
             let u = (t * 0.75488).fract().sqrt();
             let v = (t * 0.56984).fract();
             let p = a.lerp(b.lerp(c, v), u);
             let plant = &self.ground_cover[i % self.ground_cover.len()];
-            plant.place(mesh, pose(p, Vec2::from_angle(t * 2.4)));
+            let size = 0.68 + 0.69 * (t * 2.819).fract();
+            plant.place(
+                mesh,
+                pose(p, Vec2::from_angle(t * 2.4 + seed)) * Mat4::from_scale(Vec3::splat(size)),
+            );
         }
     }
 }

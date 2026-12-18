@@ -8,5 +8,6 @@
   {"file":"material/glas.png"},
   {"file":"material/laub.png"},
   {"file":"material/halt.png"},
-  {"file":"bus/luft.png"}
+  {"file":"bus/luft.png"},
+  {"file":"strasse/wiese.png"}
 ]

@@ -56,7 +56,7 @@ impl Play {
         self.tick(dt);
     }
     fn tick(&mut self, dt: f32) {
-        let input = self.keys.read();
+        let input = self.keys.read(&self.game, dt);
         if self.keys.paused || self.game.finished {
             return;
         }
@@ -123,7 +123,9 @@ impl Play {
             self.brake,
             self.game.travel,
         );
-        let mut encoder = gfx.draw(output, self.viewpoint(), &objects);
+        let zone = self.game.zone(&self.route);
+        let marking = (!self.game.finished).then(|| (zone, zone.in_position(&self.game.bus)));
+        let mut encoder = gfx.draw(output, self.viewpoint(), &objects, marking);
         gfx.hud.draw(
             &gfx.device,
             &gfx.queue,
@@ -352,7 +354,14 @@ fn main() -> Result<()> {
         && flag == "--capture"
     {
         let mut play = Play::new(mode == "kurve", true);
-        play.keys.cockpit = mode == "cockpit";
+        play.keys.cockpit = matches!(mode.as_str(), "cockpit" | "halt-cockpit");
+        if matches!(mode.as_str(), "halt" | "halt-cockpit") {
+            play.game.step(&play.route, 5., Default::default(), &[]);
+            let (pos, f) = play.route.frame(play.route.at[1] - 23.);
+            play.game.bus = oeffi_arcade::drive::Bus::new(pos, f.x.atan2(-f.y));
+            play.game.bus.speed = 6.;
+            play.keys.pad = true;
+        }
         let city = world::city(&play.route);
         let mut gfx = Renderer::new(&render::instance(), None, [1280, 720], &city)?;
         let image = gfx.canvas();

@@ -1,5 +1,6 @@
 struct Camera {
-    vp:mat4x4f, inv:mat4x4f, light:mat4x4f, eye:vec4f, sun:vec4f
+    vp:mat4x4f, inv:mat4x4f, light:mat4x4f, eye:vec4f, sun:vec4f,
+    stop:vec4f, zone:vec4f
 }
 @group(0) @binding(0) var<uniform> cam:Camera;
 @group(0) @binding(1) var depth:texture_depth_2d;
@@ -88,6 +89,31 @@ fn house(uv:vec2f,p:vec3f,stone:vec3f,dir:vec3f)->vec3f{
     return c;
 }
 
+// Die Haltezone wird nur in die Fahrbahn eingefärbt. Schatten und Körnung
+// bleiben im Asphalt sichtbar, die Begrenzung bleibt auch im Schatten hell.
+fn stop_area(road:vec3f, position:vec2f, distance_to_eye:f32)->vec3f {
+    let f=cam.stop.zw;
+    let d=position-cam.stop.xy;
+    let q=abs(vec2f(dot(d,vec2f(-f.y,f.x)),dot(d,f)));
+    let remaining=cam.zone.xy-q;
+    let edge=min(remaining.x,remaining.y);
+    if edge<0. || cam.zone.x==0. {return road;}
+    let paint=mix(vec3f(1.,.75,.12),vec3f(.15,.96,.58),cam.zone.z);
+    let feather=clamp(distance_to_eye*.001,.015,.1);
+    let band=1.-smoothstep(.15-feather,.15+feather,edge);
+    let stripe=remaining.y<.85 && fract((q.x-q.y)*1.5)<.48;
+    let tick=remaining.x<.42 && fract(q.y*.5)<.1;
+    var coverage=select(.3,.78,stripe || tick);
+    // In Fahrtrichtung strecken, damit das H aus flachem Blickwinkel lesbar bleibt.
+    let mark=q*vec2f(1.,.51);
+    let circle=abs(length(mark)-1.21);
+    let leg=max(abs(mark.x-.47)-.13,mark.y-.73);
+    let bar=max(mark.x-.47,mark.y-.116);
+    let symbol=min(circle-.078,min(leg,bar));
+    coverage=max(coverage,1.-smoothstep(-feather,feather,symbol));
+    return mix(road,paint,max(band,coverage));
+}
+
 @fragment fn pixel(i:Pixel)->@location(0) vec4f{
     let mat=i.color>>24u;
     var c=unpack4x8unorm(i.color).bgr;
@@ -142,6 +168,7 @@ fn house(uv:vec2f,p:vec3f,stone:vec3f,dir:vec3f)->vec3f{
         c=mix(c,reflection,.28+.48*fresnel);
     }
     if mat==1u { c=unpack4x8unorm(i.color).bgr*1.1; }
+    if mat==2u { c=stop_area(c,p.xz,d); }
     let fog=1.-exp(-.000022*d*d);
     c=mix(c,vec3f(.82,.845,.87),fog);
     return vec4f(c+grain*.009,1.);

@@ -92,11 +92,11 @@ fn speed(p: &Painter, play: &Play, c: Pos2) {
     }
     center(p, c.x, c.y - 10., format!("{v:.0}"), 46., WHITE);
     center(p, c.x, c.y + 19., "km/h", 15., SOFT);
-    let gear = if play.keys.reverse { "R" } else { "D" };
+    let gear = if play.keys.reversing() { "R" } else { "D" };
     p.rect_filled(
         Rect::from_center_size(c + vec2(0., 47.), vec2(27., 22.)),
         6,
-        if play.keys.reverse {
+        if play.keys.reversing() {
             RED
         } else {
             C::from_rgb(41, 64, 78)

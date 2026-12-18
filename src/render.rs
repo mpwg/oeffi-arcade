@@ -1,10 +1,14 @@
 use anyhow::{Context, Result};
 use glam::{Mat4, Vec3};
-use oeffi_arcade::mesh::{Mesh, Vertex};
+use oeffi_arcade::{
+    game::StopZone,
+    mesh::{Mesh, Vertex},
+};
 use wgpu::{util::DeviceExt, *};
 
 const MSAA: u32 = 4;
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+type SceneUniform = [[f32; 4]; 16];
 
 pub struct View {
     pub eye: Vec3,
@@ -175,7 +179,7 @@ impl Renderer {
         let cast = pipeline("shadow_depth", None, false);
         let uniform = device.create_buffer(&BufferDescriptor {
             label: None,
-            size: 224,
+            size: size_of::<SceneUniform>() as u64,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -249,7 +253,13 @@ impl Renderer {
         }
     }
 
-    pub fn draw(&mut self, output: &TextureView, view: View, objects: &Mesh) -> CommandEncoder {
+    pub fn draw(
+        &mut self,
+        output: &TextureView,
+        view: View,
+        objects: &Mesh,
+        marking: Option<(StopZone, bool)>,
+    ) -> CommandEncoder {
         self.objects.update(&self.device, &self.queue, objects);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let [w, h] = self.size;
@@ -259,12 +269,21 @@ impl Renderer {
         let focus = view.target.with_y(0.);
         let shadow = Mat4::orthographic_rh(-78., 78., -78., 78., 1., 250.)
             * Mat4::look_at_rh(focus + sun * 116., focus, Vec3::Y);
-        let mut matrix = [[0.; 4]; 14];
+        let mut matrix = SceneUniform::default();
         matrix[0..4].copy_from_slice(&vp.to_cols_array_2d());
         matrix[4..8].copy_from_slice(&vp.inverse().to_cols_array_2d());
         matrix[8..12].copy_from_slice(&shadow.to_cols_array_2d());
         matrix[12] = view.eye.extend(1.).to_array();
         matrix[13] = sun.extend(0.).to_array();
+        if let Some((zone, inside)) = marking {
+            matrix[14] = [zone.center.x, zone.center.y, zone.forward.x, zone.forward.y];
+            matrix[15] = [
+                StopZone::HALF_WIDTH,
+                StopZone::HALF_LENGTH,
+                f32::from(inside),
+                0.,
+            ];
+        }
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&matrix));
         for shadow in [true, false] {
@@ -396,6 +415,7 @@ mod tests {
             &image.create_view(&Default::default()),
             view,
             &Mesh::default(),
+            None,
         );
         let path = std::env::temp_dir().join(format!("oeffi-wand-{}.png", std::process::id()));
         renderer.save(enc, &image, path.to_str().unwrap()).unwrap();

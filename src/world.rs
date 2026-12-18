@@ -142,11 +142,6 @@ fn station(m: &mut Mesh, pos: Vec2, f: Vec2, index: usize) {
         "13A",
         LIT | 0xc0ebe7,
     );
-    for i in 0..12 {
-        let c = at(1.16, 0.021, 2.7 - i as f32 * 1.5);
-        m.prism(c, 0.045 * x, 0.45 * z, 0.012, LIT | 0xf9d066);
-    }
-    m.prism(at(0., 0.02, 2.7), 1.25 * x, 0.08 * z, 0.01, LIT | 0xf9d066);
 }
 
 fn barrier(m: &mut Mesh, a: Vec2, b: Vec2, route: &Route) {

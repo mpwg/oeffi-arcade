@@ -96,6 +96,36 @@ fn trip_displays_line_badge_speed_and_route_guide() {
 }
 
 #[test]
+fn the_active_stop_is_marked_on_the_asphalt_in_both_views() {
+    for (view, inside) in [
+        ("halt", false),
+        ("halt-cockpit", false),
+        ("route", true),
+        ("cockpit", true),
+    ] {
+        let image = shot(view);
+        // Bereich zwischen Fahrbahn und Armaturen. HUD und Minikarte auslassen.
+        let count = (200..620)
+            .flat_map(|row| (260..1020).map(move |col| 4 * (1280 * row + col)))
+            .filter(|&i| {
+                let [r, g, b] = image[i..i + 3] else {
+                    unreachable!()
+                };
+                if inside {
+                    g > 200 && r < 100 && (95..185).contains(&b)
+                } else {
+                    r > 215 && g > 145 && b < 90
+                }
+            })
+            .count();
+        assert!(
+            count > 300,
+            "Haltezone in {view} nicht sichtbar ({count} Pixel)"
+        );
+    }
+}
+
+#[test]
 fn heading_into_schadekgasse_has_a_visible_left_arrow() {
     let image = shot("kurve");
     let cyan = |row, col| {

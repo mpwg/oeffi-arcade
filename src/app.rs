@@ -576,6 +576,7 @@ impl App {
         } else if screen.focused || self.drive.is_some() {
             screen.observe(&mut self.play, elapsed);
             if let Some(drive) = &mut self.drive {
+                drive.check_output(now)?;
                 drive.advance(&mut self.play, dt);
             } else {
                 self.play.frame(self.pad.as_mut(), dt);

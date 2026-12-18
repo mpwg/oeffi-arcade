@@ -7,6 +7,7 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct Drive {
     start: Option<Instant>,
+    waiting_since: Option<Instant>,
     previous: Option<Instant>,
     frames: Vec<f64>,
     moving: f64,
@@ -16,6 +17,16 @@ pub struct Drive {
 }
 
 impl Drive {
+    pub fn check_output(&mut self, now: Instant) -> Result<()> {
+        let since = *self.waiting_since.get_or_insert(now);
+        let last = self.previous.unwrap_or(since);
+        anyhow::ensure!(
+            now.duration_since(last) < Duration::from_secs(3),
+            "Messfahrt abgebrochen: drei Sekunden ohne Bildübergabe. Vollbild sichtbar halten."
+        );
+        Ok(())
+    }
+
     pub fn advance(&mut self, play: &mut Play, dt: f32) {
         if play.game.finished {
             return;
@@ -99,4 +110,14 @@ fn faster_frames_do_not_hide_missed_deadlines() {
     let (_, slots, missed, longest) =
         intervals_at_60_hz(&[period, 3. * period, period / 2., period / 2., 2. * period]);
     assert_eq!((slots, missed, longest), (7, 3, 2));
+}
+
+#[test]
+fn measurement_stops_without_a_visible_surface() {
+    let mut drive = Drive::default();
+    let start = Instant::now();
+    drive.check_output(start).unwrap();
+    drive.previous = Some(start + Duration::from_secs(2));
+    drive.check_output(start + Duration::from_secs(4)).unwrap();
+    assert!(drive.check_output(start + Duration::from_secs(5)).is_err());
 }

@@ -31,18 +31,20 @@
   #missing { background: #202a35; color: white; position: absolute; inset: 0; padding: 10%; margin: 0; z-index: 1; }
   @media(max-width: 680px) {
     nav { width: 100%; }
-    nav button, #camera, #profile { flex: 1; }
-    #scene { flex-basis: 100%; order: -1; }
+    nav button, #camera, #profile, #phase { flex: 1; min-width: 0; }
+    #scene { flex-basis: 100%; order: -1; min-width: 0; }
+    #phase { flex-basis: 100%; }
     #hint { order: 2; width: 100%; }
     select, button { padding: .55em .42em; }
   }
 </style>
 <header>
   <strong>13A</strong>
-  <h1>Wien · Richtung Hauptbahnhof</h1>
+  <h1>Wien im Juni 2026</h1>
   <nav aria-label="Bilderreihe">
     <button id="compare" aria-pressed="true">Bildvergleich</button>
     <button id="stops" aria-pressed="false">18 Haltestellen</button>
+    <button id="stretches" aria-pressed="false">17 Abschnitte</button>
   </nav>
 </header>
 <main>
@@ -55,6 +57,13 @@
     </select>
     <select id="profile" aria-label="Grafikprofil">
       <option value="hoch">Hoch</option><option value="mittel">Mittel</option><option value="tablet">Tablet</option>
+    </select>
+    <select id="phase" aria-label="Vergleich am Bussteig" hidden>
+      <option>Vorher und nachher am Halt</option>
+      <option>Vorher und nachher bei Anfahrt</option>
+      <option>Zwei Fahrten am Halt</option>
+      <option>Zwei Fahrten bei Anfahrt</option>
+      <option>Anfahrt und Fahrgastwechsel</option>
     </select>
   </div>
   <figure>
@@ -70,7 +79,7 @@
     <button id="after">Nachher</button>
   </footer>
 </main>
-<p>Öffi Arcade · <a href="VERGLEICH.md">Messwerte</a> · <a href="assets/LIZENZEN.md">Bildquellen und Lizenzen</a> · Datenquelle: Stadt Wien – data.wien.gv.at · © OpenStreetMap-Mitwirkende · Fensterfoto © Linie29, CC BY 4.0, bearbeitet</p>
+<p>Öffi Arcade · <a href="aufnahmen/wien/13A-Wien.mp4">Fünf Szenen im Film · 20 s</a> · <a href="VERGLEICH.md">Messwerte und Aufnahme</a> · <a href="assets/LIZENZEN.md">Bildquellen und Lizenzen</a> · Datenquelle: Stadt Wien – data.wien.gv.at · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> · Fensterfoto © Linie29, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, bearbeitet</p>
 <script>
   const id = name => document.getElementById(name);
   const scene = id('scene'), profile = id('profile'), slider = id('slider');
@@ -82,8 +91,13 @@
     'Ziegelofengasse', 'Leibenfrostgasse', 'Johann-Strauß-Gasse', 'Rainergasse',
     'Belvederegasse', 'Kolschitzkygasse', 'Hauptbahnhof'];
   const number = i => String(i).padStart(2, '0');
-  let atStop = false;
-  const selection = [0, 0];
+  const series = {
+    compare: { names: locations, index: 1 },
+    stops: { names: stations, index: 6 },
+    stretches: { names: stations.slice(1).map((name, i) => stations[i] + ' → ' + name), index: 0 }
+  };
+  const phase = id('phase');
+  let current = 'compare';
   function split(value) {
     slider.value = value;
     id('before').setAttribute('aria-pressed', slider.value === '100');
@@ -93,45 +107,55 @@
     slider.setAttribute('aria-valuetext', slider.value + ' % ' + id('before').textContent);
   }
   function show() {
-    selection[+atStop] = scene.selectedIndex;
-    const pos = number(scene.selectedIndex + Number(atStop));
+    const index = series[current].index = scene.selectedIndex;
     const camera = id('camera').value + '.png';
+    const stop = number(index + 1);
+    const at = part => 'stationen/' + stop + '-' + part;
+    const section = number(index + 2) + '-strecke';
+    const reference = profile.value + '/' + number(index);
+    const [left, right, before = 'Vorher', after = 'Nachher'] = current === 'compare'
+      ? ['vorher/' + reference, 'nachher/' + reference]
+      : current === 'stretches'
+        ? ['stationen/' + section, 'fahrt-42/' + section, 'Fahrt 1', 'Fahrt 2']
+        : [
+          ['vorher/' + at('halt'), at('halt')],
+          ['vorher/' + at('anfahrt'), at('anfahrt')],
+          [at('halt'), 'fahrt-42/' + stop + '-halt', 'Fahrt 1', 'Fahrt 2'],
+          [at('anfahrt'), 'fahrt-42/' + stop + '-anfahrt', 'Fahrt 1', 'Fahrt 2'],
+          [at('anfahrt'), at('halt'), 'Anfahrt', 'Fahrgastwechsel']
+        ][phase.selectedIndex];
     id('missing').hidden = true;
-    for (const [image, label, phase, version] of [
-      ['left', 'before', 'anfahrt', 'vorher'], ['right', 'after', 'halt', 'nachher']
-    ]) {
-      const file = atStop ? 'stationen/' + pos + '-' + phase : version + '/' + profile.value + '/' + pos;
-      id(image).alt = scene.selectedOptions[0].text + ' · ' + id(label).textContent;
+    id('before').textContent = before;
+    id('after').textContent = after;
+    split(slider.value);
+    for (const [image, label, file] of [['left', before, left], ['right', after, right]]) {
+      id(image).alt = scene.selectedOptions[0].text + ' · ' + label;
       id(image).onerror = () => { id('missing').hidden = false; };
       id(image).src = 'aufnahmen/wien/' + file + '-' + camera;
     }
   }
-  function mode(stops) {
-    atStop = stops;
-    id('stops').setAttribute('aria-pressed', stops);
-    id('compare').setAttribute('aria-pressed', !stops);
-    id('before').textContent = stops ? 'Anfahrt' : 'Vorher';
-    id('after').textContent = stops ? 'Fahrgastwechsel' : 'Nachher';
-    profile.hidden = stops;
-    id('hint').textContent = stops ? 'Hoch · Anfahrt und Fahrgastwechsel per Regler vergleichen'
-      : 'Trennlinie verschieben oder mit den Pfeiltasten vergleichen';
-    scene.replaceChildren(...(stops ? stations : locations).map((text, i) => new Option(number(i+1) + ' · ' + text)));
-    scene.selectedIndex = selection[+stops];
-    split(stops ? 0 : 42);
+  function mode(name) {
+    current = name;
+    for (const key of Object.keys(series)) id(key).setAttribute('aria-pressed', key === name);
+    profile.hidden = name !== 'compare';
+    phase.hidden = name !== 'stops';
+    id('hint').textContent = name === 'compare' ? 'Trennlinie verschieben oder mit den Pfeiltasten vergleichen'
+      : 'Hoch · Richtung Hauptbahnhof · Trennlinie verschieben';
+    scene.replaceChildren(...series[name].names.map((text, i) => new Option(number(i+1) + ' · ' + text)));
+    scene.selectedIndex = series[name].index;
     show();
   }
   id('before').onclick = () => split(100);
   id('after').onclick = () => split(0);
-  id('compare').onclick = () => mode(false);
-  id('stops').onclick = () => mode(true);
+  for (const name of Object.keys(series)) id(name).onclick = () => mode(name);
   for (const [button, delta] of [['prev', -1], ['next', 1]]) {
     id(button).onclick = () => {
       scene.selectedIndex = (scene.selectedIndex + delta + scene.length) % scene.length;
       show();
     };
   }
-  scene.onchange = profile.onchange = id('camera').onchange = show;
+  scene.onchange = profile.onchange = phase.onchange = id('camera').onchange = show;
   slider.oninput = () => split(slider.value);
-  mode(false);
+  mode('compare');
 </script>
 </html>

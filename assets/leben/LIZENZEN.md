@@ -7,7 +7,7 @@ Die Mitwirkenden an Öffi Arcade haben die nachstehenden Modelle und Bewegungen 
 | Datei | Entstehung und Einsatz |
 | --- | --- |
 | `menschen.json` | 24 Kombinationen von Körpergröße, Kleidung, Haut- und Haarfarbe. Die Gesten für Winken, Blickkontakt, Lesen, Telefon, Vorbeugen und Gespräche bewegen Kopf, Oberkörper, Arme und Hände an ihren Gelenken. |
-| `mensch/shirt*.mesh`, `kurzarm-*.mesh`, `unterarm-*.mesh`, `bein-*.mesh`, `oberschenkel-*.mesh` im selben Ordner | Überarbeitete eigene Jacke ohne Verschluss, kurze Ärmel, getrennte Unterarme mit beweglichen Ellbogen eine schmalere Hüftpartie und eine eigene Farbzuweisung für lange und kurze Hosen. |
+| `mensch/shirt*.mesh`, `kurzarm-*.mesh`, `unterarm-*.mesh`, `bein-*.mesh`, `oberschenkel-*.mesh` im selben Ordner | Überarbeitete eigene Jacke ohne Verschluss, kurze Ärmel, getrennte Unterarme mit beweglichen Ellbogen, eine schmalere Hüftpartie und eine eigene Farbzuweisung für lange und kurze Hosen. |
 | `mensch/kappe*.mesh`, `sonnenhut*.mesh` | Selbst modellierte Schirmkappe mit Aufnäher und Sommerhut mit Band. |
 | `mensch/tasche*.mesh`, `umhaengetasche*.mesh`, `koffer*.mesh`, `telefon.mesh`, `buch.mesh` | Selbst modellierte Einkaufstasche, Umhängetasche, Rollkoffer mit Gepäckanhänger, Telefon und aufgeschlagenes Taschenbuch. |
 

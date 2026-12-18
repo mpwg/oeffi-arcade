@@ -2,6 +2,8 @@
 
 Fahre mit dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
 
+**Wien im Juni 2026.** An der Skodagasse beginnt die Fahrt neben einer Baustelle. In der Neubaugasse hältst du am Steig B zwischen den Auslagen von Turek und Anker. Hinter der Mariahilfer Straße erkennst du das Café Ritter an den roten Markisen. Am Ende steigen die Reisenden mit ihren Koffern am Steig G aus. Zum direkten Einstieg in die Einkaufsstraße drückst du **1**.
+
 ## Bauen auf macOS
 
 Unterstützt werden Macs mit Apple Silicon ab M4. Der arm64-Build verwendet automatisch Metal. Die Command Line Tools, Rust mit Cargo und SDL3 über pkg-config reichen aus. Die Rust-Anbindung in `crates/apple-gpu` nutzt die Systemframeworks Metal und MetalFX über `objc2`. Der Metal-Shader wird zur Laufzeit kompiliert. Der Build braucht weder ein vollständiges Xcode noch einen separat installierten Metal-Compiler. Mit Homebrew und Rust genügen die folgenden Schritte.
@@ -59,6 +61,8 @@ Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende
 Der 13A fordert bei der Annäherung Grün an. Wer schon auf dem Schutzweg oder in der Kreuzung ist, darf noch queren. Bei Rot ergänzt der **Bremsassistent** deine Bremsung bis zum Stillstand vor der Linie. Punkte und Kombo bleiben erhalten. Am Ampelstopp öffnet der Bus keine Türen und legt bei gehaltener Bremse auch nach längerer Wartezeit nicht von selbst den Rückwärtsgang ein. Sobald Grün kommt, kannst du weiterfahren. Der Querverkehr wartet, bis auch der Nachläufer durch ist.
 
 Auf der Vollkarte gibt es 23 geregelte Querungen, davon 14 mit kreuzenden Fahrzeugen. In neun geeigneten Abschnitten fahren Autos und Kleinbusse in oder gegen die Fahrtrichtung. Die 250 parkenden Fahrzeuge stehen abseits der Fahrlinie. Auf den Gehsteigen gehen Menschen teils mit Hund, an den Halten steigen Fahrgäste zu. Tauben fliegen auf, wenn du näher kommst.
+
+Bei jeder neuen Fahrt ändert sich, wer zusammen unterwegs ist, eine Auslage anschaut, noch zum Bus eilt oder am Steig abgeholt wird. Wer einsteigt, behält beim Aussteigen Kleidung und Gepäck. In der Leibenfrostgasse liest jemand bei der Bücherzelle. Ein Kamerawechsel oder eine Pause lässt die Szene weiterbestehen. Die [117 Schutzwegabschnitte](assets/QUELLEN.md) berücksichtigen die örtliche Fahrtrichtung und den Verlauf der Randsteine.
 
 ## Halten und Punkte sammeln
 
@@ -128,6 +132,8 @@ Das Spiel verwendet Rust, winit und wgpu mit Metal unter macOS und Vulkan auf de
 
 Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Karte umfasst die Hinfahrt zum Hauptbahnhof. Die Straßen liegen auf einer Ebene. Eigene 3D-Bauteile und einzelne markante Häuser orientieren sich an [Wiener Fotovorlagen](assets/STRECKENBILDER.md). Die Fenster der Schadekgasse 2 und die Materialien für Asphalt, Granit und Putz verwenden [Fototexturen](assets/LIZENZEN.md). Gebäudedetails, Auslagen, der Bahnhofsvorplatz und die [Verkehrsabläufe](assets/leben/QUELLEN.md) sind für das Spiel vereinfacht.
 
+Die [Ausstattung der Bussteige](assets/strasse/LIZENZEN.md) und die [285 beschrifteten Geschäftsfronten](assets/haus/LIZENZEN.md) orientieren sich an den bis zum 15. Juni 2026 vorliegenden Karteneinträgen. Die Namen stammen aus 283 OSM-Objekten. Welche Lokale damals tatsächlich geöffnet waren, ist nur teilweise belegt. Fehlende Ansichten wurden rekonstruiert, unbelegte Fronten bleiben unbeschriftet. Der neue Spielstand benötigt das **Modellpaket in Version 2**. Wer `OEFFI_ASSETS` verwendet, aktualisiert diesen Ordner ebenfalls.
+
 Die Strecke, Haltestellen und Baukörper stehen in [13a.json](assets/13a.json), Grünflächen und Baummaße in [13a-gruen.json](assets/13a-gruen.json). Für die bisherige 728 m lange Runde ab Siebensterngasse gibt es die Startoption `--kurz`. [architektur.json](assets/architektur.json) legt unter anderem Fensterproportionen, Putzfarben, Portale und Auslagen fest. Mit `--architektur` kannst du [eigene Fassadenvorlagen](assets/ARCHITEKTUR.md) beim Start laden und nach einer Änderung ohne Neubau ausprobieren.
 
 ```sh
@@ -194,13 +200,13 @@ cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.9.1 target/rel
 
 ### Bildzeiten vergleichen
 
-Die [Vergleichsfahrt auf der gesamten Linie](VERGLEICH.md) enthält Messwerte für alle drei Profile und erklärt, wie du die [lokale Bildergalerie](vergleich.html) mit Aufnahmen aus beiden Kameras füllst.
+Die [Vergleichsfahrt auf der gesamten Linie](VERGLEICH.md) enthält Messwerte für alle drei Profile und erklärt, wie du die [lokale Bildergalerie](vergleich.html) und den Film erzeugst. Die Galerie zeigt sechs Vorher-Nachher-Vergleiche, alle 18 Haltestellen und 17 Abschnitte aus beiden Kameras. Bei den Haltestellen und auf der Strecke lassen sich zwei verschiedene Fahrten vergleichen.
 
 Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel` und `tablet` zur Wahl. Auf macOS kommen `rays` für Hardware-Raytracing und `metalfx` für temporale Rekonstruktion aus 75 % je Achse hinzu. Auf Linux steht mit `--features dlss` auch `dlss` zur Wahl.
 
 ```sh
 OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES=aufnahmen/wien/nachher/hoch cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
-OEFFI_STATION_CAPTURES=aufnahmen/wien/stationen cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
+OEFFI_STRETCHES=1 OEFFI_STATION_CAPTURES=aufnahmen/wien/stationen cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
 ```
 
 Für die Messung im Vollbild startet `./target/release/oeffi-arcade --messfahrt` eine stumme automatische Fahrt. Sie läuft in drei Abschnitten zu je 30 Sekunden Aufwärmzeit und zwei Minuten Messzeit. Die Ausgabe zählt die Übergaben an die Fensterverwaltung und leere 60-Hz-Intervalle. Wann das Display die Bilder tatsächlich anzeigt, bleibt dabei offen. Das Programm beendet sich nach dem dritten Abschnitt und speichert keine geänderten Optionen.

@@ -1,4 +1,71 @@
-# Linie 13A · Vergleichsfahrt vom 18. Dezember 2026
+# Linie 13A · Wien im Juni 2026
+
+Öffne [vergleich.html](vergleich.html) lokal im Browser. Am Halt Neubaugasse kannst du den Regler über die neue Stationstafel, die Bank und die Geschäftslokale ziehen. Der [Film](aufnahmen/wien/13A-Wien.mp4) zeigt fünf Ausschnitte je vier Sekunden lang. An der Pilgramgasse siehst du die Einfahrt aus dem Cockpit. Alle Aufnahmen stammen aus dem Spiel.
+
+| Auswahl | Was du vergleichen kannst |
+| --- | --- |
+| Bildvergleich | Sechs Stellen vor und nach dem Umbau in den Profilen Hoch, Mittel und Tablet |
+| 18 Haltestellen | Vorher und nachher bei der Anfahrt und beim Fahrgastwechsel, zwei Besetzungen oder den Ablauf eines Halts |
+| 17 Abschnitte | Zwei Fahrten in der Mitte jeder Verbindung, jeweils Richtung Hauptbahnhof |
+
+Die zweite und dritte Reihe verwenden das Profil Hoch. Die Kamera lässt sich in allen Reihen wechseln. Der Bus startet bereits in der ersten Haltezone. Weiter hinten auf der Strecke beginnt die Aufnahme der Anfahrt jeweils rund 25 m vor dem Halt. An allen 18 Halten und auf allen 17 Abschnitten ist in mindestens einer der beiden Perspektiven ein Unterschied zwischen den Besetzungen zu sehen. Bei zwei der 106 Bildpaare ist im Blickfeld der gewählten Kamera kein Unterschied sichtbar.
+
+## Messung am 18. Dezember 2026
+
+Verglichen wurden `4574559` und `045af02` auf einem Apple M4 Pro mit Metal. Die automatische Fahrt erreichte in allen Durchläufen **18 Halte, 20 gewertete Kurven, 22.948 Punkte und Kombo 37**. Für die neuen [Geschäftsfronten](assets/haus/LIZENZEN.md), [Bussteige](assets/strasse/LIZENZEN.md), [Figuren](assets/leben/LIZENZEN.md) und Straßenmaterialien stieg der Median im Profil Hoch um 0,56 ms. An der dicht bebauten Linkskurve in die Schadekgasse stieg er von 3,06 auf 4,00 ms.
+
+**Bildzeit einschließlich Simulation in Millisekunden.** Pro Fassung und Profil liefen drei Release-Fahrten mit 1280 × 720 Ausgabepixeln. An sechs Stellen folgen auf acht Aufwärmbilder jeweils 60 Messbilder in der Außenansicht. Die Zeit umfasst Simulation, Zeichnen, Übertragung und Warten auf die GPU. Fenster, VSync und das Speichern der PNGs sind ausgenommen. Jede Tabellenzelle zeigt den Median der drei jeweiligen Laufwerte. Das 95. Perzentil gibt an, welche Zeit 95 Prozent der Bilder höchstens benötigten.
+
+| Profil und interne Auflösung | Median vorher | Median nachher | 95. Perzentil vorher | 95. Perzentil nachher |
+| --- | ---: | ---: | ---: | ---: |
+| Hoch · 1280 × 720 | 2,99 | 3,55 | 4,25 | 4,94 |
+| Mittel · 1126 × 634 | 2,54 | 2,77 | 3,48 | 4,23 |
+| Tablet · 960 × 540 | 1,84 | 2,21 | 2,60 | 3,45 |
+
+Für **3456 × 2234** lief zusätzlich je eine Fahrt mit dem neuen Stand. Die letzte Variante rekonstruiert das Bild aus 75 Prozent der Auflösung je Achse.
+
+| Hoch auf dem M4 Pro | Median | 95. Perzentil | Maximum |
+| --- | ---: | ---: | ---: |
+| Planare Spiegelungen | 8,11 | 9,59 | 12,89 |
+| Hardware-Raytracing | 9,79 | 11,59 | 13,65 |
+| MetalFX und planare Spiegelungen | 12,83 | 14,51 | 15,91 |
+
+Diese Messung belegt keine Bildrate am Bildschirm. Linux, DLSS und Mobilgeräte wurden für diesen Vergleich nicht gemessen. Die automatisierten Prüfungen umfassen 212 reguläre Rust-Tests, den separaten Fenstertest, drei GPU-Prüfungen sowie elf Karten- und acht Straßenlebenstests. Der Browser überprüfte die Auswahl aller 356 Bildpfade. Beim Start außerhalb des Projektordners änderte eine andere Farbe des Anker-Geschäfts im Modellpaket das Bild. Mit dem ursprünglichen Paket war die Aufnahme wieder bytegleich.
+
+## Bilder lokal erzeugen
+
+Die Bilder und der Film liegen lokal in `aufnahmen/wien` und sind von Git ausgenommen. Für eine Wiederholung brauchst du die [Build-Abhängigkeiten](README.md) und Metal oder Vulkan. Die folgenden Befehle laufen in einer POSIX-Shell im Projektordner. Verwende für den Vergleich vor dem Umbau das Paket aus dem jeweiligen Quellverzeichnis. Eine gesetzte Variable `OEFFI_ASSETS` würde es überschreiben.
+
+```sh
+unset OEFFI_ASSETS
+alt=$(mktemp -d)
+git archive 4574559 | tar -x -C "$alt"
+bilder="$PWD/aufnahmen/wien"
+profil=hoch
+OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES="$bilder/vorher/$profil" cargo test --manifest-path "$alt/Cargo.toml" --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
+OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES="$bilder/nachher/$profil" cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
+```
+
+Wiederhole die beiden letzten Befehle mit `profil=mittel` und `profil=tablet`. Für die Haltestellen und Verbindungen folgen drei Aufnahmeläufe. `OEFFI_STORY` bestimmt die Besetzung. Ohne Angabe ist sie 0. Die Nummer der Streckenbilder bezeichnet den nächsten Halt.
+
+```sh
+OEFFI_STATION_CAPTURES="$bilder/vorher/stationen" cargo test --manifest-path "$alt/Cargo.toml" --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
+OEFFI_STRETCHES=1 OEFFI_STATION_CAPTURES="$bilder/stationen" cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
+OEFFI_STORY=42 OEFFI_STRETCHES=1 OEFFI_STATION_CAPTURES="$bilder/fahrt-42" cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
+```
+
+Der stumme Film besteht aus 600 Bildern der durchgehenden Simulation. Zum Zusammenfügen benötigst du FFmpeg mit libx264. Bei Weitergabe gehören die [Quellen und Lizenzen](assets/LIZENZEN.md) dazu.
+
+```sh
+OEFFI_FRAMES="$bilder/film" cargo test --release --locked --bin oeffi-arcade benchmark::neighbourhoods -- --ignored --exact --nocapture
+ffmpeg -framerate 30 -i "$bilder/film/%04d.png" -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p -movflags +faststart "$bilder/13A-Wien.mp4"
+```
+
+---
+
+# Archiv der früheren Vergleichsfahrt vom 18. Dezember 2026
+
+Die folgenden Ergebnisse stammen aus der Zeit vor dem Umbau der Geschäfte, Schutzwege und Haltestellen. Die Bildbeschreibungen und Messungen beziehen sich auf die damaligen Versionen.
 
 **Vom Start bis zum Hauptbahnhof** erreichte die automatisierte Referenzfahrt in allen drei Profilen 18 von 18 Halten, 20 von 20 Kurven, 22.948 Punkte und Kombo 37. Kein Kontakt trat auf. Die zusätzliche Darstellung der Stadt kostet im Profil Hoch im Median 1,39 ms pro Bild einschließlich Simulation.
 
@@ -85,26 +152,7 @@ Die Koordinaten geben Auge und Blickziel in Metern als X, Y, Z an. An fünf Stel
 - Das Standardpaket startete aus einem anderen Verzeichnis in einem isolierten Netzwerk-Namensraum. Mit [ausgetauschter Bank](assets/PAKET.md) änderte sich die Szene bei der Siebensterngasse. Ausführbare Datei, Referenzpositionen, Endpunktzahl und Kombo blieben gleich. Der Fahrtest mit Verkehr lief auch allein mit `13a.json`, `wien.json`, `linie.json`, `leben/knoten.json` und `leben/verkehr.json`.
 - Die Galerie lud lokal alle 144 Bilder. Die Auswahl der Ansichten und der Vergleich per Tastatur wurden im Browser geprüft.
 
-## Bilder lokal erzeugen
-
-Die Aufnahmeverzeichnisse sind von Git ausgenommen. Für eine Wiederholung brauchst du die [Build-Abhängigkeiten](README.md) und einen Vulkan-Treiber. Im Projektordner entpackst du den früheren Stand in einen temporären Ordner. Das aktuelle Arbeitsverzeichnis bleibt unverändert.
-
-```sh
-alt=$(mktemp -d)
-git archive ee584d7 | tar -x -C "$alt"
-bilder="$PWD/aufnahmen/wien"
-profil=hoch
-OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES="$bilder/vorher/$profil" cargo test --manifest-path "$alt/Cargo.toml" --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
-OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES="$bilder/nachher/$profil" cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
-```
-
-Wiederhole die beiden letzten Befehle mit `profil=mittel` und `profil=tablet`. Für die 72 Ansichten der Haltestellen genügt ein Durchlauf.
-
-```sh
-OEFFI_STATION_CAPTURES="$bilder/stationen" cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
-```
-
-## Metal auf dem M4 Pro
+## Frühere Messung mit Metal auf dem M4 Pro
 
 Der Mac-Test vom 18. Dezember 2026 lief auf einem M4 Pro mit 20 GPU-Kernen unter macOS 27.3. Für die Referenzfahrt wurden nacheinander drei Release-Läufe mit `OEFFI_BENCH_SIZE=3456x2234` und dem jeweiligen Wert von `OEFFI_BENCH` ausgeführt. Die Messung umfasst die Simulation, das Zeichnen, die Übermittlung und das Warten auf die GPU. Fenster und VSync sind darin nicht enthalten.
 

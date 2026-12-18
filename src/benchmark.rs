@@ -148,6 +148,14 @@ fn station_captures() -> Result<()> {
     std::fs::create_dir_all(&dir)?;
 
     let mut play = Play::line(false, true);
+    if let Some(seed) = env::var_os("OEFFI_STORY") {
+        let seed = seed
+            .to_string_lossy()
+            .parse()
+            .context("OEFFI_STORY erwartet eine ganze Zahl ab 0")?;
+        play.stories = oeffi_arcade::life::Stories::new(&play.route, &play.game, seed);
+    }
+    let stretches = env::var_os("OEFFI_STRETCHES").is_some();
     assert_eq!(play.route.at.len(), 18);
     // Jede Ansicht ist ein Einzelbild ohne temporale Rekonstruktion.
     let gpu = Gpu::new(false);
@@ -180,6 +188,14 @@ fn station_captures() -> Result<()> {
     };
 
     for stop in 0..play.route.at.len() {
+        if stretches && stop > 0 {
+            let middle = (play.route.at[stop - 1] + play.route.at[stop]) * 0.5;
+            while play.route.project(play.game.bus.pos).0 < middle {
+                advance(&mut play);
+            }
+            assert_eq!(play.game.next, stop);
+            capture(&mut play, "strecke")?;
+        }
         // Am ersten Halt beginnt die Fahrt bereits in der Haltezone.
         let target = play.route.at[stop] - 25.;
         while play.route.project(play.game.bus.pos).0 < target {
@@ -228,4 +244,61 @@ fn report(name: &str, ms: &mut [f64]) {
         "{name} · {n} Bilder · Median {median:.2} ms · p95 {p95:.2} ms · p99 {p99:.2} ms · Maximum {:.2} ms",
         ms[n - 1]
     );
+}
+
+// In gleicher Reihenfolge und mit exakt 30 Bildern pro Spielsekunde.
+// Die Simulation läuft zwischen den Ausschnitten ohne Zeitsprung weiter.
+#[test]
+#[ignore = "zeichnet fünf Abschnitte einer vollständigen Fahrt mit der GPU auf"]
+fn neighbourhoods() -> Result<()> {
+    let dir = env::var_os("OEFFI_FRAMES")
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from)
+        .context("OEFFI_FRAMES muss ein Zielverzeichnis angeben")?;
+    std::fs::create_dir_all(&dir)?;
+    let mut play = Play::line(false, true);
+    let gpu = Gpu::new(false);
+    let mut gfx = Renderer::for_route(&gpu, None, [1280, 720], &play.route, Some(Quality::Hoch))?;
+    let image = gfx.canvas();
+    let view = image.create_view(&Default::default());
+    let mut frame = 0;
+    for (stop, distance, cockpit) in [
+        (0, 0., false),
+        (6, 6., false),
+        (9, 18., true),
+        (12, 22., false),
+        (17, 10., false),
+    ] {
+        let start = play.route.at[stop] - distance;
+        while play.route.project(play.game.bus.pos).0 < start && stop != 0 {
+            advance(&mut play);
+        }
+        assert_eq!(play.game.next, stop);
+        play.keys.cockpit = cockpit;
+        println!(
+            "{} · {frame} · {:.2} m",
+            play.route.names[stop], play.game.travel
+        );
+        for _ in 0..120 {
+            let path = dir.join(format!("{frame:04}.png"));
+            let encoder = play.draw(&mut gfx, &view);
+            gfx.save(
+                encoder,
+                &image,
+                path.to_str().context("Ungültiger Aufnahmepfad")?,
+            )?;
+            frame += 1;
+            for _ in 0..2 {
+                if !play.game.finished {
+                    advance(&mut play);
+                }
+            }
+        }
+    }
+    while !play.game.finished {
+        advance(&mut play);
+    }
+    assert_eq!(play.game.done, [true; 18]);
+    assert_eq!(play.game.combo, 37);
+    Ok(())
 }

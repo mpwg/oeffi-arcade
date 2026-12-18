@@ -167,7 +167,8 @@ fn barrier(m: &mut Mesh, a: Vec2, b: Vec2, route: &Route) {
     let x = xyz(axis, 0.);
     let n = xyz(axis.perp(), 0.);
     let u = Vec3::Y;
-    let dir = route.frame(route.project(mid).0).1;
+    let distance = route.project(mid).0;
+    let dir = route.frame(distance).1;
     let sign = if dir.dot(axis) < 0. { -1. } else { 1. };
     let width = a.distance(b);
     let origin = xyz(mid, 1.02);
@@ -180,6 +181,28 @@ fn barrier(m: &mut Mesh, a: Vec2, b: Vec2, route: &Route) {
             0.04,
             LIT | 0xfa8f20,
         );
+    }
+    if distance > *route.at.last().unwrap() {
+        // Hinter der Endhaltestelle gibt es keine weitere Abzweigung.
+        let columns = (width / 0.3).round() as usize;
+        let step = x * (width / columns as f32);
+        for col in 0..columns {
+            for row in 0..3 {
+                if (col + row) % 2 == 0 {
+                    let p = origin - n * dir.dot(axis.perp()).signum() * 0.086 - x * (width * 0.5)
+                        + step * col as f32
+                        + u * (row as f32 * 0.28 - 0.42);
+                    m.quad(
+                        p,
+                        p + step,
+                        p + step + u * 0.28,
+                        p + u * 0.28,
+                        LIT | 0xffffff,
+                    );
+                }
+            }
+        }
+        return;
     }
     for i in 0..(width / 1.26) as usize {
         for side in [-1., 1.] {
@@ -310,4 +333,22 @@ fn full_city_has_a_station_at_both_ends_and_fits_the_gpu_buffer() {
             ));
         }
     }
+}
+
+#[test]
+fn terminal_uses_a_finish_flag_instead_of_a_turn_arrow() {
+    let line = Route::full();
+    let mut m = Mesh::default();
+    let &[a, b] = line
+        .gates
+        .iter()
+        .find(|[a, b]| line.project((a + b) * 0.5).0 > line.at[17])
+        .unwrap();
+    barrier(&mut m, a, b, &line);
+    let incoming = line.frame(line.at[17]).1;
+    assert!(m.vertices.iter().any(|v| {
+        let [x, _, z] = v.position;
+        v.color == (LIT | 0xffffff) && (Vec2::new(x, z) - (a + b) * 0.5).dot(incoming) < -0.075
+    }));
+    assert!(m.vertices.iter().all(|v| v.color != (LIT | 0xffb324)));
 }

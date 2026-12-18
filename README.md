@@ -1,6 +1,6 @@
 # Öffi Arcade
 
-Fahre mit dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Die erste Runde führt von der **Siebensterngasse** über **Neubaugasse** zum **Haus des Meeres**. Auf rund 728 Metern zählen genaue Halte und zwei saubere Kurven. Du hast keinen Zeitdruck.
+Fahre mit dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
 
 ## Losfahren unter Linux
 
@@ -10,9 +10,11 @@ Im Projektordner startet der vorhandene Build mit
 ./target/release/oeffi-arcade
 ```
 
-Die Fahrgäste steigen an der Siebensterngasse ein. Warte, bis die Türen geschlossen sind. Gib dann mit **RT** oder **W** Gas. Folge der türkisen Linie auf der Karte. Die gelb-schwarzen Sperren markieren gesperrte Abzweigungen.
+Die Fahrgäste steigen an der Skodagasse ein. Warte, bis die Türen geschlossen sind. Gib dann mit **RT** oder **W** Gas. Folge der türkisen Linie auf der Karte. Die gelb-schwarzen Sperren markieren gesperrte Abzweigungen.
 
-Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du startest direkt an der Neubaugasse und kannst sofort losfahren. Probiere etwa 13 km/h für die Linkskurve in die Schadekgasse. Hole vor der Rechtskurve in die Kaunitzgasse etwas nach links aus, damit der Nachläufer am Gehsteig vorbeikommt.
+Oben links siehst du den nächsten Halt und deine Position in der Haltestellenfolge. Die Minikarte dreht sich mit dem Bus. Nach rund 55 Metern kommt die erste Linkskurve. Bremse rechtzeitig ab, damit auch das Heck die Kurve schafft.
+
+Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du startest direkt an der Neubaugasse und fährst bis zum Haus des Meeres. Mit **Steuerkreuz rechts** oder **2** startest du wieder die ganze Linie. Probiere etwa 13 km/h für die Linkskurve in die Schadekgasse. Hole vor der Rechtskurve in die Kaunitzgasse etwas nach links aus, damit der Nachläufer am Gehsteig vorbeikommt.
 
 ## Steuerung
 
@@ -34,7 +36,7 @@ Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du star
 | Zurück | B | Esc |
 | Aktuelle Fahrt neu starten | Ansicht | R oder Eingabe |
 | Kurve üben ab Neubaugasse | Steuerkreuz links | 1 |
-| Ganze Runde ab Siebensterngasse | Steuerkreuz rechts | 2 |
+| Ganze Runde ab Alser Straße, Skodagasse | Steuerkreuz rechts | 2 |
 | Ton ein- und ausschalten | | M |
 | Spiel beenden | Im Menü „Beenden“ bestätigen | Im Menü „Beenden“ bestätigen |
 
@@ -43,11 +45,11 @@ Die **Menütaste** trägt drei Striche, die **Ansichtstaste** zwei überlappende
 ## Halten und Punkte sammeln
 
 - Fahre in die **gelbe Fläche** mit dem H auf der Straße. Sobald sie **grün** wird, kannst du anhalten. Die Vorderachse zählt. Das Heck darf noch aus der Zone ragen. Der Spielraum beträgt 10 Meter vor und hinter dem Haltepunkt sowie 3,2 Meter zu beiden Seiten. Die Markierung erscheint nur auf dem Asphalt.
-- Zu weit gefahren? Halte **LT**, **S** oder **↓** beim Bremsen weiter gedrückt. Nach einer halben Sekunde im Stand fährt der Bus rückwärts. Lass die Taste los, wenn die Zone wieder grün ist. Der Bus bremst dann selbst. Mit RT oder W fährst du wieder vorwärts. Du kannst bis 30 Meter hinter dem Halt Neubaugasse zurücksetzen.
+- Zu weit gefahren? Halte **LT**, **S** oder **↓** beim Bremsen weiter gedrückt. Nach einer halben Sekunde im Stand fährt der Bus rückwärts. Lass die Taste los, wenn die Zone wieder grün ist. Der Bus bremst dann selbst. Mit RT oder W fährst du wieder vorwärts. Bis 30 Meter hinter einer Zwischenhaltestelle kannst du noch zurücksetzen. Danach gilt der Halt als verpasst. Für die Endstation musst du anhalten.
 - Während des Fahrgastwechsels bleibt der Bus stehen. Löse danach die Bremse, bevor du rückwärts rangierst. Falls du lieber von Hand schaltest, wähle mit **X** oder **Q** den Gang R. Gib dann mit RT oder W Gas. Drücke erneut X oder Q für den Vorwärtsgang.
 - Standardmäßig öffnen und schließen die Türen automatisch. Im manuellen Betrieb drückst du zum Öffnen A oder die Leertaste. Drücke erst bei der Anzeige „Türen schließen“ erneut.
-- Nach dem Start bringen die beiden folgenden Halte je nach Genauigkeit 75 bis 200 Punkte. Eine saubere Kurve bringt 150 Punkte, sobald auch das Heck durch ist.
-- Für jede weitere gelungene Aktion in der Kombo steigt der Bonus um 25 Punkte. Ein Kontakt oder ein verpasster Halt unterbricht die Serie. Am Haus des Meeres siehst du die Auswertung.
+- Nach dem Start bringt jeder weitere Halt je nach Genauigkeit 75 bis 200 Punkte. Eine saubere Kurve bringt 150 Punkte, sobald auch das Heck durch ist.
+- Für jede weitere gelungene Aktion in der Kombo steigt der Bonus um 25 Punkte. Ein Kontakt oder ein verpasster Halt unterbricht die Serie. Die Auswertung erscheint nach dem letzten Fahrgastwechsel am Hauptbahnhof oder am Ende der Kurvenprobe.
 
 ## Grafik und Bildrate
 
@@ -95,9 +97,9 @@ Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super 
 
 Das Spiel läuft nativ mit Rust, winit, wgpu und Vulkan. SDL3 übernimmt Controller und Ton, egui die Anzeige. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet eigenen `unsafe`-Code. Die Kartendaten sind eingebettet. Du kannst offline spielen.
 
-Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Straße ist eben. Fassaden und Auslagen werden generiert, Dachformen, Fahrgäste und Verkehr sind vereinfacht. Die Karte ist auf den 13A-Abschnitt beschränkt. Weitere Linien, Freischaltungen, Zeitmodi und eine Android-Version sind spätere Ausbaustufen.
+Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Straße ist eben. Fassaden und Auslagen werden generiert, Dachformen, Fahrgäste und Verkehr sind vereinfacht. Die Karte umfasst die Hinfahrt zum Hauptbahnhof. Der Gegenverkehr ist auf den Abschnitt bei der Siebensterngasse beschränkt. Weitere Linien, Freischaltungen, Zeitmodi und eine Android-Version sind spätere Ausbaustufen.
 
-Die Baukörper und Gebäudemerkmale stehen in [wien.json](assets/wien.json), Grünflächen und Baummaße in [gruen.json](assets/gruen.json). [architektur.json](assets/architektur.json) legt unter anderem Fensterproportionen, Putzfarben, Portale und Auslagen fest. Mit `--architektur` kannst du [eigene Fassadenvorlagen](assets/ARCHITEKTUR.md) beim Start laden und nach einer Änderung ohne Neubau ausprobieren.
+Die Strecke, Haltestellen und Baukörper stehen in [13a.json](assets/13a.json), Grünflächen und Baummaße in [13a-gruen.json](assets/13a-gruen.json). Für die bisherige 728 m lange Runde ab Siebensterngasse gibt es die Startoption `--kurz`. [architektur.json](assets/architektur.json) legt unter anderem Fensterproportionen, Putzfarben, Portale und Auslagen fest. Mit `--architektur` kannst du [eigene Fassadenvorlagen](assets/ARCHITEKTUR.md) beim Start laden und nach einer Änderung ohne Neubau ausprobieren.
 
 ```sh
 ./target/release/oeffi-arcade --architektur=assets/architektur.json --kurve
@@ -125,7 +127,7 @@ cargo test --locked --test fenster -- --ignored
 uv run tools/test_wien.py
 ```
 
-Der Xbox-Test steuert über ein virtuelles SDL-Gamepad alle drei Haltestellen an. Er prüft auch den Wechsel zwischen Geräten, das Trennen und Wiederverbinden sowie die Eingaben beim Fensterwechsel. Für vier PNG-Aufnahmen aus dieser Fahrt kannst du ein Zielverzeichnis angeben.
+Der Xbox-Test steuert über ein virtuelles SDL-Gamepad alle 18 Haltestellen mit manuellen Türen an. Er prüft auch den Wechsel zwischen Geräten, das Trennen und Wiederverbinden sowie die Eingaben beim Fensterwechsel. Für vier PNG-Aufnahmen aus dieser Fahrt kannst du ein Zielverzeichnis angeben.
 
 ```sh
 mkdir -p aufnahmen
@@ -151,7 +153,7 @@ cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.4.0 target/rel
 
 ### Bildzeiten vergleichen
 
-Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder am Halt Neubaugasse und in beiden Kurven. Die Zeiten umfassen Zeichnen, Übermittlung und Warten auf die GPU. Fahrphysik, Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
+Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Die Zeiten umfassen Zeichnen, Übermittlung und Warten auf die GPU. Fahrphysik, Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel`, `tablet` und mit `--features dlss` auch `dlss` zur Wahl.
 
 ```sh
 OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1920x1080 cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture

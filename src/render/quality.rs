@@ -140,6 +140,7 @@ pub enum Quality {
 impl Quality {
     pub fn automatic(device: DeviceType) -> Self {
         match device {
+            DeviceType::IntegratedGpu if cfg!(target_os = "macos") => Self::Hoch,
             DeviceType::DiscreteGpu if !cfg!(target_os = "android") => Self::Hoch,
             DeviceType::IntegratedGpu if !cfg!(target_os = "android") => Self::Mittel,
             _ => Self::Tablet,
@@ -150,6 +151,7 @@ impl Quality {
         let (width, height, limit) = match self {
             Self::Tablet => (960., 540., 0.75f32),
             Self::Mittel => (1600., 900., 0.88),
+            Self::Hoch if cfg!(target_os = "macos") => return [w.max(1), h.max(1)],
             Self::Hoch => (1920., 1080., 1.),
         };
         let scale = limit.min(width / w as f32).min(height / h as f32);
@@ -174,6 +176,16 @@ impl Quality {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn unified_memory_gpu_uses_retina_pixels() {
+        let q = Quality::automatic(DeviceType::IntegratedGpu);
+        assert_eq!(q, Quality::Hoch);
+        assert_eq!(q.internal([3456, 2234]), [3456, 2234]);
+        assert_eq!(q.internal([0, 0]), [1, 1]);
+        assert_eq!(Quality::Mittel.internal([2560, 1440]), [1600, 900]);
+    }
+
     #[test]
     fn overrides_affect_only_the_selected_options_in_every_profile() {
         let mut d = Details::default();

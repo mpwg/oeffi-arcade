@@ -97,7 +97,7 @@ Beim ersten Start wählt das Spiel ein Profil anhand der Grafikkarte. Änderunge
 
 | Startoption | Automatische Auswahl | Darstellung der Stadt |
 | --- | --- | --- |
-| `--grafik=hoch` | Separate Grafikkarte | Bis 1920 × 1080, vierfache Kantenglättung, dynamische Spiegelungen, Kontaktschatten und Lichtschein |
+| `--grafik=hoch` | Apple Silicon ab M4 oder separate Grafikkarte | Auf dem Mac bis zur Fensterauflösung in physischen Pixeln, sonst bis 1920 × 1080, vierfache Kantenglättung, dynamische Spiegelungen, Kontaktschatten und Lichtschein |
 | `--grafik=mittel` | Integrierte Grafik | 88 % der Fenstermaße, höchstens 1600 × 900, detaillierte Fassaden, kleinere Schattenkarte |
 | `--grafik=tablet` | Übrige Geräte und Android | 75 % der Fenstermaße, höchstens 960 × 540, einfachere Gebäude, Bäume und Schatten |
 

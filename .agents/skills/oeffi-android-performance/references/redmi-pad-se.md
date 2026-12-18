@@ -1,6 +1,6 @@
 # Messprotokoll vom 18. Dezember 2026
 
-Für das getestete Gerät empfiehlt sich **Tablet, 100 % 3D-Auflösung, 400 m, Schatten und Spiegelungen aus, Kantenglättung aus**. Mit diesen Werten erreichte die [durchgehende Vergleichsfahrt](#durchgehende-vergleichsfahrt-bis-streckenmeter-745) nach der Optimierung im Mittel 59,57 FPS. Die früheren Kurztests allein erfassten den [Engpass bei den Fahrzeugen](#profiling-im-dichten-verkehr) nicht.
+Für das getestete Gerät empfiehlt sich **Tablet, 100 % 3D-Auflösung, 400 m, Schatten und Spiegelungen aus, Kantenglättung auf Profil**. Damit sind [1280 × 800 und 4× MSAA](#scharfe-kanten-bei-400-m) aktiv. Die ältere [durchgehende Vergleichsfahrt](#durchgehende-vergleichsfahrt-bis-streckenmeter-745) erreichte mit 864 × 540 ohne MSAA im Mittel 59,57 FPS. Die früheren Kurztests allein erfassten den [Engpass bei den Fahrzeugen](#profiling-im-dichten-verkehr) nicht.
 
 ## Ausgangslage am Redmi Pad SE
 
@@ -96,3 +96,29 @@ Die abschließende kurze Messfahrt mit 400 m, 864 × 540 und deaktivierten Schat
 | Hauptbahnhof | 59,86 | 59,32 FPS | 19,15 ms | 1 |
 
 Im installierten Spiel blieben 100 % der Tablet-Auflösung und 400 m nach dem Update erhalten. In einer separaten Cockpit-Stichprobe beim Anfahren erfasste SurfaceFlinger 221 Abstände in 4,26 s mit durchschnittlich 51,88 FPS und mindestens 48,10 FPS über 45 Abstände. Die längere Vergleichsfahrt lief in der Außenansicht.
+
+## Scharfe Kanten bei 400 m
+
+Der Vergleich geht vom Stand `cc941ba` aus. Die Korrekturen der Ladenfronten stehen in `d319b97` und der neue Android-Renderpfad in `941437b`.
+
+Bei 1152 × 720 ohne MSAA schaffte der bisherige Shader in der Laudongasse nur 37,14 FPS über 250 Abstände. Auf dem Adreno 610 brachte es mehr, die Beleuchtung ohne Schattenkarte an den Eckpunkten auszuwerten und pro Fassade eine Textur einzusparen. Die Straßentexturen und das Haltesymbol blieben erhalten. Im ersten Versuch berechnete der Shader auch den Nebel am Boden an den Eckpunkten. Bei sehr großen Dreiecken erschienen dadurch selbst nahe Gehsteige weiß. Die Entfernung am Boden wird deshalb pro Fragment ermittelt.
+
+Mit 4× MSAA erreichte ein früher Versuch bei 1440 × 900 in 270 Abständen 41,45 FPS. Nach der Korrektur der Gehsteige ergaben 280 Abstände bei 1280 × 800 im Mittel 48,20 FPS und bei 1216 × 760 im Mittel 51,84 FPS. Für die längere Prüfung blieb es bei 1280 × 800. Am Übergang von der Ladenfront zum Obergeschoss überschnitten sich zwei Wände um 10 cm. Die leichte Stadtgeometrie schließt dort jetzt bündig ab. Die umgekehrte Tiefenprojektion trennt zudem eng benachbarte Flächen in der Ferne.
+
+Die abschließende Fahrt mit den korrigierten Fassaden verwendete 1280 × 800, 4× MSAA, 400 m fest, Schatten und Spiegelungen aus. In der Außenansicht blieb die Sichtweite bis Streckenmeter 745 bei 400 m. Die Mess-App erfasste nach 60 Aufwärmbildern 7.200 Abstände zwischen Übergaben. Das Display lief mit 60 Hz. Die 92 überlappenden Abfragen bei SurfaceFlinger erfassten nach Abzug der Aufwärmphase 7.147 Bildabstände. Der thermische Status betrug vor und nach der Messung 0.
+
+| Messpunkt | Mittlere FPS | Langsamstes Fenster mit 45 Abständen | p95 | Längster Abstand |
+| --- | ---: | ---: | ---: | ---: |
+| Übergabe ans System | 54,87 | 48,05 FPS | 20,11 ms | 26,96 ms |
+| Ausgabe am Display | 54,88 | 48,10 FPS | 33,42 ms | 33,63 ms |
+
+31 Übergaben dauerten länger als 22,22 ms. Auf dem Display belegten 648 Bilder zwei Intervalle und 6.499 eines. Keines der 7.103 erfassten gleitenden Fenster fiel unter 45 FPS. Diese Prüfung umfasst rund 130 Sekunden mit dichtem Verkehr. Eine längere Fahrt mit erwärmtem Gerät und die restliche Linie bleiben separat zu prüfen.
+
+Im Cockpit mit denselben Einstellungen ergaben die beiden kürzeren Abschnitte jeweils 540 gemessene Übergaben nach 60 Aufwärmbildern. Die Zeit für den Vorlauf zum Hauptbahnhof blieb ausgeklammert.
+
+| Abschnitt | Mittlere FPS | Langsamstes Fenster mit 45 Abständen | p95 | Über 22,22 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Laudongasse | 57,82 | 50,11 FPS | 20,71 ms | 12 |
+| Hauptbahnhof | 59,28 | 56,02 FPS | 19,47 ms | 3 |
+
+Im regulären Spiel zeigte der Zähler beim ersten Fahrgastwechsel nach der Installation kurz 41 FPS. Nach dem Wechsel meldete SurfaceFlinger für 263 Abstände 46,85 FPS, im langsamsten Fenster 45,65 FPS. Nach einem Neustart ergaben alle 500 erfassten Abstände am ersten Halt einschließlich Fahrgastwechsel 47,21 FPS, im langsamsten Fenster 45,65 FPS. Diese Messung hatte keine separate Aufwärmphase. Den einmaligen Ausschlag konnte ich dabei nicht reproduzieren. Beim Wechsel der Kamera, Schattenkarte, Spiegelung und Kantenglättung blieb das Spiel bedienbar. Nach dem Neustart waren 1280 × 800, 4× MSAA und 400 m weiterhin aktiv.

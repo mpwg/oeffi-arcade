@@ -64,6 +64,8 @@
       <option>Zwei Fahrten am Halt</option>
       <option>Zwei Fahrten bei Anfahrt</option>
       <option>Anfahrt und Fahrgastwechsel</option>
+      <option>Türmodi am Halt</option>
+      <option>Türmodi bei Anfahrt</option>
     </select>
   </div>
   <figure>
@@ -79,7 +81,7 @@
     <button id="after">Nachher</button>
   </footer>
 </main>
-<p>Öffi Arcade · <a href="aufnahmen/wien/13A-Wien.mp4">Fünf Szenen im Film · 20 s</a> · <a href="VERGLEICH.md">Messwerte und Aufnahme</a> · <a href="assets/LIZENZEN.md">Bildquellen und Lizenzen</a> · Datenquelle: Stadt Wien – data.wien.gv.at · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> · Fensterfoto © Linie29, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, bearbeitet</p>
+<p>Öffi Arcade · <a href="aufnahmen/wien/13A-Wien.mp4">Sechs Szenen im Film · 24 s</a> · <a href="VERGLEICH.md">Messwerte und Aufnahme</a> · <a href="assets/LIZENZEN.md">Bildquellen und Lizenzen</a> · Datenquelle: Stadt Wien – data.wien.gv.at · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a> · Fensterfoto © Linie29, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, bearbeitet</p>
 <script>
   const id = name => document.getElementById(name);
   const scene = id('scene'), profile = id('profile'), slider = id('slider');
@@ -122,7 +124,9 @@
           ['vorher/' + at('anfahrt'), at('anfahrt')],
           [at('halt'), 'fahrt-42/' + stop + '-halt', 'Fahrt 1', 'Fahrt 2'],
           [at('anfahrt'), 'fahrt-42/' + stop + '-anfahrt', 'Fahrt 1', 'Fahrt 2'],
-          [at('anfahrt'), at('halt'), 'Anfahrt', 'Fahrgastwechsel']
+          [at('anfahrt'), at('halt'), 'Anfahrt', 'Fahrgastwechsel'],
+          [at('halt'), 'manuell/' + stop + '-halt', 'Automatik', 'Manuell'],
+          [at('anfahrt'), 'manuell/' + stop + '-anfahrt', 'Automatik', 'Manuell']
         ][phase.selectedIndex];
     id('missing').hidden = true;
     id('before').textContent = before;

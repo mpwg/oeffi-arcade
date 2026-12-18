@@ -1,65 +1,136 @@
 # Linie 13A · Wien im Juni 2026
 
-Öffne [vergleich.html](vergleich.html) lokal im Browser. Am Halt Neubaugasse kannst du den Regler über die neue Stationstafel, die Bank und die Geschäftslokale ziehen. Der [Film](aufnahmen/wien/13A-Wien.mp4) zeigt fünf Ausschnitte je vier Sekunden lang. An der Pilgramgasse siehst du die Einfahrt aus dem Cockpit. Alle Aufnahmen stammen aus dem Spiel.
+Öffne [vergleich.html](vergleich.html) lokal im Browser. Am Halt Neubaugasse kannst du den Regler über die neue Stationstafel, die Bank und die Geschäftslokale ziehen. Der [Film](aufnahmen/wien/13A-Wien.mp4) zeigt sechs Ausschnitte der Fahrt in **24 Sekunden**. Aus dem Cockpit siehst du die Fahrt über die beiden Straßenbahngleise nach dem Halt Laudongasse und die Anfahrt zur Pilgramgasse.
 
 | Auswahl | Was du vergleichen kannst |
 | --- | --- |
 | Bildvergleich | Sechs Stellen vor und nach dem Umbau in den Profilen Hoch, Mittel und Tablet |
-| 18 Haltestellen | Vorher und nachher bei der Anfahrt und beim Fahrgastwechsel, zwei Besetzungen oder den Ablauf eines Halts |
-| 17 Abschnitte | Zwei Fahrten in der Mitte jeder Verbindung, jeweils Richtung Hauptbahnhof |
+| 18 Haltestellen | Vorher und nachher, zwei Besetzungen, automatische und manuelle Türen sowie Anfahrt und Fahrgastwechsel |
+| 17 Abschnitte | Zwei Besetzungen in der Mitte jeder Verbindung Richtung Hauptbahnhof |
 
-Die zweite und dritte Reihe verwenden das Profil Hoch. Die Kamera lässt sich in allen Reihen wechseln. Der Bus startet bereits in der ersten Haltezone. Weiter hinten auf der Strecke beginnt die Aufnahme der Anfahrt jeweils rund 25 m vor dem Halt. An allen 18 Halten und auf allen 17 Abschnitten ist in mindestens einer der beiden Perspektiven ein Unterschied zwischen den Besetzungen zu sehen. Bei zwei der 106 Bildpaare ist im Blickfeld der gewählten Kamera kein Unterschied sichtbar.
+Alle drei Reihen bieten Außenansicht und Cockpit. Die Haltestellen und Verbindungen sind im Profil Hoch aufgenommen. Der Bus startet bereits in der ersten Haltezone. Bei den übrigen Stationen zeigt die Anfahrt den Bus rund 25 m vor dem Halt. Von den 106 Bildpaaren mit unterschiedlicher Besetzung sind zwei bytegleich, jeweils beim Fahrgastwechsel aus dem Cockpit an der Belvederegasse und am Hauptbahnhof. An jedem Halt und auf jeder Verbindung unterscheiden sich die Besetzungen in mindestens einer Perspektive.
 
 ## Messung am 18. Dezember 2026
 
-Verglichen wurden `4574559` und `045af02` auf einem Apple M4 Pro mit Metal. Die automatische Fahrt erreichte in allen Durchläufen **18 Halte, 20 gewertete Kurven, 22.948 Punkte und Kombo 37**. Für die neuen [Geschäftsfronten](assets/haus/LIZENZEN.md), [Bussteige](assets/strasse/LIZENZEN.md), [Figuren](assets/leben/LIZENZEN.md) und Straßenmaterialien stieg der Median im Profil Hoch um 0,56 ms. An der dicht bebauten Linkskurve in die Schadekgasse stieg er von 3,06 auf 4,00 ms.
+Auf dem Apple M4 Pro mit Metal stieg bei 1280 × 720 Pixeln der **Median der Bildzeit im Profil Hoch von 2,99 auf 3,30 ms**. In der Linkskurve zur Schadekgasse stieg er von 3,06 auf 4,00 ms. Der Vergleich zwischen `4574559` und dem Grafikstand `a05dbad` erfasst die [Geschäftsfronten](assets/haus/LIZENZEN.md), [Bussteige und Straßenraum](assets/strasse/LIZENZEN.md), [Figuren](assets/leben/LIZENZEN.md) und die übrigen Grafikänderungen gemeinsam. Die automatische Referenzfahrt erreichte in allen Durchläufen **18 Halte, 20 gewertete Kurven, 22.948 Punkte und Kombo 37**.
 
-**Bildzeit einschließlich Simulation in Millisekunden.** Pro Fassung und Profil liefen drei Release-Fahrten mit 1280 × 720 Ausgabepixeln. An sechs Stellen folgen auf acht Aufwärmbilder jeweils 60 Messbilder in der Außenansicht. Die Zeit umfasst Simulation, Zeichnen, Übertragung und Warten auf die GPU. Fenster, VSync und das Speichern der PNGs sind ausgenommen. Jede Tabellenzelle zeigt den Median der drei jeweiligen Laufwerte. Das 95. Perzentil gibt an, welche Zeit 95 Prozent der Bilder höchstens benötigten.
+**Alle Zeiten in Millisekunden einschließlich Simulation.** Pro Einstellung liefen drei Release-Fahrten. An jeder der sechs Messstellen folgen auf acht Aufwärmbilder jeweils 60 Messbilder in der Außenansicht. Die Zeit umfasst Eingabe, Fahrphysik, Verkehr, Zeichnen, Übertragung und Warten auf die GPU. Das Speichern der Bilder liegt außerhalb der Messung. Ausgewertet werden die Zeilen `mit Simulation` im Protokoll.
 
-| Profil und interne Auflösung | Median vorher | Median nachher | 95. Perzentil vorher | 95. Perzentil nachher |
-| --- | ---: | ---: | ---: | ---: |
-| Hoch · 1280 × 720 | 2,99 | 3,55 | 4,25 | 4,94 |
-| Mittel · 1126 × 634 | 2,54 | 2,77 | 3,48 | 4,23 |
-| Tablet · 960 × 540 | 1,84 | 2,21 | 2,60 | 3,45 |
+Jedes Wertepaar zeigt **Median / p95**. In einem Lauf bleiben 95 Prozent der Bilder innerhalb der zweiten Zeit. Für die Gesamtwerte werden alle 360 Messbilder des jeweiligen Laufs gemeinsam ausgewertet. Für jede Kennzahl steht in den Tabellen der Median der drei Laufwerte.
 
-Für **3456 × 2234** lief zusätzlich je eine Fahrt mit dem neuen Stand. Die letzte Variante rekonstruiert das Bild aus 75 Prozent der Auflösung je Achse.
+### Ausgabe mit 1280 × 720 Pixeln
 
-| Hoch auf dem M4 Pro | Median | 95. Perzentil | Maximum |
+| Profil und interne Auflösung | Vorher | Nachher |
+| --- | ---: | ---: |
+| Hoch · 1280 × 720 | 2,99 / 4,25 | 3,30 / 4,64 |
+| Mittel · 1126 × 634 | 2,54 / 3,48 | 2,72 / 3,79 |
+| Tablet · 960 × 540 | 1,84 / 2,60 | 2,82 / 5,40 |
+
+| Messstelle nach dem Umbau | Hoch | Mittel | Tablet |
 | --- | ---: | ---: | ---: |
-| Planare Spiegelungen | 8,11 | 9,59 | 12,89 |
-| Hardware-Raytracing | 9,79 | 11,59 | 13,65 |
-| MetalFX und planare Spiegelungen | 12,83 | 14,51 | 15,91 |
+| Skodagasse | 2,93 / 3,65 | 2,49 / 3,35 | 2,10 / 2,71 |
+| Halt Neubaugasse | 3,55 / 4,62 | 2,90 / 3,72 | 4,22 / 6,16 |
+| Linkskurve Schadekgasse | 4,00 / 5,06 | 3,43 / 4,28 | 3,43 / 4,83 |
+| Rechtskurve Kaunitzgasse | 3,38 / 4,33 | 2,72 / 4,03 | 3,19 / 6,06 |
+| Pilgramgasse | 2,85 / 3,69 | 2,22 / 2,76 | 1,66 / 2,56 |
+| Zufahrt Hauptbahnhof | 2,82 / 3,59 | 2,50 / 3,30 | 2,17 / 3,06 |
+| **Gesamt** | **3,30 / 4,64** | **2,72 / 3,79** | **2,82 / 5,40** |
 
-Diese Messung belegt keine Bildrate am Bildschirm. Linux, DLSS und Mobilgeräte wurden für diesen Vergleich nicht gemessen. Die automatisierten Prüfungen umfassen 212 reguläre Rust-Tests, den separaten Fenstertest, drei GPU-Prüfungen sowie elf Karten- und acht Straßenlebenstests. Der Browser überprüfte die Auswahl aller 356 Bildpfade. Beim Start außerhalb des Projektordners änderte eine andere Farbe des Anker-Geschäfts im Modellpaket das Bild. Mit dem ursprünglichen Paket war die Aufnahme wieder bytegleich.
+Bei **Tablet** schwankten die drei Gesamtmediane zwischen 2,20 und 3,03 ms, die p95-Werte zwischen 3,52 und 8,63 ms. Aus diesen Läufen lässt sich keine verlässliche Rangfolge zwischen Mittel und Tablet ableiten.
 
-## Bilder lokal erzeugen
+### Ausgabe mit 3456 × 2234 Pixeln
 
-Die Bilder und der Film liegen lokal in `aufnahmen/wien` und sind von Git ausgenommen. Für eine Wiederholung brauchst du die [Build-Abhängigkeiten](README.md) und Metal oder Vulkan. Die folgenden Befehle laufen in einer POSIX-Shell im Projektordner. Verwende für den Vergleich vor dem Umbau das Paket aus dem jeweiligen Quellverzeichnis. Eine gesetzte Variable `OEFFI_ASSETS` würde es überschreiben.
+Alle drei Varianten verwenden den Grafikstand `a05dbad` und das Profil Hoch. Die ersten beiden berechnen die Szene in Ausgabegröße. MetalFX rekonstruiert sie aus 2592 × 1676 Pixeln und verwendet planare Spiegelungen.
+
+| Messstelle | Planare Spiegelungen | Hardware-Raytracing | MetalFX |
+| --- | ---: | ---: | ---: |
+| Skodagasse | 7,28 / 8,63 | 9,67 / 10,65 | 12,63 / 14,85 |
+| Halt Neubaugasse | 8,17 / 9,59 | 10,09 / 11,15 | 13,34 / 14,66 |
+| Linkskurve Schadekgasse | 8,44 / 10,13 | 10,34 / 11,44 | 13,14 / 14,69 |
+| Rechtskurve Kaunitzgasse | 7,97 / 8,92 | 9,84 / 10,73 | 12,65 / 13,88 |
+| Pilgramgasse | 8,06 / 9,06 | 8,97 / 10,13 | 12,85 / 13,33 |
+| Zufahrt Hauptbahnhof | 7,36 / 8,78 | 8,88 / 9,75 | 12,08 / 13,08 |
+| **Gesamt** | **8,10 / 9,45** | **9,83 / 11,12** | **12,78 / 14,46** |
+
+Die längsten einzelnen Bildzeiten über alle drei Läufe lagen bei 12,19 ms mit planaren Spiegelungen, 12,48 ms mit Hardware-Raytracing und 18,44 ms mit MetalFX. Diese Spitzenwerte sind jeweils das Maximum aus 1.080 Messbildern.
+
+### Aussagegrenzen und Prüfungen
+
+Die Messung läuft ohne Bildschirmpräsentation und VSync. Nach jedem Bild wartet das Spiel, bis die GPU fertig ist. Die sechs kurzen Ausschnitte erlauben daher keine Aussage über die dauerhaft sichtbare Bildrate auf der gesamten Strecke. Tablet lief ebenfalls auf dem Mac. Für diesen Vergleich fehlen Messungen unter Linux, mit DLSS und auf Mobilgeräten.
+
+Geprüft wurden 219 reguläre Rust-Tests, ein separater Fenstertest, drei GPU-Prüfungen sowie elf Karten- und neun Straßenlebenstests. Acht weitere Tests prüfen den Abgleich der Panoramen mit der Verpixelungstabelle und die Sensorarchive anhand synthetischer Daten. Vier Tests prüfen die Blickrichtungen zu den Fassaden. Im Browser wurden alle 428 Bildpfade einschließlich der 72 Aufnahmen mit manuellen Türen geprüft. Beim Start außerhalb des Projektordners änderte eine andere Farbe des Anker-Geschäfts im Modellpaket das Bild. Mit dem ursprünglichen Paket war die Aufnahme wieder bytegleich.
+
+### Vollbild mit der lokalen Mac-App
+
+Die [App](README.md#bauen-auf-macos) lief außerhalb des Projektordners bei gesperrtem Netzwerk und ohne Lesezugriff auf die Modelle im Quellverzeichnis. Ihre Aufnahme am Hauptbahnhof stimmt bytegenau mit der des Release-Builds überein. Der Aufruf mit `--messfahrt` erfasst im Vollbild pro Abschnitt zwei Minuten nach jeweils 30 Sekunden Aufwärmzeit. Die automatische Qualität meldete am Ende aller drei Abschnitte **3456 × 2168 Pixel nativ mit Hardware-Raytracing**.
+
+| Abschnitt | Übergaben an macOS pro Sekunde | p99 in ms | Leere 60-Hz-Intervalle | Längste Folge leerer Intervalle |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 119,83 | 8,75 | 4 von 7.200 | 2 |
+| 2 | 120,00 | 8,67 | 0 von 7.200 | 0 |
+| 3 | 119,97 | 8,72 | 1 von 7.200 | 1 |
+
+Alle drei Abschnitte erfüllten das Ziel von mindestens 99 % belegten 60-Hz-Intervallen und höchstens zwei leeren Intervallen in Folge. Die Messung endet an der Übergabe an macOS. Wie viele Bilder das Display tatsächlich zeigte, bleibt offen.
+
+## Messung und Bilder lokal wiederholen
+
+Die [Build-Abhängigkeiten](README.md), Git, tar und FFmpeg mit libx264 müssen installiert sein. Der folgende Block für eine POSIX-Shell läuft im Projektordner. Die Messung mit 3456 × 2234 erfordert einen Mac mit Hardware-Raytracing und MetalFX. Für eine Wiederholung auf Vulkan kannst du die Schleife mit `rays` und `metalfx` auslassen.
+
+Die Befehle verwenden für jeden Stand das zugehörige Modellpaket. Sie schreiben die Bilder und den Film in den von Git ausgenommenen Ordner `aufnahmen/wien` und ersetzen dort gleichnamige Aufnahmen. Die Galerie verwendet 72 Profilbilder, 72 Stationsbilder vor dem Umbau, zweimal 106 Bilder für verschiedene Besetzungen und 72 Bilder mit manuellen Türbefehlen.
 
 ```sh
-unset OEFFI_ASSETS
-alt=$(mktemp -d)
-git archive 4574559 | tar -x -C "$alt"
-bilder="$PWD/aufnahmen/wien"
-profil=hoch
-OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES="$bilder/vorher/$profil" cargo test --manifest-path "$alt/Cargo.toml" --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
-OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES="$bilder/nachher/$profil" cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
+# SPDX-License-Identifier: AGPL-3.0-or-later
+(
+    set -eu
+    unset OEFFI_BENCH_CAPTURES OEFFI_STORY OEFFI_MANUAL_DOORS OEFFI_STRETCHES
+    bilder="$PWD/aufnahmen/wien"
+    arbeit=$(mktemp -d)
+    trap 'rm -rf "$arbeit"' EXIT
+    export CARGO_TARGET_DIR="$arbeit/target"
+    for stand in 4574559 a05dbad 75afb3a; do
+        git archive --prefix="$stand/" "$stand" | tar -xf - -C "$arbeit"
+    done
+
+    oeffi_aufnahme() {
+        quelle="$arbeit/$1"
+        pruefung="$2"
+        shift 2
+        env OEFFI_ASSETS="$quelle/assets" "$@" cargo test --manifest-path "$quelle/Cargo.toml" \
+            --release --locked --bin oeffi-arcade "benchmark::$pruefung" -- --ignored --exact --nocapture
+    }
+
+    for profil in hoch mittel tablet; do
+        for stand in 4574559 a05dbad; do
+            reihe=nachher
+            if [ "$stand" = 4574559 ]; then reihe=vorher; fi
+            oeffi_aufnahme "$stand" reference_drive OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720 \
+                OEFFI_BENCH_CAPTURES="$bilder/$reihe/$profil"
+            for lauf in 2 3; do
+                oeffi_aufnahme "$stand" reference_drive OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=1280x720
+            done
+        done
+    done
+
+    for profil in hoch rays metalfx; do
+        for lauf in 1 2 3; do
+            oeffi_aufnahme a05dbad reference_drive OEFFI_BENCH="$profil" OEFFI_BENCH_SIZE=3456x2234
+        done
+    done
+
+    oeffi_aufnahme 4574559 station_captures OEFFI_STATION_CAPTURES="$bilder/vorher/stationen"
+    oeffi_aufnahme 75afb3a station_captures OEFFI_STRETCHES=1 OEFFI_STATION_CAPTURES="$bilder/stationen"
+    oeffi_aufnahme 75afb3a station_captures OEFFI_STRETCHES=1 OEFFI_STORY=42 OEFFI_STATION_CAPTURES="$bilder/fahrt-42"
+    oeffi_aufnahme 75afb3a station_captures OEFFI_MANUAL_DOORS=1 OEFFI_STATION_CAPTURES="$bilder/manuell"
+
+    oeffi_aufnahme 75afb3a neighbourhoods OEFFI_FRAMES="$arbeit/film"
+    ffmpeg -y -framerate 30 -i "$arbeit/film/%04d.png" -frames:v 720 -c:v libx264 \
+        -preset fast -crf 16 -pix_fmt yuv420p -movflags +faststart "$bilder/13A-Wien.mp4"
+)
 ```
 
-Wiederhole die beiden letzten Befehle mit `profil=mittel` und `profil=tablet`. Für die Haltestellen und Verbindungen folgen drei Aufnahmeläufe. `OEFFI_STORY` bestimmt die Besetzung. Ohne Angabe ist sie 0. Die Nummer der Streckenbilder bezeichnet den nächsten Halt.
+Der Aufnahmestand `75afb3a` ergänzt die manuellen Türen und die Filmsequenz an der Laudongasse. `OEFFI_STORY=42` wählt die zweite Besetzung, sonst gilt 0. `OEFFI_MANUAL_DOORS=1` schaltet auf simulierte Türbefehle um. Beide Optionen lassen sich für `station_captures` und `neighbourhoods` unabhängig kombinieren. Die Nummer der mit `OEFFI_STRETCHES=1` aufgenommenen Streckenbilder bezeichnet den nächsten Halt.
 
-```sh
-OEFFI_STATION_CAPTURES="$bilder/vorher/stationen" cargo test --manifest-path "$alt/Cargo.toml" --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
-OEFFI_STRETCHES=1 OEFFI_STATION_CAPTURES="$bilder/stationen" cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
-OEFFI_STORY=42 OEFFI_STRETCHES=1 OEFFI_STATION_CAPTURES="$bilder/fahrt-42" cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
-```
-
-Der stumme Film besteht aus 600 Bildern der durchgehenden Simulation. Zum Zusammenfügen benötigst du FFmpeg mit libx264. Bei Weitergabe gehören die [Quellen und Lizenzen](assets/LIZENZEN.md) dazu.
-
-```sh
-OEFFI_FRAMES="$bilder/film" cargo test --release --locked --bin oeffi-arcade benchmark::neighbourhoods -- --ignored --exact --nocapture
-ffmpeg -framerate 30 -i "$bilder/film/%04d.png" -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p -movflags +faststart "$bilder/13A-Wien.mp4"
-```
+Der stumme Film enthält **720 Bilder bei 30 Bildern pro Sekunde**. Die durchgehende Simulation liefert jeweils vier Sekunden an der Skodagasse, nach der Laudongasse, an der Neubaugasse, bei der Pilgramgasse, bei der Leibenfrostgasse und am Hauptbahnhof. Die Messstellen der Referenzfahrt sind davon unabhängig. Bei Weitergabe gehören die [Quellen und Lizenzen](assets/LIZENZEN.md) dazu.
 
 ---
 

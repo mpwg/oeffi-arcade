@@ -2,7 +2,7 @@
 
 Fahre mit dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
 
-**Wien im Juni 2026.** An der Skodagasse beginnt die Fahrt neben einer Baustelle. In der Neubaugasse hältst du am Steig B zwischen den Auslagen von Turek und Anker. Hinter der Mariahilfer Straße erkennst du das Café Ritter an den roten Markisen. Am Ende steigen die Reisenden mit ihren Koffern am Steig G aus. Zum direkten Einstieg in die Einkaufsstraße drückst du **1**.
+**Wien im Juni 2026.** An der Skodagasse grüßt dich ein Bauarbeiter mit der Jausenbox in der Hand. Nach dem Halt Laudongasse querst du die Straßenbahngleise. In der Neubaugasse hältst du am Steig B zwischen den Auslagen von Turek und Anker. Hinter der Mariahilfer Straße erkennst du das Café Ritter an den roten Markisen. Am Hauptbahnhof steigen die Reisenden mit ihren Koffern am Steig G vor der verglasten Halle aus. Zum direkten Einstieg in die Einkaufsstraße drückst du **1**.
 
 ## Bauen auf macOS
 
@@ -181,6 +181,8 @@ cargo test --workspace --locked
 cargo test --locked --test fenster -- --ignored
 uv run tools/test_wien.py
 uv run tools/test_leben.py
+uv run tools/test_panoramen.py
+uv run tools/test_fassadenblicke.py
 ```
 
 Der Tastaturtest fährt mit WASD und automatischen Türen bis zum Hauptbahnhof. Der Xbox-Test steuert über ein virtuelles SDL-Gamepad alle 18 Haltestellen mit manuellen Türen an. Er prüft auch den Wechsel zwischen Geräten, das Trennen und Wiederverbinden sowie die Eingaben beim Fensterwechsel. Für vier PNG-Aufnahmen aus dieser Fahrt kannst du ein Zielverzeichnis angeben.
@@ -209,13 +211,15 @@ cp target/sdk/DLSS/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.9.1 target/rel
 
 ### Bildzeiten vergleichen
 
-Die [Vergleichsfahrt auf der gesamten Linie](VERGLEICH.md) enthält Messwerte für alle drei Profile und erklärt, wie du die [lokale Bildergalerie](vergleich.html) und den Film erzeugst. Die Galerie zeigt sechs Vorher-Nachher-Vergleiche, alle 18 Haltestellen und 17 Abschnitte aus beiden Kameras. Bei den Haltestellen und auf der Strecke lassen sich zwei verschiedene Fahrten vergleichen.
+Die [Vergleichsfahrt auf der gesamten Linie](VERGLEICH.md) enthält Messwerte für alle drei Profile und erklärt, wie du die [lokale Bildergalerie](vergleich.html) und den [Film](aufnahmen/wien/13A-Wien.mp4) erzeugst. Die Galerie zeigt sechs Vorher-Nachher-Vergleiche, alle 18 Haltestellen und 17 Abschnitte aus beiden Kameras. Neben zwei Besetzungen lassen sich an jedem Halt beide Türmodi vergleichen.
 
 Die Referenzfahrt misst nach dem Aufwärmen je 60 Bilder an sechs Stellen zwischen Skodagasse und Hauptbahnhof. Sie gibt die Bildzeit für Zeichnen, Übermittlung und Warten auf die GPU sowie zusätzlich die Gesamtzeit mit Fahrphysik, Verkehr und Ampeln aus. Fensterausgabe und VSync sind ausgenommen. Für `OEFFI_BENCH` stehen `hoch`, `mittel` und `tablet` zur Wahl. Auf macOS kommen `rays` für Hardware-Raytracing und `metalfx` für temporale Rekonstruktion aus 75 % je Achse hinzu. Auf Linux steht mit `--features dlss` auch `dlss` zur Wahl.
 
 ```sh
 OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 OEFFI_BENCH_CAPTURES=aufnahmen/wien/nachher/hoch cargo test --release --locked --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
 OEFFI_STRETCHES=1 OEFFI_STATION_CAPTURES=aufnahmen/wien/stationen cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
+OEFFI_MANUAL_DOORS=1 OEFFI_STATION_CAPTURES=aufnahmen/wien/manuell cargo test --release --locked --bin oeffi-arcade benchmark::station_captures -- --ignored --exact --nocapture
+OEFFI_FRAMES=aufnahmen/wien/film cargo test --release --locked --bin oeffi-arcade benchmark::neighbourhoods -- --ignored --exact --nocapture
 ```
 
 Für die Messung im Vollbild startet `./target/release/oeffi-arcade --messfahrt` eine stumme automatische Fahrt. Sie läuft in drei Abschnitten zu je 30 Sekunden Aufwärmzeit und zwei Minuten Messzeit. Die Ausgabe zählt die Übergaben an die Fensterverwaltung und leere 60-Hz-Intervalle. Wann das Display die Bilder tatsächlich anzeigt, bleibt dabei offen. Das Programm beendet sich nach dem dritten Abschnitt und speichert keine geänderten Optionen.

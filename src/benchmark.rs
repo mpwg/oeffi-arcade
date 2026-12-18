@@ -112,6 +112,12 @@ fn reference_drive() -> Result<()> {
         advance(&mut play);
     }
     assert_eq!(play.game.done, [true; 18], "Halt verpasst");
+    assert_eq!(play.game.bend_points, 20 * 150);
+    assert_eq!(play.game.combo, 37);
+    println!(
+        "Ziel · {} Punkte · Kombo {} · {:.2} m",
+        play.game.score, play.game.combo, play.game.travel
+    );
     report("Gesamt", &mut times);
     report("mit Simulation", &mut total);
     Ok(())
@@ -198,6 +204,11 @@ fn advance(play: &mut Play) {
     play.game
         .step(&play.route, dt, input, &play.traffic.obstacles(&play.route));
     play.brake |= play.game.assisted_braking();
+    assert!(
+        play.game.contact.is_none(),
+        "Kontakt bei {:.2} m",
+        play.game.travel
+    );
 }
 
 fn report(name: &str, ms: &mut [f64]) {

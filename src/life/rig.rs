@@ -58,8 +58,16 @@ impl Animation {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Detail {
+    at: f32,
+    mesh: Model,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Part {
     mesh: Option<Model>,
+    distant: Option<Detail>,
     #[serde(default)]
     driving: bool,
     animation: Option<Animation>,
@@ -110,7 +118,11 @@ impl Part {
             Some(anim) => transform * anim.matrix(motion),
             None => transform,
         };
-        if let Some(model) = &self.mesh {
+        let visible = match &self.distant {
+            Some(part) if motion.range > part.at => Some(&part.mesh),
+            _ => self.mesh.as_ref(),
+        };
+        if let Some(model) = visible {
             model.place_tinted(mesh, transform, |color| {
                 tints
                     .iter()

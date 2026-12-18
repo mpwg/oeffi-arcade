@@ -12,7 +12,7 @@ use crate::{
     mesh::{Mesh, xyz},
 };
 use anyhow::Result;
-use glam::Vec2;
+use glam::{Vec2, Vec3Swizzles};
 use serde::Deserialize;
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -137,6 +137,7 @@ pub(super) fn draw(mesh: &mut Mesh, bus: &Bus, time: f32) {
         let transform = transform(pose.feet, pose.facing);
         let mut motion = pose.motion(time + id as f32);
         motion.leash = path.dog;
+        motion.range = pose.feet.xz().distance(bus.pos);
         a.people.draw(mesh, transform, id, motion);
         if path.dog {
             a.dog.draw(mesh, transform, id, motion);
@@ -157,12 +158,15 @@ pub(super) fn draw(mesh: &mut Mesh, bus: &Bus, time: f32) {
     }
 }
 
-pub(super) fn passenger(mesh: &mut Mesh, pose: Pose, id: usize, time: f32) {
+pub(super) fn passenger(mesh: &mut Mesh, pose: Pose, id: usize, time: f32, bus: &Bus) {
     actors().expect("Fahrgäste").people.draw(
         mesh,
         transform(pose.feet, pose.facing),
         id,
-        pose.motion(time + id as f32),
+        Motion {
+            range: pose.feet.xz().distance(bus.pos),
+            ..pose.motion(time + id as f32)
+        },
     );
 }
 
@@ -216,5 +220,44 @@ mod tests {
         let far = bird(arm, arm[0] + Vec2::X * 50.);
         let near = bird(arm, arm[0]);
         assert!(near.feet.y > far.feet.y + 1.);
+    }
+}
+
+#[test]
+fn distant_bodies_keep_animated_limbs_with_fewer_triangles() {
+    let scene = actors().unwrap();
+    for rig in [&scene.people, &scene.dog] {
+        let vertices = |range, dist| {
+            let mut m = Mesh::default();
+            rig.draw(
+                &mut m,
+                glam::Mat4::IDENTITY,
+                1,
+                Motion {
+                    range,
+                    distance: Some(dist),
+                    ..Motion::default()
+                },
+            );
+            m.vertices
+                .into_iter()
+                .map(|v| v.position)
+                .collect::<Vec<_>>()
+        };
+        let near = vertices(10., 0.);
+        let far = vertices(56., 0.);
+        assert!(near.len() > far.len() * 3);
+        assert_ne!(far, vertices(56., 0.4));
+        for axis in 0..3 {
+            for sign in [1., -1.] {
+                let bound = |points: &[[f32; 3]]| {
+                    points
+                        .iter()
+                        .map(|p| sign * p[axis])
+                        .fold(f32::NEG_INFINITY, f32::max)
+                };
+                assert!((bound(&far) - bound(&near)).abs() < 0.09);
+            }
+        }
     }
 }

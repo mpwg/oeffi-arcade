@@ -1,7 +1,11 @@
 {
   "parts": [
     {
-      "mesh": "leben/hund/koerper.mesh"
+      "mesh": "leben/hund/koerper.mesh",
+      "distant": {
+        "at": 42,
+        "mesh": "leben/hund/koerper-fern.mesh"
+      }
     },
     {
       "mesh": "leben/hund/schwanz.mesh",
@@ -19,6 +23,10 @@
         ],
         "angle": 0.49,
         "rate": 9.3
+      },
+      "distant": {
+        "at": 42,
+        "mesh": "leben/hund/schwanz-fern.mesh"
       }
     },
     {
@@ -37,6 +45,10 @@
         ],
         "angle": -0.39,
         "rate": 8.7
+      },
+      "distant": {
+        "at": 42,
+        "mesh": "leben/hund/pfote-0-fern.mesh"
       }
     },
     {
@@ -55,6 +67,10 @@
         ],
         "angle": 0.39,
         "rate": 8.7
+      },
+      "distant": {
+        "at": 42,
+        "mesh": "leben/hund/pfote-1-fern.mesh"
       }
     },
     {
@@ -73,6 +89,10 @@
         ],
         "angle": 0.39,
         "rate": 8.7
+      },
+      "distant": {
+        "at": 42,
+        "mesh": "leben/hund/pfote-2-fern.mesh"
       }
     },
     {
@@ -91,6 +111,10 @@
         ],
         "angle": -0.39,
         "rate": 8.7
+      },
+      "distant": {
+        "at": 42,
+        "mesh": "leben/hund/pfote-3-fern.mesh"
       }
     }
   ],

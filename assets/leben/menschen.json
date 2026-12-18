@@ -48,7 +48,11 @@
                 4,
                 6,
                 10
-              ]
+              ],
+              "distant": {
+                "at": 42,
+                "mesh": "leben/mensch/zopf-fern.mesh"
+              }
             },
             {
               "mesh": "leben/mensch/haube.mesh",
@@ -56,7 +60,11 @@
                 0,
                 3,
                 7
-              ]
+              ],
+              "distant": {
+                "at": 42,
+                "mesh": "leben/mensch/haube-fern.mesh"
+              }
             },
             {
               "mesh": "leben/mensch/brille.mesh",
@@ -65,9 +73,17 @@
                 5,
                 7,
                 11
-              ]
+              ],
+              "distant": {
+                "at": 42,
+                "mesh": "leben/mensch/brille-fern.mesh"
+              }
             }
-          ]
+          ],
+          "distant": {
+            "at": 42,
+            "mesh": "leben/mensch/kopf-fern.mesh"
+          }
         },
         {
           "mesh": "leben/mensch/rucksack.mesh",
@@ -77,7 +93,11 @@
             6,
             8,
             11
-          ]
+          ],
+          "distant": {
+            "at": 42,
+            "mesh": "leben/mensch/rucksack-fern.mesh"
+          }
         },
         {
           "mesh": "leben/mensch/schal.mesh",
@@ -87,7 +107,11 @@
             4,
             7,
             9
-          ]
+          ],
+          "distant": {
+            "at": 42,
+            "mesh": "leben/mensch/schal-fern.mesh"
+          }
         },
         {
           "mesh": "leben/mensch/arm-rechts.mesh",
@@ -106,6 +130,10 @@
             "angle": -0.325,
             "rate": 4.35,
             "leash": true
+          },
+          "distant": {
+            "at": 42,
+            "mesh": "leben/mensch/arm-rechts-fern.mesh"
           }
         },
         {
@@ -125,9 +153,17 @@
             "angle": 0.325,
             "rate": 4.35,
             "leash": false
+          },
+          "distant": {
+            "at": 42,
+            "mesh": "leben/mensch/arm-links-fern.mesh"
           }
         }
-      ]
+      ],
+      "distant": {
+        "at": 42,
+        "mesh": "leben/mensch/jacke-fern.mesh"
+      }
     },
     {
       "mesh": "leben/mensch/oberschenkel-rechts.mesh",
@@ -165,9 +201,17 @@
             "rate": 4.35,
             "phase": 1.5707963267948966,
             "positive": true
+          },
+          "distant": {
+            "at": 42,
+            "mesh": "leben/mensch/schuh-rechts-fern.mesh"
           }
         }
-      ]
+      ],
+      "distant": {
+        "at": 42,
+        "mesh": "leben/mensch/oberschenkel-rechts-fern.mesh"
+      }
     },
     {
       "mesh": "leben/mensch/oberschenkel-links.mesh",
@@ -205,9 +249,17 @@
             "rate": 4.35,
             "phase": -1.5707963267948966,
             "positive": true
+          },
+          "distant": {
+            "at": 42,
+            "mesh": "leben/mensch/schuh-links-fern.mesh"
           }
         }
-      ]
+      ],
+      "distant": {
+        "at": 42,
+        "mesh": "leben/mensch/oberschenkel-links-fern.mesh"
+      }
     },
     {
       "mesh": "leben/mensch/schatten.mesh"

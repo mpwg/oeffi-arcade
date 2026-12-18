@@ -30,3 +30,5 @@ Die neun Fahrspuren entlang der Strecke umfassen zusammen rund 1.012 m. `start`,
 Die separaten Querstraßen orientieren sich an der freien Fahrbahnfläche der Karte. Ihre Fahrtrichtungen und Belegung sind für das Spiel gewählt. Die Ampeln lassen bereits begonnene Querungen auslaufen und halten die Konfliktfläche dann für den Gelenkbus frei.
 
 `fahrzeuge.json` ordnet den Farbvarianten die Modelle für Limousine, Kompaktwagen, Kombi und Kleinbus zu. Ab 48 m werden vereinfachte Modelle an identischen Positionen verwendet. Die Kollisionsmaße für die Fahrsimulation und der Bezugspunkt der Kurzkarte stehen unabhängig davon in `verkehr.json`. Der Kartentest vergleicht parkende und fahrende Fahrzeuge mit der Schleppkurve des Gelenkbusses einschließlich Nachläufer.
+
+Die Fernmodelle von Menschen und Hunden in `*-fern.mesh` sind geometrisch vereinfachte Fassungen der eigenen Teile. Ab 42 m Abstand zum Bus verwenden sie dieselben Bewegungen und Farbvarianten. Die zugehörigen Dateinamen und Abstände stehen in `menschen.json` und `hund.json`. Auch diese Fassungen stehen unter GPL-3.0-or-later.

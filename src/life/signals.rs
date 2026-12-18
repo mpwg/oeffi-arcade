@@ -180,6 +180,7 @@ impl Signals {
                     },
                     i + 1,
                     time,
+                    bus,
                 );
             }
             if let Some([a, b]) = j.site.cross {

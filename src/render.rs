@@ -53,11 +53,15 @@ impl Batch {
     fn update(&mut self, device: &Device, queue: &Queue, mesh: &Mesh) {
         let data = bytemuck::cast_slice(&mesh.vertices);
         if self.vertices.size() < data.len() as u64 {
-            *self = Self::new(device, mesh);
-        } else {
-            queue.write_buffer(&self.vertices, 0, data);
-            self.count = mesh.vertices.len() as u32;
+            self.vertices = device.create_buffer(&BufferDescriptor {
+                label: Some("Bewegliche Objekte"),
+                size: (data.len() as u64).next_power_of_two(),
+                usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
         }
+        queue.write_buffer(&self.vertices, 0, data);
+        self.count = mesh.vertices.len() as u32;
     }
     fn draw(&self, pass: &mut RenderPass<'_>) {
         if self.count == 0 {
@@ -93,6 +97,7 @@ pub struct Renderer {
     city: City,
     alternate_city: Option<City>,
     objects: Batch,
+    pub(crate) frame_mesh: Mesh,
     up: Upscaler,
     dlss_requested: bool,
     previous: Option<(Mat4, Vec3, Vec3)>,
@@ -338,6 +343,7 @@ impl Renderer {
             city,
             alternate_city: None,
             objects,
+            frame_mesh: Mesh::default(),
             up,
             dlss_requested,
             previous: None,

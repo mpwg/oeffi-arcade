@@ -14,7 +14,7 @@ use controls::{Controls, Pad};
 use glam::Vec2;
 use oeffi_arcade::{
     game::Game,
-    mesh::{Mesh, forward, xyz},
+    mesh::{forward, xyz},
     route::Route,
     vehicle,
 };
@@ -126,7 +126,8 @@ impl Play {
     }
 
     fn draw(&self, gfx: &mut Renderer, output: &wgpu::TextureView) -> wgpu::CommandEncoder {
-        let mut objects = Mesh::default();
+        let mut objects = std::mem::take(&mut gfx.frame_mesh);
+        objects.vertices.clear();
         vehicle::draw(
             &mut objects,
             &self.game.bus,
@@ -145,6 +146,7 @@ impl Play {
         let zone = self.game.zone(&self.route);
         let marking = (!self.game.finished).then(|| (zone, zone.in_position(&self.game.bus)));
         let mut encoder = gfx.draw(output, self.viewpoint(), &objects, marking);
+        gfx.frame_mesh = objects;
         gfx.hud.draw(
             &gfx.device,
             &gfx.queue,

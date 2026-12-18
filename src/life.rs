@@ -75,7 +75,7 @@ pub fn draw(mesh: &mut Mesh, route: &Route, game: &Game, time: f32, traffic: &Tr
             if exiting {
                 pose.facing = -pose.facing;
             }
-            passenger(mesh, pose, i + stop, time);
+            passenger(mesh, pose, i + stop, time, &game.bus);
         }
     }
 }

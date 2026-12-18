@@ -15,6 +15,8 @@ Farben folgen dem Format `#RRGGBB`. Maße mit `_m` stehen in Metern. Bei `_ratio
 
 [haus/farben.json](haus/farben.json) ordnet den Farbnummern der Bauteile Pfade in der Stildatei zu. Bei Listen gilt der Index als Startwert für die zyklische Auswahl. Das höchste Byte eines Mesh-Farbwerts bestimmt das Material. `wall_slot` und `accent_slot` bezeichnen Wandfarbe und Akzentfarbe des aktuellen Ladens.
 
+Die drei eigenen Fenstermodelle in `haus/fenster-*.mesh` haben profilierte Laibungen und gestufte Gesimse. Variante 2 trägt zusätzlich eine Balkonplatte mit Metallgeländer und Messingbesatz. Die Modelle verwenden die Stein- und Metallfarben der Stildatei.
+
 ## Ein Geschäft ändern
 
 Ein Eintrag in `shops` kann so aussehen.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use glam::Vec2;
 use oeffi_arcade::{assets, mesh::Mesh, route::Route, street};
 use serde::Deserialize;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Teilt Fahrbahndreiecke an den Grenzen der Beläge ohne Überdeckung.
 use super::{pose, scale, scene};
 use crate::{

@@ -2,7 +2,7 @@
 
 ## Eigene Figuren und Animationen
 
-Die Mitwirkenden an Öffi Arcade haben die nachstehenden Modelle und Bewegungen auf Basis der [eigenen bisherigen Figuren](QUELLEN.md) erstellt. Sie stehen unter [GPL-3.0-or-later](../../LICENSE). Sämtliche Personen, Reiseziele und Begegnungen sind erfunden.
+Die Mitwirkenden an Öffi Arcade haben die nachstehenden Modelle und Bewegungen auf Basis der [eigenen bisherigen Figuren](QUELLEN.md) erstellt. Sie stehen unter [AGPL-3.0-or-later](../../LICENSE). Sämtliche Personen, Reiseziele und Begegnungen sind erfunden.
 
 | Datei | Entstehung und Einsatz |
 | --- | --- |

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Ein Haus kann an mehreren Straßen liegen und mehrere Lokale je Front haben.
 //! Der Schlüssel folgt den zentimetergenauen Kanten der Wiener Spielkarte.
 use super::{Front, Mesh, shop, style::Shop};

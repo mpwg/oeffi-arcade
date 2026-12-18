@@ -1,6 +1,6 @@
 # Straßenbild des 13A
 
-Die Modelle sind für Öffi Arcade entstanden und stehen unter GPL-3.0-or-later. Die Quellen, Bearbeitungen und Lizenzen der [Haltestellen und Baustellen](LIZENZEN.md) ergänzen die Angaben zur [Wiener Spielkarte](../QUELLEN.md).
+Die Modelle sind für Öffi Arcade entstanden und stehen unter AGPL-3.0-or-later. Die Quellen, Bearbeitungen und Lizenzen der [Haltestellen und Baustellen](LIZENZEN.md) ergänzen die Angaben zur [Wiener Spielkarte](../QUELLEN.md).
 
 ## Dateien
 

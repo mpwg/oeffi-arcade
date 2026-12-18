@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Halt an der zweiten signalgeregelten Kreuzung der Linie.
 use oeffi_arcade::{
     drive::{Bus, FRONT_OVERHANG},

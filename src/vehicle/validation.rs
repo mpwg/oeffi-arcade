@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Anschlüsse des Grafikpakets an die vorhandene Fahrphysik.
 use super::{Input, Mount, Rig, View, drive};
 use anyhow::{Result, ensure};

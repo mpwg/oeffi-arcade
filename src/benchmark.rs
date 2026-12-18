@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! OEFFI_BENCH=hoch OEFFI_BENCH_SIZE=1280x720 cargo test --release --locked \
 //!     --bin oeffi-arcade benchmark::reference_drive -- --ignored --exact --nocapture
 //!

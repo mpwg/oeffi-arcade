@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Auswahl nach dem nächsten Halt, individuelle Ergänzungen nach Adresspunkt.
 use super::{Building, Front, Mesh, Route, Vec2, shop};
 use anyhow::{Result, ensure};

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["numpy>=2", "shapely>=2.1", "pyproj>=3.6"]

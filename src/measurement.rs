@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Vollbildmessung der Übergabe an die Fensterverwaltung. Der Compositor
 //! kann danach noch Bilder verwerfen. Keine Aussage über die Scanout-Zeit.
 use super::*;

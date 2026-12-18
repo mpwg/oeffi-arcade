@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 @group(0) @binding(0) var source:texture_2d<f32>;
 @group(0) @binding(1) var linear_sampler:sampler;
 @group(0) @binding(2) var scene:texture_2d<f32>;

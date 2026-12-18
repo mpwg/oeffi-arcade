@@ -213,4 +213,4 @@ Für die Messung im Vollbild startet `./target/release/oeffi-arcade --messfahrt`
 
 ## Lizenz
 
-Öffi Arcade steht unter der [GNU GPL Version 3 oder höher](LICENSE) (`GPL-3.0-or-later`). Für Modelle, Fotos, Texturen und Karten beachte die [Asset-Lizenzen und Urheberangaben](assets/LIZENZEN.md).
+Öffi Arcade steht unter der [GNU Affero General Public License Version 3 oder höher](LICENSE) (`AGPL-3.0-or-later`). Für Modelle, Fotos, Texturen und Karten beachte die [Asset-Lizenzen und Urheberangaben](assets/LIZENZEN.md).

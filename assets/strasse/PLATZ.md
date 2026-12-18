@@ -1,6 +1,6 @@
 # Stadtrad, Radbügel und Pflanztrog
 
-Die Mitwirkenden an Öffi Arcade haben diese drei Modelle für die Gehsteige der Wiener Spielkarte selbst entworfen und modelliert. Die Formen und Farben sind frei gestaltet. Die Modelle enthalten ausschließlich eigene Geometrie, Normalen und Materialfarben. Alle drei Dateien stehen unter [GPL-3.0-or-later](../../LICENSE).
+Die Mitwirkenden an Öffi Arcade haben diese drei Modelle für die Gehsteige der Wiener Spielkarte selbst entworfen und modelliert. Die Formen und Farben sind frei gestaltet. Die Modelle enthalten ausschließlich eigene Geometrie, Normalen und Materialfarben. Alle drei Dateien stehen unter [AGPL-3.0-or-later](../../LICENSE).
 
 | Modell | Gestaltung und Verwendung | Dreiecke |
 | --- | --- | ---: |

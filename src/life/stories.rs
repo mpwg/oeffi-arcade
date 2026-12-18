@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Besetzung einer Fahrt. Nur die Spielzeit und die tatsächlich bedienten Halte
 //! beeinflussen die Menschen. Die Kamera kann beliebig oft gewechselt werden.
 use super::{

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Animiert die Baugruppe im Koordinatensystem der Fahrphysik.
 //! Modellwechsel erfolgen über das Paket, auch für den Fahrerplatz.
 use std::sync::OnceLock;

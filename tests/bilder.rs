@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Echte GPU-Ausgabe ohne Desktopfenster. Läuft auch mit Mesa Lavapipe.
 use std::{fs::File, io::BufReader, process::Command};
 

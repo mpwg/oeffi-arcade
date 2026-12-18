@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Hierarchische Modellteile mit datengesteuerten Gelenkbewegungen.
 use crate::{mesh::Mesh, model::Model};
 use glam::{Mat4, Vec3};

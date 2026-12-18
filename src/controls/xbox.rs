@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Ein virtuelles Gamepad fährt die ganze Linie über den SDL-Ereignispfad ab.
 use super::*;
 use crate::{

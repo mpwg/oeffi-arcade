@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use crate::{Play, support::input_for};
 use winit::keyboard::KeyCode::{KeyA, KeyD, KeyS, KeyW};
 

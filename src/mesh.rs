@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Geometrie in Metern. X zeigt nach Osten, Y nach oben und Z nach Süden.
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};

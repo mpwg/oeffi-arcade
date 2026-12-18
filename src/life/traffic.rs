@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Getrennte, gegen Fahrbahn und Schleppkurve geprüfte Spuren entlang der Linie.
 use super::{
     rig::{Motion, Rig},

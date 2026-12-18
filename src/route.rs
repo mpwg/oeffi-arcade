@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use crate::assets;
 use anyhow::{Result, ensure};
 use glam::Vec2;

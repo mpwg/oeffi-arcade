@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Native Metal-Aufrufe bleiben hinter der sicheren Schnittstelle dieses Crates.
 #![cfg(target_os = "macos")]
 

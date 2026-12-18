@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Größen und Kronenversatz folgen dem Wiener Baumkataster.
 use super::{Detail, Model, assets, pose, scale, scene};
 use crate::{

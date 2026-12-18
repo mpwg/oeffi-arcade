@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 struct Camera {
     vp:mat4x4f, inv:mat4x4f, light:mat4x4f, eye:vec4f, sun:vec4f,
     stop:vec4f, zone:vec4f, prev:mat4x4f, screen:vec4f, options:vec4f,

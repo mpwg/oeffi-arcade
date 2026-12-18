@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Das Straßenbild kombiniert Kartenstandorte und austauschbare Modelle.
 //! Quellen und Datenformat sind in assets/QUELLEN.md und assets/strasse/README.md beschrieben.
 use std::{collections::HashMap, sync::OnceLock};

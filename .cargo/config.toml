@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Nur für das optionale DLSS-Feature. Externe SDK-Pfade haben Vorrang.
 [env]
 DLSS_SDK = { value = "target/sdk/DLSS", relative = true }

@@ -2,7 +2,7 @@
 
 ## Modelle und Beschriftung
 
-Die Mitwirkenden an Öffi Arcade haben die folgenden Modelle mit eigenen Maßen, Farben und Materialien für die 13A-Strecke entworfen. Die Modelle und ihre Zuordnung in `szene.json` stehen unter der [GNU GPL Version 3 oder höher](../../LICENSE). Die Herkunft der Standortdaten ist unten getrennt ausgewiesen.
+Die Mitwirkenden an Öffi Arcade haben die folgenden Modelle mit eigenen Maßen, Farben und Materialien für die 13A-Strecke entworfen. Die Modelle und ihre Zuordnung in `szene.json` stehen unter der [GNU Affero General Public License Version 3 oder höher](../../LICENSE). Die Herkunft der Standortdaten ist unten getrennt ausgewiesen.
 
 | Dateien | Einsatz und Bearbeitung |
 | --- | --- |

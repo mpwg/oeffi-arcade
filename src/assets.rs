@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Ein ausgewähltes Paket bleibt für die gesamte Fahrt unverändert.
 use anyhow::{Context, Result, ensure};
 use serde::de::DeserializeOwned;

@@ -156,3 +156,16 @@ uv run tools/test_panoramen.py
 ```
 
 Für die Lieferung die Ordnerstruktur der [Datenschnittstelle Kappazunder](https://www.wien.gv.at/pdf/ma41/datenschnittstelle-kappazunder-de.pdf) beibehalten. Das Werkzeug durchsucht die einzelnen Sensor-ZIPs unterhalb des Lieferordners. Ein umschließendes Archiv muss vorher geöffnet werden. Für jedes erwartete Panorama sollten sechs verschiedene Sensoren je eine JPEG-Datei enthalten. Die Option `--crc` liest zusätzlich den gesamten Inhalt der Archive zur Integritätsprüfung. Eine fehlende oder doppelte Seite, ein Treffer in der Tabelle oder ein Lesefehler führen zu einem Fehlerstatus. Für reproduzierbare Tests mit einer lokalen Kopie der Tabelle gibt es `--tabelle DATEI`.
+
+### Blickrichtung zur Auslage
+
+[Fassadenblicke](../tools/fassadenblicke.py) sucht für jede beschriftete Front zwei mögliche Aufnahmepunkte. In der Auswahl-CSV müssen dafür auch `ost_epsg31256_m`, `nord_epsg31256_m`, `aufnahmezeit` und `streckenmeter` stehen. Der Aufruf ohne Lieferung prüft die Geometrie und die aktuelle Verpixelungstabelle. Mit `--lieferung` werden zusätzlich unvollständige Bildsätze ausgeschlossen.
+
+```sh
+uv run tools/test_fassadenblicke.py
+uv run tools/fassadenblicke.py > aufnahmen/panoramen/standorte/fassadenblicke.csv
+```
+
+Die Blickrichtung zählt im Uhrzeigersinn ab Gitternord. Der Schrägwinkel beschreibt die Abweichung vom senkrechten Blick auf die Auslage. Das Werkzeug berücksichtigt Punkte zwischen 2 und 45 m Entfernung mit höchstens 60° Abweichung. Zwischen den beiden Ansichten liegen mindestens 3 m. Schneidet die Sichtlinie zur Mitte der Front einen Hausgrundriss, scheidet der Standort aus. Rang 0 markiert fehlende Ansichten. Die Zuordnung zu den einzelnen Kameraseiten erfordert die Orientierungsdaten der Lieferung.
+
+Für alle 285 Fronten waren in der Standortauswahl vom 18. Dezember 2026 zwei Ansichten möglich, auch bei Beschränkung auf den 15-m-Korridor. Fahrzeuge, Gerüste und Bäume können die Sicht im Bild behindern. Diese örtliche Zuordnung ist kein Nachweis für das tatsächliche Geschäft im Juni 2026. Die Ausgabetabelle kombiniert die [Ladenstandorte](haus/LIZENZEN.md) von © OpenStreetMap-Mitwirkenden mit den Gebäuden und Aufnahmepunkten der Stadt Wien – data.wien.gv.at (CC BY 4.0). Für die abgeleitete Tabelle gilt [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).

@@ -864,7 +864,7 @@ mod tests {
             .map(|v| Vec3::from(v.position));
         let target = pixels.find(|p| p.y > 1.59).expect("missing speed digits");
         let ray = target - origin;
-        for face in inside.vertices.chunks_exact(3) {
+        for face in inside.vertices.as_chunks::<3>().0 {
             let a = Vec3::from(face[0].position);
             let u = Vec3::from(face[1].position) - a;
             let v = Vec3::from(face[2].position) - a;

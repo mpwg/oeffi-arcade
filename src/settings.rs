@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use crate::render::Quality;
+use super::render::Quality;
 use anyhow::Context;
 use std::{
-    env, fs,
+    fs,
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
 };
@@ -14,7 +14,7 @@ pub struct Settings {
     pub dlss: bool,
     pub scale: Scale,
     pub fps: bool,
-    pub details: crate::render::Details,
+    pub details: super::render::Details,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -36,6 +36,22 @@ impl Scale {
     }
 }
 
+#[cfg(target_os = "android")]
+static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub fn init_android(directory: Option<PathBuf>) {
+    if let Some(dir) = directory {
+        DATA.get_or_init(|| dir);
+    }
+}
+
+#[cfg(target_os = "android")]
+fn path() -> Option<PathBuf> {
+    Some(DATA.get()?.join("grafik.json"))
+}
+
+#[cfg(any(not(target_os = "android"), test))]
 fn config_path(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
     let base = xdg
         .filter(|p| p.is_absolute())
@@ -43,7 +59,9 @@ fn config_path(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
     Some(base.join("oeffi-arcade/grafik.json"))
 }
 
+#[cfg(not(target_os = "android"))]
 fn path() -> Option<PathBuf> {
+    use std::env;
     config_path(
         env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
         env::var_os("HOME").map(PathBuf::from),

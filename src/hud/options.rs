@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use super::*;
-use crate::{
+use super::super::{
     menu::{Action, Field, Menu, PROFILES, Page, Row, SCALES},
     render::Quality,
 };
+use super::*;
 
 const WIDTH: f32 = 452.;
 const HEIGHT: f32 = 672.;
@@ -149,7 +149,12 @@ pub(super) fn during_drive(p: &Painter, play: &Play, w: f32, h: f32) {
         center(p, r.center().x, r.center().y, fps(m), 16., TURQUOISE);
     }
     if m.toast > 0. {
-        let r = Rect::from_center_size(pos2(w * 0.5, h - 90.), vec2(324., 38.));
+        let y = if cfg!(target_os = "android") {
+            h - 160.
+        } else {
+            h - 90.
+        };
+        let r = Rect::from_center_size(pos2(w * 0.5, y), vec2(324., 38.));
         panel(p, r, 12);
         center(
             p,
@@ -330,7 +335,7 @@ impl Options<'_> {
                 !s.dlss,
             );
         }
-        if cfg!(target_os = "macos") {
+        if cfg!(any(target_os = "macos", target_os = "android")) {
             let r = self.layout.bounds(Action::Dlss);
             let mode = if m.rays {
                 "Hardware-Raytracing"
@@ -343,18 +348,25 @@ impl Options<'_> {
                 self.p,
                 r.left() + 12.,
                 r.center().y - 10.,
-                "Apple Metal",
+                if cfg!(target_os = "android") {
+                    "Android Vulkan"
+                } else {
+                    "Apple Metal"
+                },
                 18.,
                 WHITE,
             );
+            let samples = s.details.resolve(m.quality()).samples;
+            let edges = if samples == 1 && !m.metalfx {
+                "Kantenglättung aus"
+            } else {
+                edge_status(m, samples)
+            };
             left(
                 self.p,
                 r.left() + 12.,
                 r.center().y + 12.,
-                format!(
-                    "{mode} · {}",
-                    edge_status(m, s.details.resolve(m.quality()).samples)
-                ),
+                format!("{mode} · {edges}"),
                 14.,
                 SOFT,
             );
@@ -487,7 +499,7 @@ impl Options<'_> {
 
     fn help(&self) {
         let pad = self.play.keys.pad;
-        let rows = [
+        let desktop = [
             ("Gas und Bremse", "RT / LT", "W / S"),
             ("Rückwärts", "LT halten", "S halten"),
             ("Lenken", "Linker Stick", "A / D"),
@@ -501,22 +513,40 @@ impl Options<'_> {
             ("Fahrt neu starten", "Ansicht", "R"),
             ("Kurve / ganze Fahrt", "Kreuz links / rechts", "1 / 2"),
         ];
+        let mobile = [
+            ("Lenken", "Regler links bewegen"),
+            ("Gas und Bremse", "Pedal rechts halten"),
+            ("Rückwärts", "Bremse im Stand halten"),
+            ("Umsehen", "Im Fahrbild ziehen"),
+            ("Ansicht wechseln", "Kamera"),
+            ("Türmodus wechseln", "Türen auto / manuell"),
+            ("Türen bedienen", "Türen"),
+            ("Neue Fahrt", "Nach der Auswertung wählen"),
+        ];
+        let rows = desktop.map(|(action, button, key)| (action, if pad { button } else { key }));
+        let (rows, step) = if cfg!(target_os = "android") {
+            (&mobile[..], 42.)
+        } else {
+            (&rows[..], 28.)
+        };
         let corner = self.layout.card.min;
-        for (i, (action, button, key)) in rows.into_iter().enumerate() {
-            let y = 148. + i as f32 * 28.;
+        for (i, &(action, key)) in rows.iter().enumerate() {
+            let y = 148. + i as f32 * step;
             self.label(y, action, 16., SOFT);
             text(
                 self.p,
                 corner + vec2(WIDTH - 24., y),
                 Align2::RIGHT_CENTER,
-                if pad { button } else { key },
+                key,
                 16.,
                 WHITE,
             );
         }
         self.label(
             487.,
-            if self.play.keys.silent {
+            if cfg!(target_os = "android") {
+                "Lenken und Gas geben geht gleichzeitig."
+            } else if self.play.keys.silent {
                 "M   Ton aus"
             } else {
                 "M   Ton an"
@@ -634,6 +664,8 @@ impl Options<'_> {
         }
         let hint = if m.save_failed {
             "Speichern fehlgeschlagen · gilt für diese Fahrt"
+        } else if cfg!(target_os = "android") {
+            "Zum Auswählen antippen"
         } else if self.play.keys.pad {
             "Steuerkreuz   Ändern     A   Wählen     B   Zurück     RB   Tab"
         } else {

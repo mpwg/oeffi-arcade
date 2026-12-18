@@ -4,11 +4,14 @@ use oeffi_arcade::{
     game::{Game, Input},
     route::Route,
 };
+#[cfg(not(target_os = "android"))]
 use sdl3::{
     gamepad::{Axis, Button, Gamepad},
     joystick::JoystickId,
 };
-use std::collections::{HashMap, HashSet};
+#[cfg(not(target_os = "android"))]
+use std::collections::HashMap;
+use std::collections::HashSet;
 use winit::keyboard::KeyCode;
 
 #[derive(Default)]
@@ -28,7 +31,9 @@ pub struct Controls {
     pub reverse: bool,
     pub silent: bool,
     pub held: HashSet<KeyCode>,
+    pub touch: Input,
     pub pad: bool,
+    #[cfg(not(target_os = "android"))]
     pub horn: bool,
     door: bool,
     stick: Input,
@@ -78,7 +83,7 @@ impl Controls {
         if self.held.contains(&KeyCode::KeyS) || self.held.contains(&KeyCode::ArrowDown) {
             1.
         } else {
-            self.stick.brake
+            self.stick.brake.max(self.touch.brake)
         }
     }
 
@@ -95,7 +100,9 @@ impl Controls {
         use KeyCode::*;
         let key = |a, b| f32::from(self.held.contains(&a) || self.held.contains(&b));
         let turn = key(KeyD, ArrowRight) - key(KeyA, ArrowLeft);
-        let throttle = key(KeyW, ArrowUp).max(self.stick.throttle);
+        let throttle = key(KeyW, ArrowUp)
+            .max(self.stick.throttle)
+            .max(self.touch.throttle);
         let brake = self.brake();
         let blocked = self.reverse
             || self.paused
@@ -125,7 +132,13 @@ impl Controls {
         Input {
             throttle,
             brake,
-            steer: if turn != 0. { turn } else { self.stick.steer },
+            steer: if turn != 0. {
+                turn
+            } else if self.touch.steer != 0. {
+                self.touch.steer
+            } else {
+                self.stick.steer
+            },
             door: std::mem::take(&mut self.door),
             reverse: self.reversing(),
         }
@@ -133,6 +146,9 @@ impl Controls {
     pub fn turn(&mut self, d: Vec2) {
         self.look = (self.look + d).clamp(Vec2::new(-2.2, -0.65), Vec2::new(2.2, 0.65));
     }
+}
+#[cfg(not(target_os = "android"))]
+impl Controls {
     fn controller_button(button: Button, paused: bool) -> Option<KeyCode> {
         use KeyCode::*;
         Some(match (button, paused) {
@@ -165,6 +181,7 @@ impl Controls {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 pub struct Pad {
     system: sdl3::GamepadSubsystem,
     pump: sdl3::EventPump,
@@ -173,6 +190,7 @@ pub struct Pad {
     horn_source: Option<JoystickId>,
 }
 
+#[cfg(not(target_os = "android"))]
 impl Pad {
     pub fn open(sdl: &sdl3::Sdl) -> anyhow::Result<Self> {
         let system = sdl.gamepad()?;
@@ -459,6 +477,7 @@ mod tests {
         c.press(KeyP, &mut game, &r);
         assert!(c.paused);
     }
+    #[cfg(not(target_os = "android"))]
     #[test]
     fn controller_has_deadzone_and_analog_pedals() {
         assert_eq!(
@@ -477,5 +496,5 @@ mod tests {
 
 #[cfg(test)]
 mod tastatur;
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "android")))]
 mod xbox;

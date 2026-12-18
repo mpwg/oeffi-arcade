@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[package]
+name = "oeffi-android"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[target.'cfg(target_os = "android")'.dependencies]
+oeffi-arcade = { path = "../..", default-features = false }

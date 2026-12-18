@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 mod options;
-use crate::Play;
+#[cfg(any(target_os = "android", test))]
+mod touch;
+use super::Play;
 use egui::{Align2, Color32 as C, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use egui_wgpu::{Renderer, ScreenDescriptor};
 use oeffi_arcade::{
@@ -8,6 +10,8 @@ use oeffi_arcade::{
     route::Route,
 };
 pub use options::hit;
+#[cfg(any(target_os = "android", test))]
+pub use touch::Touches;
 
 const RED: C = C::from_rgb(223, 26, 52);
 const TURQUOISE: C = C::from_rgb(50, 227, 234);
@@ -176,8 +180,12 @@ fn stop_guidance(play: &Play) -> Option<(&'static str, C)> {
         Approach::Before => ("In der gelben Zone halten", GOLD),
         Approach::Align => ("Bus ausrichten", GOLD),
         Approach::Overshot if play.keys.reversing() => ("Zurück zur Haltezone", GOLD),
+        Approach::Overshot if cfg!(target_os = "android") => {
+            ("Bremse halten zum Zurücksetzen", GOLD)
+        }
         Approach::Overshot if play.keys.pad => ("LT halten zum Zurücksetzen", GOLD),
         Approach::Overshot => ("S halten zum Zurücksetzen", GOLD),
+        Approach::Ready if !g.auto && cfg!(target_os = "android") => ("Türen öffnen", GREEN),
         Approach::Ready if !g.auto && play.keys.pad => ("A  Türen öffnen", GREEN),
         Approach::Ready if !g.auto => ("Leertaste  Türen öffnen", GREEN),
         Approach::Ready if g.bus.speed == 0. => ("Haltezone erreicht", GREEN),
@@ -316,33 +324,16 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             GOLD,
         );
     }
-    speed(p, play, pos2(103., h - 102.));
-    map(p, play, pos2(w - 227., h - 176.), s);
-    let keys = if play.keys.reverse && play.keys.pad {
-        "RT  Rückwärts     LT  Bremse     X  Vorwärtsgang     Menü  Optionen"
-    } else if play.keys.reverse {
-        "W  Rückwärts     S  Bremse     Q  Vorwärtsgang     P  Optionen"
-    } else if play.keys.reversing() && play.keys.pad {
-        "LT  Rückwärts     Loslassen zum Bremsen     RT  Vorwärts"
-    } else if play.keys.reversing() {
-        "S / ↓  Rückwärts     Loslassen zum Bremsen     W / ↑  Vorwärts"
-    } else if play.keys.pad {
-        if g.auto {
-            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    Menü  Optionen"
-        } else {
-            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    A  Türen    Menü  Optionen"
-        }
-    } else if g.auto {
-        "WASD  Fahren      C  Kamera      T  Türen auto      P  Optionen"
+    let bottom = if cfg!(target_os = "android") {
+        h - 136.
     } else {
-        "WASD  Fahren      C  Kamera      Leertaste  Türen      P  Optionen"
+        h
     };
-    panel(
-        p,
-        Rect::from_center_size(pos2(w * 0.5, h - 41.), vec2(511., 36.)),
-        17,
-    );
-    center(p, w * 0.5, h - 41., keys, 15., WHITE);
+    speed(p, play, pos2(103., bottom - 102.));
+    map(p, play, pos2(w - 227., bottom - 176.), s);
+    if !cfg!(target_os = "android") {
+        shortcuts(p, play, w, h);
+    }
     options::during_drive(p, play, w, h);
     if results_visible(play) {
         let overlay = Rect::from_min_max(Pos2::ZERO, pos2(w, h));
@@ -392,13 +383,46 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
                 WHITE,
             );
         }
-        let keys = if play.keys.pad {
-            "Ansicht   Neustart       Steuerkreuz   Fahrt wählen"
-        } else {
-            "R   Neustart      1   Kurve      2   Ganze Fahrt      Esc   Menü"
-        };
-        left(p, x, y + 319., keys, 17., WHITE);
+        #[cfg(not(target_os = "android"))]
+        {
+            let keys = if play.keys.pad {
+                "Ansicht   Neustart       Steuerkreuz   Fahrt wählen"
+            } else {
+                "R   Neustart      1   Kurve      2   Ganze Fahrt      Esc   Menü"
+            };
+            left(p, x, y + 319., keys, 17., WHITE);
+        }
     }
+    #[cfg(target_os = "android")]
+    touch::paint(p, play, w, h);
+}
+
+fn shortcuts(p: &Painter, play: &Play, w: f32, h: f32) {
+    let keys = if play.keys.reverse && play.keys.pad {
+        "RT  Rückwärts     LT  Bremse     X  Vorwärtsgang     Menü  Optionen"
+    } else if play.keys.reverse {
+        "W  Rückwärts     S  Bremse     Q  Vorwärtsgang     P  Optionen"
+    } else if play.keys.reversing() && play.keys.pad {
+        "LT  Rückwärts     Loslassen zum Bremsen     RT  Vorwärts"
+    } else if play.keys.reversing() {
+        "S / ↓  Rückwärts     Loslassen zum Bremsen     W / ↑  Vorwärts"
+    } else if play.keys.pad {
+        if play.game.auto {
+            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    Menü  Optionen"
+        } else {
+            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    A  Türen    Menü  Optionen"
+        }
+    } else if play.game.auto {
+        "WASD  Fahren      C  Kamera      T  Türen auto      P  Optionen"
+    } else {
+        "WASD  Fahren      C  Kamera      Leertaste  Türen      P  Optionen"
+    };
+    panel(
+        p,
+        Rect::from_center_size(pos2(w * 0.5, h - 41.), vec2(511., 36.)),
+        17,
+    );
+    center(p, w * 0.5, h - 41., keys, 15., WHITE);
 }
 
 pub struct Hud {

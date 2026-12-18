@@ -3,10 +3,30 @@
 use anyhow::{Context, Result, ensure};
 use serde::de::DeserializeOwned;
 use std::{
-    path::{Component, Path, PathBuf},
+    path::{Component, Path},
     sync::OnceLock,
 };
 
+#[cfg(not(target_os = "android"))]
+use std::path::PathBuf;
+#[cfg(target_os = "android")]
+use winit::platform::android::activity::ndk::asset::AssetManager;
+
+// Der Manager gehört zur Application und bleibt über einen Wechsel der Activity gültig.
+#[cfg(target_os = "android")]
+static APK: OnceLock<AssetManager> = OnceLock::new();
+
+#[cfg(all(target_os = "android", not(test)))]
+pub(crate) fn init_android(manager: AssetManager) {
+    APK.get_or_init(|| manager);
+}
+
+#[cfg(target_os = "android")]
+pub fn root() -> &'static Path {
+    Path::new("assets")
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn root() -> &'static Path {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
     ROOT.get_or_init(|| {
@@ -44,6 +64,25 @@ pub fn read(path: &str) -> Result<Vec<u8>> {
                 .all(|c| matches!(c, Component::Normal(_))),
         "Ungültiger Paketpfad „{path}“"
     );
+    read_file(path)
+}
+
+#[cfg(target_os = "android")]
+fn read_file(path: &str) -> Result<Vec<u8>> {
+    use std::{ffi::CString, io::Read};
+    let mut file = APK
+        .get()
+        .context("Android-Paket fehlt")?
+        .open(&CString::new(path)?)
+        .with_context(|| format!("Datei „assets/{path}“ fehlt im APK"))?;
+    let mut data = Vec::with_capacity(file.length());
+    file.read_to_end(&mut data)
+        .with_context(|| format!("Datei „assets/{path}“ konnte nicht geladen werden"))?;
+    Ok(data)
+}
+
+#[cfg(not(target_os = "android"))]
+fn read_file(path: &str) -> Result<Vec<u8>> {
     let full = root().join(path);
     std::fs::read(&full)
         .with_context(|| format!("Datei „{}“ konnte nicht geladen werden", full.display()))

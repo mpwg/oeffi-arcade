@@ -20,9 +20,9 @@ fn build(route: &Route, light: bool) -> Mesh {
     let mut m = Mesh::default();
     street::terrain(&mut m, route);
     let house_mesh = if light {
-        crate::architecture::build_light
+        super::architecture::build_light
     } else {
-        crate::architecture::build
+        super::architecture::build
     };
     for house in &route.buildings {
         house_mesh(&mut m, house, route);

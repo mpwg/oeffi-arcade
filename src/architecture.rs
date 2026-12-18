@@ -16,6 +16,7 @@ use style::Architecture;
 static STYLE: OnceLock<Architecture> = OnceLock::new();
 
 /// Eine explizite Gestaltung gilt für die gesamte Fahrt und alle Grafikprofile.
+#[cfg(not(target_os = "android"))]
 pub fn load(path: &Path) -> anyhow::Result<()> {
     let source = std::fs::read_to_string(path).with_context(|| {
         format!(
@@ -23,7 +24,11 @@ pub fn load(path: &Path) -> anyhow::Result<()> {
             path.display()
         )
     })?;
-    let data = style::parse(&source)
+    register(path, &source)
+}
+
+fn register(path: &Path, source: &str) -> anyhow::Result<()> {
+    let data = style::parse(source)
         .with_context(|| format!("Ungültige Architekturdatei „{}“", path.display()))?;
     shop::validate(&data)
         .with_context(|| format!("Ungültige Ladengestaltung in „{}“", path.display()))?;
@@ -34,18 +39,24 @@ pub fn load(path: &Path) -> anyhow::Result<()> {
         .map_err(|_| anyhow::anyhow!("Nur eine Architekturdatei pro Start möglich"))
 }
 
+fn package_source() -> anyhow::Result<String> {
+    String::from_utf8(oeffi_arcade::assets::read("architektur.json")?)
+        .context("Ungültiges UTF-8 in architektur.json")
+}
+
 pub fn validate() -> anyhow::Result<()> {
     if STYLE.get().is_none() {
-        load(&oeffi_arcade::assets::root().join("architektur.json"))?;
+        register(
+            &oeffi_arcade::assets::root().join("architektur.json"),
+            &package_source()?,
+        )?;
     }
     Ok(())
 }
 
 fn current_style() -> &'static Architecture {
     STYLE.get_or_init(|| {
-        let path = oeffi_arcade::assets::root().join("architektur.json");
-        style::parse(&std::fs::read_to_string(path).expect("architektur.json"))
-            .expect("Ungültige Fassadendaten")
+        style::parse(&package_source().expect("architektur.json")).expect("Ungültige Fassadendaten")
     })
 }
 

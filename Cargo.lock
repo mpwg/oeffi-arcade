@@ -1477,6 +1477,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "oeffi-android"
+version = "0.1.0"
+dependencies = [
+ "oeffi-arcade",
+]
+
+[[package]]
 name = "oeffi-arcade"
 version = "0.1.0"
 dependencies = [

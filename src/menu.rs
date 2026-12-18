@@ -2,7 +2,7 @@
 mod details;
 pub use details::{Choice, Field};
 
-use crate::{
+use super::{
     Play, Quality,
     settings::{Scale, Settings},
 };
@@ -77,7 +77,7 @@ fn cycle<T: Copy + PartialEq>(choices: &[T], current: T, forward: bool) -> T {
 }
 
 impl Menu {
-    pub fn read_renderer(&mut self, gfx: &crate::Renderer) {
+    pub fn read_renderer(&mut self, gfx: &super::Renderer) {
         self.dlss_available = gfx.dlss_available();
         self.dlss_active = gfx.dlss_active();
         self.metalfx = cfg!(target_os = "macos") && gfx.temporal_active();
@@ -219,7 +219,7 @@ impl Play {
         position: glam::Vec2,
         pressed: bool,
     ) -> bool {
-        let current = crate::hud::hit(self, size, position);
+        let current = super::hud::hit(self, size, position);
         if pressed {
             if self.menu.pressed.is_none() {
                 self.menu.pressed = current.map(|action| (id, action));
@@ -253,6 +253,8 @@ impl Play {
                 self.keys.press(KeyCode::KeyP, &mut self.game, &self.route);
                 m.show(Page::Graphics);
                 m.toast = 0.;
+                #[cfg(any(target_os = "android", test))]
+                self.cancel_touches();
             }
             Show(page) => m.show(page),
             Cancel => {

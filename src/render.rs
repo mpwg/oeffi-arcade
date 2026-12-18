@@ -84,7 +84,7 @@ struct City {
 }
 
 pub struct Renderer {
-    pub hud: crate::hud::Hud,
+    pub hud: super::hud::Hud,
     pub device: Device,
     pub queue: Queue,
     pub format: TextureFormat,
@@ -191,9 +191,9 @@ pub fn instance() -> Gpu {
 
 fn city_mesh(route: &Route, quality: Quality) -> Mesh {
     if quality == Quality::Tablet {
-        crate::world::city_light(route)
+        super::world::city_light(route)
     } else {
-        crate::world::city(route)
+        super::world::city(route)
     }
 }
 
@@ -284,6 +284,7 @@ impl Renderer {
         )
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn for_route(
         gpu: &Gpu,
         surface: Option<&Surface<'_>>,
@@ -384,7 +385,7 @@ impl Renderer {
         Ok(Self {
             #[cfg(target_os = "macos")]
             ray_tracing: city.rays.is_some() && quality == Quality::Hoch && effects.mirror > 0,
-            hud: crate::hud::Hud::new(&device, format),
+            hud: super::hud::Hud::new(&device, format),
             device,
             queue,
             format,
@@ -804,6 +805,7 @@ impl Renderer {
         }
         encoder
     }
+    #[cfg(not(target_os = "android"))]
     pub fn canvas(&self) -> Texture {
         texture(
             &self.device,
@@ -814,6 +816,7 @@ impl Renderer {
         )
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn save(&self, mut encoder: CommandEncoder, image: &Texture, path: &str) -> Result<()> {
         let [w, h] = self.size;
         let pitch = (w * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);

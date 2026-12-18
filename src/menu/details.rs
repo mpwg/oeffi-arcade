@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use crate::render::{Details, Distance, Reflections, Shadows};
+use super::super::render::{Details, Distance, Reflections, Shadows};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Field {

@@ -13,8 +13,14 @@ impl Gpu {
         }
     }
     pub fn device(&self, adapter: &Adapter) -> Result<(Device, Queue, Upscaler)> {
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&DeviceDescriptor::default()))?;
+        let descriptor = DeviceDescriptor {
+            #[cfg(target_os = "android")]
+            required_limits: Limits::default().or_worse_values_from(&adapter.limits()),
+            #[cfg(target_os = "android")]
+            memory_hints: MemoryHints::MemoryUsage,
+            ..Default::default()
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))?;
         Ok((device, queue, Upscaler::default()))
     }
 }

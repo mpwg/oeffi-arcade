@@ -5,7 +5,7 @@ use anyhow::ensure;
 use glam::Vec2;
 use oeffi_arcade::assets;
 use serde::Deserialize;
-use std::{io::Cursor, sync::OnceLock};
+use std::io::Cursor;
 use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
 
 const SIZE: usize = 1024;
@@ -185,12 +185,21 @@ fn load() -> Result<Vec<Pixel>> {
     Ok(atlas)
 }
 
-pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
+#[cfg(not(target_os = "android"))]
+fn cached_atlas() -> Result<&'static [Pixel]> {
+    use std::sync::OnceLock;
     static DATA: OnceLock<Result<Vec<Pixel>, String>> = OnceLock::new();
-    let data = DATA
-        .get_or_init(|| load().map_err(|e| format!("{e:#}")))
-        .as_ref()
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    DATA.get_or_init(|| load().map_err(|e| format!("{e:#}")))
+        .as_deref()
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
+    // Nach dem Upload auf Android die 64 MiB große CPU-Kopie freigeben.
+    #[cfg(target_os = "android")]
+    let data = &load()?;
+    #[cfg(not(target_os = "android"))]
+    let data = cached_atlas()?;
     let texture = device.create_texture_with_data(
         queue,
         &TextureDescriptor {

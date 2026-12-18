@@ -476,4 +476,6 @@ mod tests {
 }
 
 #[cfg(test)]
+mod tastatur;
+#[cfg(test)]
 mod xbox;

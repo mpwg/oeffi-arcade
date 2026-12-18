@@ -9,7 +9,9 @@ use std::{io::Cursor, sync::OnceLock};
 use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
 
 const SIZE: usize = 1024;
-const LAYERS: usize = 9;
+const COLOR_LAYERS: usize = 9;
+const SURFACE_LAYERS: usize = 3;
+const LAYERS: usize = COLOR_LAYERS + SURFACE_LAYERS;
 type Pixel = [u8; 4];
 
 #[derive(Deserialize)]
@@ -18,6 +20,8 @@ struct Layer {
     file: String,
     uv: Option<[Vec2; 4]>,
     rect: Option<[f32; 4]>,
+    normal: Option<String>,
+    arm: Option<String>,
 }
 
 struct Photo {
@@ -125,11 +129,40 @@ fn mipmaps(mut pixels: Vec<Pixel>, output: &mut Vec<Pixel>) {
     }
 }
 
+// RG sind die X- und Y-Komponente der OpenGL-Normale. BA enthalten
+// Umgebungsverdeckung und Rauheit. Alle vier Kanäle bleiben linear.
+fn relief(layer: &Layer) -> Result<Vec<Pixel>> {
+    let read = |file: &str| -> Result<Vec<u8>> {
+        let photo = Photo::open(file).with_context(|| format!("Reliefkarte „{file}“"))?;
+        ensure!(
+            photo.width == SIZE && photo.height == SIZE,
+            "Ungültige Größe für {file}"
+        );
+        Ok(photo.rgb)
+    };
+    match (&layer.normal, &layer.arm) {
+        (None, None) => Ok(vec![[128, 128, 255, 255]; SIZE * SIZE]),
+        (Some(n), Some(arm)) => Ok(read(n)?
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(read(arm)?.as_chunks::<3>().0)
+            .map(|(n, arm)| [n[0], n[1], arm[0], arm[1]])
+            .collect()),
+        _ => anyhow::bail!("Normalen und Rauheit für {} gemeinsam angeben", layer.file),
+    }
+}
+
 fn load() -> Result<Vec<Pixel>> {
-    let layers: [Layer; LAYERS] = assets::load_json("material/atlas.json")?;
+    let layers: [Layer; COLOR_LAYERS] = assets::load_json("material/atlas.json")?;
     let mut last: Option<(String, Photo)> = None;
-    let mut atlas = Vec::with_capacity(SIZE * SIZE * layers.len() * 4 / 3);
-    for layer in layers {
+    let mut atlas = Vec::with_capacity(SIZE * SIZE * LAYERS * 4 / 3);
+    for (index, layer) in layers.iter().enumerate() {
+        ensure!(
+            index < SURFACE_LAYERS || (layer.normal.is_none() && layer.arm.is_none()),
+            "Unerwartete Reliefkarte für {}",
+            layer.file
+        );
         let path = &layer.file;
         let pixels = if path.ends_with(".png") {
             png_layer(path)
@@ -140,10 +173,14 @@ fn load() -> Result<Vec<Pixel>> {
                     Photo::open(path).with_context(|| format!("Foto „{path}“"))?,
                 ));
             }
-            last.as_ref().unwrap().1.tile(&layer)
+            last.as_ref().unwrap().1.tile(layer)
         }
         .with_context(|| format!("Textur „{path}“"))?;
         mipmaps(pixels, &mut atlas);
+    }
+    drop(last);
+    for layer in &layers[..SURFACE_LAYERS] {
+        mipmaps(relief(layer)?, &mut atlas);
     }
     Ok(atlas)
 }
@@ -191,6 +228,8 @@ pub(super) struct Light {
     puddles: Vec2,
     reflections: Vec3,
     haze: f32,
+    #[serde(default)]
+    pub relief: Vec3,
 }
 impl Light {
     pub fn load() -> Result<Self> {
@@ -199,7 +238,9 @@ impl Light {
             data.sun.y > 0.
                 && data.sun.cross(Vec3::Y).length() > 0.01
                 && data.puddles.x < data.puddles.y
-                && data.haze >= 0.,
+                && data.haze >= 0.
+                && data.relief.min_element() >= 0.
+                && data.relief.max_element() <= 1.,
             "Ungültige Sonne oder Oberfläche in material/licht.json"
         );
         data.sun = data.sun.normalize();
@@ -209,15 +250,51 @@ impl Light {
     pub fn uniforms(&self) -> [[f32; 4]; 9] {
         [
             self.direct.extend(self.haze),
-            self.ground.extend(0.),
-            self.sky.extend(0.),
+            self.ground.extend(self.relief.x),
+            self.sky.extend(self.relief.y),
             self.asphalt.extend(self.puddles.x),
             self.granite.extend(self.puddles.y),
-            self.paving.extend(0.),
+            self.paving.extend(self.relief.z),
             self.approaching.extend(0.),
             self.boarding.extend(0.),
             self.reflections.extend(0.),
         ]
         .map(|v| v.to_array())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relief_retains_linear_normals_occlusion_and_roughness_through_mips() {
+        let atlas = load().unwrap();
+        let stride = (SIZE * SIZE * 4 - 1) / 3;
+        let surfaces: Vec<serde_json::Value> = assets::load_json("material/atlas.json").unwrap();
+        for (i, layer) in surfaces.iter().take(3).enumerate() {
+            let start = (9 + i) * stride;
+            let surface = atlas
+                .get(start..start + stride)
+                .expect("Reliefdaten fehlen");
+            let n = Photo::open(layer["normal"].as_str().unwrap()).unwrap();
+            let arm = Photo::open(layer["arm"].as_str().unwrap()).unwrap();
+            for index in [0, SIZE * 151 + 301, SIZE * SIZE - 1] {
+                let j = index * 3;
+                assert_eq!(
+                    surface[index],
+                    [n.rgb[j], n.rgb[j + 1], arm.rgb[j], arm.rgb[j + 1]]
+                );
+            }
+            // In der Ferne bleibt die mittlere Neigung, ohne sRGB-Umrechnung.
+            for c in 0..4 {
+                let mean = surface[..SIZE * SIZE]
+                    .iter()
+                    .map(|p| p[c] as u64)
+                    .sum::<u64>() as f32
+                    / (SIZE * SIZE) as f32;
+                assert!((mean - surface[stride - 1][c] as f32).abs() < 2.);
+            }
+        }
     }
 }

@@ -30,13 +30,13 @@ Die Beschriftung der 3D-Modelle verwendet eigene Zeichen aus `haus/schrift.json`
 
 ## Texturen und Vorlagen
 
-Die Spieltexturen sind lokal gespeichert. Die drei Poly-Haven-Dateien sind unveränderte 1K-Diffuse-JPEGs. Die [Lizenzangabe von Poly Haven](https://polyhaven.com/license) gilt für die eigentlichen Assets. In der Darstellung ändern sich Maßstab, Farbton, Glanz und Beleuchtung. Die Aufnahmen zeigen Materialmuster, keine vermessenen Beläge an den Haltestellen.
+Die Spieltexturen sind lokal gespeichert. Die neun Poly-Haven-Dateien sind unveränderte 1K-JPEGs. Zu jedem Farbbild gehören die OpenGL-Normalenkarte und die kombinierte ARM-Karte derselben Serie. Beim Laden packt Öffi Arcade die X- und Y-Komponente der Normale, die Umgebungsverdeckung und die Rauheit für das Licht auf Straßen und Fassaden in eine weitere Texturschicht. Die [Lizenzangabe von Poly Haven](https://polyhaven.com/license) gilt für die eigentlichen Assets. In der Darstellung ändern sich Maßstab, Farbton, Glanz und Beleuchtung. Die Aufnahmen zeigen Materialmuster, keine vermessenen Beläge an den Haltestellen.
 
 | Datei in `material/` | Werk und Urheber | Nutzung und Lizenz |
 | --- | --- | --- |
-| `asphalt_02.jpg` | [Asphalt 02](https://polyhaven.com/a/asphalt_02) von Rob Tuytel | Fahrbahn mit Rissen, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| `granite_tile_04.jpg` | [Granite Tile 04](https://polyhaven.com/a/granite_tile_04) von Amal Kumar | Granitfahrbahn, Gehsteig und Kanten, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| `plastered_wall.jpg` | [Plastered Wall](https://polyhaven.com/a/plastered_wall) von Amal Kumar | Putz, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `asphalt_02.jpg`, `asphalt_02_nor_gl_1k.jpg`, `asphalt_02_arm_1k.jpg` | [Asphalt 02](https://polyhaven.com/a/asphalt_02) von Rob Tuytel | Fahrbahn mit Rissen, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `granite_tile_04.jpg`, `granite_tile_04_nor_gl_1k.jpg`, `granite_tile_04_arm_1k.jpg` | [Granite Tile 04](https://polyhaven.com/a/granite_tile_04) von Amal Kumar | Granitfahrbahn, Gehsteig und Kanten, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `plastered_wall.jpg`, `plastered_wall_nor_gl_1k.jpg`, `plastered_wall_arm_1k.jpg` | [Plastered Wall](https://polyhaven.com/a/plastered_wall) von Amal Kumar | Putz, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `schadekgasse.jpg` | [Schadekgasse 2 2017](https://commons.wikimedia.org/wiki/File:Schadekgasse_2_2017.jpg), © Linie29, 5. Februar 2017, Wikimedia Commons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Blick schräg von oben auf die Straßenfassade. Unveränderte Originaldatei. Das Spiel projiziert drei Fensterausschnitte auf ebene Flächen, passt Farben an und berechnet Licht und Reflexionen neu. Wiederverwendung auch auf ähnlichen Häusern. |
 | `atlas.json`, `licht.json`, `glas.png`, `laub.png`, `halt.png` | Öffi Arcade, eigene UV-Zuordnung, Licht- und Materialwerte mit reduziertem Dunst, Fenstergrafik, Blattmaske und Haltemarkierung | GPL-3.0-or-later |
 

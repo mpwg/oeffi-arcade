@@ -1353,6 +1353,57 @@ mod tests {
     }
 
     #[test]
+    fn relief_modulates_sunlight_without_a_mirror() {
+        let mut road = Mesh::default();
+        road.quad(
+            Vec3::new(-8., 0., 6.),
+            Vec3::new(8., 0., 6.),
+            Vec3::new(8., 0., -8.),
+            Vec3::new(-8., 0., -8.),
+            16 << 24 | 0x888888,
+        );
+        let mut gfx = Renderer::new(&instance(), None, [320, 180], &road).unwrap();
+        gfx.apply_graphics(
+            &Route::vienna(),
+            Quality::Hoch,
+            false,
+            Details {
+                reflections: Some(Reflections::Off),
+                ..Default::default()
+            },
+        );
+        assert_eq!(gfx.effects.mirror, 0);
+        let image = gfx.canvas();
+        let mut draw = |relief| {
+            gfx.lighting.relief = relief;
+            let enc = gfx.draw(
+                &image.create_view(&Default::default()),
+                View {
+                    eye: Vec3::new(0., 2., 3.),
+                    target: Vec3::ZERO,
+                    fov: 0.96,
+                },
+                &Mesh::default(),
+                None,
+            );
+            read_frame(&gfx, enc, &image, "relief")
+        };
+        let flat = draw(Vec3::ZERO);
+        let lit = draw(Vec3::ONE);
+        let different = flat
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(lit.as_chunks::<4>().0)
+            .filter(|(a, b)| a[1].abs_diff(b[1]) >= 2)
+            .count();
+        assert!(
+            different > 500,
+            "Flacher Granit, nur {different} veränderte Pixel"
+        );
+    }
+
+    #[test]
     fn wet_street_reflects_the_scene_above_it_and_survives_resize() {
         let mut scene = Mesh::default();
         scene.quad(

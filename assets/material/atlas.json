@@ -1,7 +1,7 @@
 [
-  {"file":"material/asphalt_02.jpg"},
-  {"file":"material/granite_tile_04.jpg"},
-  {"file":"material/plastered_wall.jpg"},
+  {"file":"material/asphalt_02.jpg", "normal":"material/asphalt_02_nor_gl_1k.jpg", "arm":"material/asphalt_02_arm_1k.jpg"},
+  {"file":"material/granite_tile_04.jpg", "normal":"material/granite_tile_04_nor_gl_1k.jpg", "arm":"material/granite_tile_04_arm_1k.jpg"},
+  {"file":"material/plastered_wall.jpg", "normal":"material/plastered_wall_nor_gl_1k.jpg", "arm":"material/plastered_wall_arm_1k.jpg"},
   {"file":"material/schadekgasse.jpg", "uv":[[1285,1413],[1445,1370],[1436,1618],[1285,1660]], "rect":[0.14,0.11,0.86,0.89]},
   {"file":"material/schadekgasse.jpg", "uv":[[1713,1316],[1832,1284],[1821,1498],[1709,1537]], "rect":[0.2,0.14,0.8,0.88]},
   {"file":"material/schadekgasse.jpg", "uv":[[1498,1354],[1641,1314],[1632,1551],[1500,1594]], "rect":[0.15,0.115,0.85,0.886]},

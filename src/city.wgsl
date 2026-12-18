@@ -136,9 +136,17 @@ fn glazing(r:vec3f, p:vec3f)->vec3f{
     let uv=vec2f(atan2(r.x,r.z)*13.4+p.x*.041, r.y*14.5+p.y*.055);
     let bay=abs(fract(uv)-.5);
     let line=smoothstep(.28,.31,bay.x)+smoothstep(.29,.32,bay.y);
-    let reflection=mix(vec3f(.039,.069,.096),vec3f(.123,.159,.186),min(line,1.));
-    let top=smoothstep(.19,.21,r.y-.095*hash(vec2f(floor(uv.x/5.),0.)));
+    let reflection=mix(vec3f(.058,.093,.122),vec3f(.248,.231,.218),min(line,1.));
+    let top=smoothstep(.23,.38,r.y-.095*hash(vec2f(floor(uv.x/5.),0.)));
     return mix(reflection,sky_color(r),top);
+}
+
+// Dieselbe Projektion für Farbbild, Normale und Rauheit. Die UV-Ableitungen
+// bestimmen die Filterung auch unter flachen Blickwinkeln.
+fn tile_uv(p:vec2f,mat:u32)->vec2f {
+    if mat==2u {return p/4.7;}
+    if mat==16u {return vec2f(p.x-.216*p.y,p.y+.216*p.x)/vec2f(3.55,1.95);}
+    return p/vec2f(2.6,1.75);
 }
 
 fn surface(i:Pixel)->vec4f {
@@ -147,6 +155,11 @@ fn surface(i:Pixel)->vec4f {
     let dy=dpdy(i.uv);
     let mat=i.color>>24u;
     let drivable=mat==2u || mat==16u;
+    let pavement=mat==3u || mat==15u;
+    let wall=mat==5u || mat==13u;
+    let uv=tile_uv(i.pos.xz,mat);
+    let du=tile_uv(dpdx(i.pos.xz),mat);
+    let dv=tile_uv(dpdy(i.pos.xz),mat);
     if mat==14u && cam.options.z==0. {discard;}
     let base=unpack4x8unorm(i.color).bgr;
     var c=base;
@@ -155,9 +168,37 @@ fn surface(i:Pixel)->vec4f {
     let d=distance(cam.eye.xyz,p);
     if d>=cam.options.w {discard;}
     let normal=i.normal*inverseSqrt(max(dot(i.normal,i.normal),1e-8));
-    let n=select(normal,-normal,dot(dir,normal)>0.);
+    let face=select(normal,-normal,dot(dir,normal)>0.);
     let sun=cam.sun.xyz;
-    let vis=light_level(p,n);
+    let vis=light_level(p,face);
+    var n=face;
+    var occlusion=1.;
+    var roughness=1.;
+    if (drivable || pavement || wall) && d<62. {
+        var m=vec4f(.5,.5,1.,1.);
+        var u=vec3f(1.,0.,0.);
+        var v=vec3f(0.,0.,-1.);
+        var strength=cam.sky.w;
+        if wall {
+            m=textureSampleGrad(atlas,tiles,i.uv*.88,11,dx*.88,dy*.88);
+            u=cross(vec3f(0.,1.,0.),normal);
+            v=vec3f(0.,-1.,0.);
+            strength=cam.paving.w;
+        } else {
+            m=textureSampleGrad(atlas,tiles,uv,select(10,9,mat==2u),du,dv);
+            if mat==2u {strength=cam.ground.w;}
+            if mat==16u {
+                u=normalize(vec3f(1.,0.,-.216));
+                v=normalize(vec3f(-.216,0.,-1.));
+            }
+        }
+        let weight=strength*(1.-smoothstep(24.,62.,d));
+        let slope=(m.xy*255.-128.)/127.;
+        let offset=(u*slope.x+v*slope.y)*weight;
+        n=normalize(face+offset-dot(offset,face)*face);
+        occlusion=mix(1.,m.z,weight);
+        roughness=mix(1.,m.w,weight);
+    }
     let direct=max(0.,dot(n,sun))*vis;
     let facing=clamp(-dot(dir,n),0.,1.);
     let fresnel=pow(1.-facing,4.);
@@ -167,30 +208,29 @@ fn surface(i:Pixel)->vec4f {
     let grain=(hash(floor(i.clip.xy))-.5);
     let light_color=cam.daylight.rgb;
     let ambient=mix(cam.ground.rgb,cam.sky.rgb,n.y*.5+.5);
-    let street=mix(vec3f(.68,.70,.74),vec3f(1.),smoothstep(0.,10.,p.y));
+    let street=mix(vec3f(.71,.74,.79),vec3f(1.),smoothstep(0.,10.,p.y));
     // Warmes indirektes Licht auf sonnenabgewandten Flächen.
     let bounce=clamp(-dot(n,sun),0.,1.)*(1.-max(n.y,0.));
-    var light=ambient*street+light_color*(direct+.059*bounce);
+    var light=ambient*street*occlusion+light_color*(direct+.082*bounce);
     var emit=vec3f(0.);
-    let lod=clamp(log2(max(.01,d)*.38),0.,9.);
     if drivable {
         let granite=mat==16u;
         let grain3=noise(p.xz*35.);
         let aggregate=noise(p.xz*6.7);
         let wetness=noise(p.xz*.78)*.42+noise(p.xz*.24)*.46+aggregate*.12;
         let film=smoothstep(cam.asphalt.w,cam.granite.w,wetness);
-        let st=select(p.xz/4.7,vec2f(p.x-.216*p.z,p.z+.216*p.x)/vec2f(3.55,1.95),granite);
-        let sample=textureSampleLevel(atlas,tiles,st,select(0,1,granite),lod);
+        let sample=textureSampleGrad(atlas,tiles,uv,select(0,1,granite),du,dv);
         c=sample.rgb*select(cam.asphalt.rgb,cam.granite.rgb,granite);
         if !granite {
-            let other=textureSampleLevel(atlas,tiles,p.zx/vec2f(3.2,5.3),0,lod);
+            let other=textureSampleGrad(atlas,tiles,p.zx/vec2f(3.2,5.3),0,du.yx*4.7/vec2f(3.2,5.3),dv.yx*4.7/vec2f(3.2,5.3));
             c=mix(c,other.rgb*cam.asphalt.rgb,smoothstep(.19,.81,noise(p.xz*.19)));
         }
-        c*=.93+.18*aggregate-.13*film;
+        c*=.93+.15*aggregate-.14*film;
+        emit+=light_color*vis*pow(spec,mix(86.,16.,roughness))*(.12-.094*roughness);
         if cam.options.x>.5 {
-            let uv=i.clip.xy/cam.screen.xy;
-            let distort=vec2f(grain3-.5,aggregate-.5)*vec2f(.005,.025)*(1.-film*.85);
-            let image=textureSampleLevel(water,filtering,uv+distort,0.);
+            let screen_uv=i.clip.xy/cam.screen.xy;
+            let distort=(vec2f(grain3-.5,aggregate-.5)*vec2f(.005,.025)+n.xz*.014)*(1.-film*.85);
+            let image=textureSampleLevel(water,filtering,screen_uv+distort,0.);
             let reflected=image.rgb+sky_color(reflection)*(1.-image.a);
             let amount=dot(cam.reflections.rgb,vec3f(1.,fresnel,film*film));
             emit+=reflected*amount*select(1.,.53,granite);
@@ -199,44 +239,42 @@ fn surface(i:Pixel)->vec4f {
             emit+=vec3f(.055,.078,.115)*fresnel+pow(spec,32.)*direct*.16;
         }
     }
-    if mat==3u || mat==15u {
-        let slab=textureSampleLevel(atlas,tiles,p.xz/vec2f(2.6,1.75),1,lod);
+    if pavement {
+        let slab=textureSampleGrad(atlas,tiles,uv,1,du,dv);
         c*=slab.rgb*cam.paving.rgb*(.93+.15*noise(p.xz*1.1));
-        emit+=vec3f(.018,.021,.027)*(fresnel+pow(spec,36.)*direct);
+        emit+=vec3f(.018,.021,.027)*(fresnel+pow(spec,36.)*direct)*(2.-roughness);
     }
-    if mat==5u || mat==13u {
+    if wall {
         let finish=facade(i.uv,base,mat,dx,dy);
-        let room=hash(floor(i.uv)+base.xy*100.);
+        let room=hash(floor(i.uv*vec2f(.5,1.))+base.xy*100.);
         c=finish.rgb*(.96+noise(p.xz*.6+p.y*.4)*.068+grain*.022);
-        c*=1.-finish.a*(.22+.35*room);
-        if room>.92 {
-            emit+=vec3f(.41,.19,.045)*finish.a;
-        } else {
-            emit+=glazing(reflection,p)*(.145+.55*fresnel)*finish.a;
-        }
+        c*=1.-finish.a*(.10+.42*room);
+        let lit_room=smoothstep(.85,.96,room);
+        emit+=(vec3f(.30,.155,.052)*lit_room+glazing(reflect(dir,face),p)*(.15+.46*fresnel))*finish.a;
     }
     if mat==8u || mat==6u {
         if mat==8u && leaf_mask(i.uv,p)<0. {discard;}
-        let uv=p.xz+p.y*vec2f(.36,.86);
-        let leaves=noise(uv*16.);
-        c*=.65+.35*noise(uv*2.)+.44*leaves;
-        light+=vec3f(.44,.45,.11)*(1.-facing*.7)*(.45+vis+max(0.,dot(sun,dir)));
-        if mat==8u {light+=vec3f(.20,.20,.10); c*=textureSampleLevel(atlas,tiles,i.uv,7,1.).rgb*1.1;}
+        let canopy=p.xz+p.y*vec2f(.36,.86);
+        let leaves=mix(noise(canopy*12.),.5,smoothstep(8.,32.,d));
+        c*=.69+.38*noise(canopy*1.6)+.28*leaves;
+        let backlight=pow(max(0.,dot(sun,dir)),2.)*vis;
+        light+=vec3f(.62,.49,.18)*(.22+.39*vis+backlight)*(1.-.6*facing);
+        if mat==8u {c*=textureSampleGrad(atlas,tiles,i.uv,7,dx,dy).rgb*1.12;}
     }
     if mat==7u {
         c*=.65+.48*noise(p.xz*1.35)+grain*.145;
     }
     if mat==4u {
-        emit+=glazing(reflection,p)*(.16+.48*fresnel);
+        emit+=glazing(reflection,p)*(.22+.53*fresnel);
         emit+=light_color*pow(spec,240.)*vis*3.;
         c*=.73;
     }
     if mat==9u || mat==10u {
         let metal=mat==10u;
         let gloss=glazing(reflection,p);
-        emit+=gloss*(.032+fresnel*.46)*select(1.,2.,metal);
+        emit+=gloss*(.056+fresnel*.55)*select(1.,1.7,metal);
         emit+=light_color*pow(spec,select(110.,210.,metal))*vis*2.2;
-        light+=vec3f(.12,.12,.10);
+        light+=vec3f(.085,.085,.075);
     }
     // Materialfarben sind als sRGB kodiert. Alle Summen ab hier sind linear.
     var lit=c*c*light+emit;

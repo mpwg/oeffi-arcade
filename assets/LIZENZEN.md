@@ -26,3 +26,7 @@ Die Spieltexturen sind lokal gespeichert. Die drei Poly-Haven-Dateien sind unver
 | `atlas.json`, `glas.png`, `laub.png` | Öffi Arcade, eigene UV-Zuordnung, Fenstergrafik und Blattmaske | GPL-3.0-or-later |
 
 Die Wiedergabe der Gebäudedetails ist eine Annäherung. Das Foto zeigt auch andere Teile der Straße. Ausschließlich die Fenster des Obergeschosses werden im Spiel als Textur genutzt. Die Namensnennung bedeutet keine Unterstützung des Projekts durch die Urheber.
+
+## Bildrecherche entlang der Linie
+
+Die [Übersicht der 18 Halte und ihrer Verbindungen](STRECKENBILDER.md) nennt Urheber, Jahre, Lizenzen und offene Perspektiven. Das [Straßenbild der Neubaugasse](https://commons.wikimedia.org/wiki/File:Wien_07_Neubaugasse_013.jpg) von Gugerell, 13. März 2020, CC0 1.0, diente der Orientierung bei Erdgeschossen und Markisen. Die Baustelle zeigt einen früheren Zustand vor Abschluss der [Umgestaltung zur Begegnungszone](https://www.wien.gv.at/stadtplanung/begegnungszone-neubaugasse). Aus den nur als Vorlagen bezeichneten Bildern und den Stadtpanoramen sind keine Bilddaten im Paket enthalten.

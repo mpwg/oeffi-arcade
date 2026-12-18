@@ -28,3 +28,5 @@ Die Positionen sind in Metern im lokalen Koordinatensystem angegeben. Die räuml
 ## Nahdetails im Profil Ultra
 
 Die Mitwirkenden an Öffi Arcade haben `auto/{limousine,kompakt,kombi,shuttle}-nah.mesh` und `auto/rad-0-nah.mesh` bis `auto/rad-3-nah.mesh` passend zu ihren Fahrzeugen selbst modelliert. `fahrzeuge.json` ergänzt die bestehenden Varianten um klarlackierte Karosserien, Leuchten, Kühlergitter, Zierleisten, Türgriffe, Dachaufbauten und mitrotierende Speichen. Alle Ergänzungen stehen unter AGPL-3.0-or-later.
+
+Die Mitwirkenden an Öffi Arcade haben die Nahmodelle `mensch/kopf-nah.mesh`, `bein-links-nah.mesh`, `bein-rechts-nah.mesh`, `bart.mesh`, `locken.mesh`, `bob.mesh`, `hemd.mesh`, `tuch.mesh` und `daypack.mesh` selbst gestaltet (AGPL-3.0-or-later). `menschen.json` ordnet diese Ergänzungen den animierten Kopf-, Bein- und Rumpfgruppen der vorhandenen Personen zu.

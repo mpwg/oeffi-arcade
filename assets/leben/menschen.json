@@ -4,10 +4,17 @@
       "mesh": "leben/mensch/shirt.mesh",
       "animation": {"source": "clock", "pivot": [0, 1.0, 0], "axis": [0, 1, 0], "angle": 0.03, "rate": 2.1, "shift": [0, 0.004, 0]},
       "children": [
+            {"fine": {"at": 25, "mesh": "leben/mensch/hemd.mesh"}, "variants": [0, 2, 3, 5, 8, 13, 17, 20, 22]},
+            {"fine": {"at": 25, "mesh": "leben/mensch/tuch.mesh"}, "variants": [6, 10, 12, 14, 21]},
+            {"fine": {"at": 25, "mesh": "leben/mensch/daypack.mesh"}, "variants": [3, 5, 13, 15, 23]},
         {
           "mesh": "leben/mensch/kopf.mesh",
+      "fine": {"at": 17, "mesh": "leben/mensch/kopf-nah.mesh"},
           "animation": {"source": "clock", "pivot": [0, 1.49, 0], "axis": [0, 1, 0], "angle": 0.12, "rate": 1.2},
           "children": [
+            {"fine": {"at": 25, "mesh": "leben/mensch/bart.mesh"}, "variants": [2, 5, 8, 11, 14, 18]},
+            {"fine": {"at": 25, "mesh": "leben/mensch/locken.mesh"}, "variants": [0, 2, 7, 9, 14, 17]},
+            {"fine": {"at": 25, "mesh": "leben/mensch/bob.mesh"}, "variants": [4, 6, 10, 12, 16, 19]},
             {
               "mesh": "leben/mensch/zopf.mesh",
               "variants": [1, 4, 6, 10, 12, 16, 19, 21, 23],
@@ -103,6 +110,7 @@
       "children": [
         {
           "mesh": "leben/mensch/bein-rechts.mesh",
+      "fine": {"at": 14, "mesh": "leben/mensch/bein-rechts-nah.mesh"},
           "animation": {
             "source": "stride",
             "pivot": [0.106, 0.48, -0.018],
@@ -123,6 +131,7 @@
       "children": [
         {
           "mesh": "leben/mensch/bein-links.mesh",
+      "fine": {"at": 14, "mesh": "leben/mensch/bein-links-nah.mesh"},
           "animation": {
             "source": "stride",
             "pivot": [-0.106, 0.48, -0.018],

@@ -398,3 +398,37 @@ fn distant_bodies_keep_animated_limbs_with_fewer_triangles() {
         }
     }
 }
+
+#[test]
+fn fine_people_keep_their_animated_variants() {
+    let rig = &actors().unwrap().people;
+    for id in 0..rig.styles() {
+        let build = |eye, clock| {
+            let mut mesh = Mesh {
+                detail_eye: eye,
+                ..Default::default()
+            };
+            rig.draw(
+                &mut mesh,
+                glam::Mat4::IDENTITY,
+                id,
+                Motion {
+                    clock,
+                    ..Default::default()
+                },
+            );
+            mesh.vertices
+        };
+        let near = build(Some(glam::Vec3::Z), 0.);
+        assert!(near.len() > build(None, 0.).len());
+        assert_eq!(
+            build(Some(glam::Vec3::Z * 32.), 0.).len(),
+            build(None, 0.).len()
+        );
+        assert!(
+            near.iter()
+                .zip(build(Some(glam::Vec3::Z), 0.7))
+                .any(|(a, b)| a.position != b.position)
+        );
+    }
+}

@@ -1,0 +1,20 @@
+use std::process::Command;
+
+#[test]
+#[ignore = "braucht einen Linux-Desktop und Vulkan"]
+fn live_window_drives_once_then_changes_camera_and_restarts() {
+    let result = Command::new(env!("CARGO_BIN_EXE_oeffi-arcade"))
+        .arg("--smoke")
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let out = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        out.contains("Vulkan") && out.contains("Probefahrt beendet"),
+        "{out}"
+    );
+}

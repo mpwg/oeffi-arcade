@@ -1,10 +1,337 @@
-fn main() -> anyhow::Result<()> {
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::VULKAN,
-        ..Default::default()
-    });
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    let info = adapter.get_info();
-    println!("Öffi Arcade · {} · {:?}", info.name, info.backend);
+mod controls;
+mod render;
+mod world;
+
+use anyhow::{Result, ensure};
+use controls::{Controls, Pad};
+use glam::Vec2;
+use oeffi_arcade::{
+    game::Game,
+    mesh::{Mesh, forward, xyz},
+    route::Route,
+    vehicle,
+};
+use render::{Renderer, View};
+use std::{sync::Arc, time::Instant};
+use winit::{
+    application::ApplicationHandler,
+    event::{ElementState, MouseButton, WindowEvent},
+    event_loop::{ActiveEventLoop, EventLoop},
+    keyboard::{KeyCode, PhysicalKey},
+    window::{Window, WindowId},
+};
+
+struct Play {
+    route: Route,
+    game: Game,
+    keys: Controls,
+    time: f32,
+    brake: bool,
+}
+
+impl Play {
+    fn new(practice: bool, auto: bool) -> Self {
+        let route = Route::vienna();
+        let game = Game::new(&route, practice, auto);
+        Self {
+            route,
+            game,
+            keys: Controls::default(),
+            time: 0.,
+            brake: false,
+        }
+    }
+    fn tick(&mut self, dt: f32) {
+        let input = self.keys.read();
+        if self.keys.paused || self.game.finished {
+            return;
+        }
+        self.time += dt;
+        self.brake = input.brake > 0.;
+        self.game.step(&self.route, dt, input, &[]);
+    }
+    fn key(&mut self, key: KeyCode) {
+        self.keys.press(key, &mut self.game, &self.route);
+    }
+    fn viewpoint(&self) -> View {
+        let bus = &self.game.bus;
+        let look = self.keys.look;
+        if self.keys.cockpit {
+            let eye = vehicle::eye(bus);
+            View {
+                eye,
+                target: eye + xyz(forward(bus.heading + look.x), (-0.2 - look.y).tan()),
+                fov: 64_f32.to_radians(),
+            }
+        } else {
+            let pivot = bus.rear_axle() + bus.rear_forward() * 3.;
+            let eye = xyz(
+                pivot - forward(bus.rear_heading + look.x) * 15.,
+                7.3 + look.y * 6.,
+            );
+            View {
+                eye,
+                target: xyz(pivot.lerp(bus.pos, 0.42), 1.25),
+                fov: 51_f32.to_radians(),
+            }
+        }
+    }
+
+    fn draw(&self, gfx: &mut Renderer, output: &wgpu::TextureView) -> wgpu::CommandEncoder {
+        let mut objects = Mesh::default();
+        vehicle::draw(
+            &mut objects,
+            &self.game.bus,
+            self.game.door,
+            self.keys.cockpit,
+            self.brake,
+            self.game.travel,
+        );
+        gfx.draw(output, self.viewpoint(), &objects)
+    }
+}
+
+struct Screen {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    gfx: Renderer,
+    config: wgpu::SurfaceConfiguration,
+    focused: bool,
+}
+impl Screen {
+    fn new(events: &ActiveEventLoop, route: &Route) -> Result<Self> {
+        let attrs = Window::default_attributes()
+            .with_title("Öffi Arcade   ·   13A   Wien")
+            .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
+        let window = Arc::new(events.create_window(attrs)?);
+        let instance = render::instance();
+        let surface = instance.create_surface(Arc::clone(&window))?;
+        let size = window.inner_size();
+        let gfx = Renderer::new(&instance, Some(&surface), size.into(), &world::city(route))?;
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format: gfx.format,
+            width: size.width,
+            height: size.height,
+            present_mode: wgpu::PresentMode::Fifo,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            view_formats: vec![],
+        };
+        surface.configure(&gfx.device, &config);
+        Ok(Self {
+            window,
+            surface,
+            gfx,
+            config,
+            focused: true,
+        })
+    }
+
+    fn render(&mut self, play: &Play) -> Result<()> {
+        let size = self.window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return Ok(());
+        }
+        if size.width != self.config.width || size.height != self.config.height {
+            self.config.width = size.width;
+            self.config.height = size.height;
+            self.gfx.resize(size.into());
+            self.surface.configure(&self.gfx.device, &self.config);
+        }
+        let frame = match self.surface.get_current_texture() {
+            Ok(frame) => frame,
+            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                self.surface.configure(&self.gfx.device, &self.config);
+                return Ok(());
+            }
+            Err(wgpu::SurfaceError::Timeout) => return Ok(()),
+            Err(err) => return Err(err.into()),
+        };
+        let encoder = play.draw(
+            &mut self.gfx,
+            &frame.texture.create_view(&Default::default()),
+        );
+        self.gfx.queue.submit([encoder.finish()]);
+        self.window.pre_present_notify();
+        frame.present();
+        Ok(())
+    }
+}
+
+struct App {
+    play: Play,
+    screen: Option<Screen>,
+    pad: Option<Pad>,
+    last: Instant,
+    dragging: bool,
+    cursor: Option<Vec2>,
+    smoke: Option<usize>,
+    error: Option<anyhow::Error>,
+}
+impl App {
+    fn redraw(&mut self, events: &ActiveEventLoop) -> Result<()> {
+        let Some(screen) = &mut self.screen else {
+            return Ok(());
+        };
+        let now = Instant::now();
+        let dt = (now - self.last).as_secs_f32().min(0.08);
+        self.last = now;
+        if let Some(frame) = &mut self.smoke {
+            match *frame {
+                0 => {
+                    self.play.key(KeyCode::Digit1);
+                    self.play.keys.held.insert(KeyCode::KeyW);
+                }
+                8 => self.play.key(KeyCode::KeyC),
+                24 => {
+                    ensure!(
+                        self.play.game.travel > 1. && self.play.keys.cockpit,
+                        "Keine Bewegung im Cockpit"
+                    );
+                    self.play.keys.held.clear();
+                    self.play.key(KeyCode::KeyR);
+                }
+                28 => {
+                    ensure!(self.play.game.travel == 0., "Neustart fehlgeschlagen");
+                    println!("Probefahrt beendet");
+                    events.exit();
+                    return Ok(());
+                }
+                _ => {}
+            }
+            *frame += 1;
+            self.play.tick(0.05);
+        } else if screen.focused {
+            if let Some(pad) = &mut self.pad {
+                pad.update(
+                    &mut self.play.keys,
+                    &mut self.play.game,
+                    &self.play.route,
+                    dt,
+                );
+            }
+            self.play.tick(dt);
+        }
+        screen.render(&self.play)?;
+        if screen.focused || self.smoke.is_some() {
+            screen.window.request_redraw();
+        }
+        Ok(())
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, events: &ActiveEventLoop) {
+        match Screen::new(events, &self.play.route) {
+            Ok(screen) => {
+                screen.window.request_redraw();
+                self.screen = Some(screen);
+            }
+            Err(e) => {
+                self.error = Some(e);
+                events.exit();
+            }
+        }
+    }
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        self.screen = None;
+    }
+    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => events.exit(),
+            WindowEvent::Focused(f) => {
+                if !f {
+                    self.play.keys.held.clear();
+                    self.dragging = false;
+                    self.play.keys.look = Vec2::ZERO;
+                }
+                if let Some(screen) = &mut self.screen {
+                    screen.focused = f;
+                    screen.window.request_redraw();
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(key) = event.physical_key {
+                    self.play.keys.pad = false;
+                    if event.state.is_pressed() {
+                        if !event.repeat {
+                            if key == KeyCode::Escape && self.play.keys.paused {
+                                events.exit();
+                                return;
+                            }
+                            self.play.key(key);
+                        }
+                        self.play.keys.held.insert(key);
+                    } else {
+                        self.play.keys.held.remove(&key);
+                    }
+                }
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Left | MouseButton::Right,
+                state,
+                ..
+            } => {
+                self.dragging = state == ElementState::Pressed;
+                if !self.dragging {
+                    self.play.keys.look = Vec2::ZERO;
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let p = Vec2::new(position.x as f32, position.y as f32);
+                if let Some(prev) = self.cursor.replace(p)
+                    && self.dragging
+                {
+                    self.play.keys.turn((p - prev) * 0.004);
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(e) = self.redraw(events) {
+                    self.error = Some(e);
+                    events.exit();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [flag, mode, path] = args.as_slice()
+        && flag == "--capture"
+    {
+        let mut play = Play::new(mode == "kurve", true);
+        play.keys.cockpit = mode == "cockpit";
+        let city = world::city(&play.route);
+        let mut gfx = Renderer::new(&render::instance(), None, [1280, 720], &city)?;
+        let image = gfx.canvas();
+        let encoder = play.draw(&mut gfx, &image.create_view(&Default::default()));
+        return gfx.save(encoder, &image, path);
+    }
+    let smoke = args.iter().any(|a| a == "--smoke").then_some(0);
+    let play = Play::new(
+        args.iter().any(|a| a == "--kurve"),
+        !args.iter().any(|a| a == "--manuell"),
+    );
+    let sdl = sdl3::init()?;
+    let pad = Pad::open(&sdl)
+        .map_err(|e| eprintln!("Controller nicht verfügbar: {e}"))
+        .ok();
+    let mut app = App {
+        screen: None,
+        play,
+        pad,
+        last: Instant::now(),
+        dragging: false,
+        cursor: None,
+        smoke,
+        error: None,
+    };
+    EventLoop::new()?.run_app(&mut app)?;
+    if let Some(err) = app.error {
+        return Err(err);
+    }
     Ok(())
 }

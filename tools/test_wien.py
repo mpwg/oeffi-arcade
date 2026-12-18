@@ -56,6 +56,35 @@ class MapTest(unittest.TestCase):
             (Path(__file__).resolve().parents[1] / "assets/wien.json").read_text()
         )
 
+    def building_at(self, x, z):
+        return next(
+            b
+            for b in self.city["buildings"]
+            if Polygon(b["base"]).contains(Point(x, z))
+        )
+
+    def test_neubaugasse_36_and_38_keep_their_distinct_floor_counts(self):
+        # GEBAEUDEINFOOGD 011660 und 011661. Für 38 weicht der Bezug
+        # Z89516 am tatsächlichen Straßenbaukörper vom Adresscode ab.
+        for x, z, floors in [(11.37, 14.79, 6), (10.23, -11.87, 5)]:
+            house = self.building_at(x, z)
+            self.assertEqual(house.get("year"), 1912)
+            self.assertEqual(house.get("floors"), floors)
+            self.assertFalse(house.get("modern"))
+
+    def test_postwar_period_does_not_invent_an_exact_year(self):
+        # Westbahnstraße 1, drei Adresspunkte mit der Angabe „nach 1945“.
+        house = self.building_at(-20.74, -27.89)
+        self.assertTrue(house.get("modern"))
+        self.assertNotIn("year", house)
+        self.assertEqual(house.get("floors"), 6)
+
+    def test_kaunitzgasse_1_preserves_known_data_across_incomplete_addresses(self):
+        house = self.building_at(388.17, 436.42)
+        self.assertEqual(house.get("year"), 1983)
+        self.assertEqual(house.get("floors"), 7)
+        self.assertTrue(house.get("modern"))
+
     def test_split_courtyards_keep_simple_rings_after_rounding(self):
         for building in self.city["buildings"]:
             self.assertTrue(Polygon(building["base"]).is_valid, building["base"])

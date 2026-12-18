@@ -15,6 +15,7 @@ import numpy as np
 from shapely import (
     LineString,
     Point,
+    STRtree,
     constrained_delaunay_triangles,
     get_parts,
     set_precision,
@@ -212,8 +213,28 @@ def outlines(polygon):
         yield from outlines(part)
 
 
+def architecture(addresses):
+    """Nur eindeutige Angaben übernehmen, auch bei mehreren Adressen im Baukörper."""
+    years = {a["BAUJAHR"] for a in addresses if a["BAUJAHR"]}
+    floors = {a["GESCH_ANZ"] for a in addresses if a["GESCH_ANZ"]}
+    postwar = {"nach 1945", "1946-1976", "Nach 1976"}
+    eras = {
+        a["BAUJAHR"] > 1945 if a["BAUJAHR"] else a["L_BAUJ"] in postwar
+        for a in addresses
+        if a["BAUJAHR"] or a["L_BAUJ"] not in (None, "Keine Angabe")
+    }
+    return {
+        key: next(iter(values))
+        for key, values in (("year", years), ("floors", floors), ("modern", eras))
+        if len(values) == 1
+    }
+
+
 def buildings():
     roofs = roof_vertices()
+    addresses = list(layer("GEBAEUDEINFOOGD"))
+    points = STRtree([point for point, _ in addresses])
+    by_code = {record["ACD"]: record for _, record in addresses}
     result = []
     for geom, data in layer("FMZKBKMOGD"):
         if data["LAYER"] not in {"Gebäude", "Überbauung"} or not data["O_KOTE"]:
@@ -225,6 +246,12 @@ def buildings():
         for part in get_parts(geom):
             if part.area < 3:
                 continue
+            # Der Adresscode kann vom BEZUG abweichen. Punkte im tatsächlichen
+            # Baukörper sind eindeutiger als die Zuordnung zur ganzen Liegenschaft.
+            records = [addresses[i][1] for i in points.query(part, predicate="covers")]
+            if not records and data["BEZUG"] in by_code:
+                records = [by_code[data["BEZUG"]]]
+            details = architecture(records)
             outline = part.simplify(0.15)
             # Mehrere Baukörper können dieselbe Bezugsnummer besitzen.
             # Nur Stützpunkte an diesem Grundriss für den First berücksichtigen.
@@ -242,6 +269,7 @@ def buildings():
                         "base": pairs(ring),
                         "height": round(height, 2),
                         "roof": round(peak - eaves, 2),
+                        **details,
                     }
                 )
     return result

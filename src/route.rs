@@ -6,6 +6,12 @@ pub struct Building {
     pub base: Vec<Vec2>,
     pub height: f32,
     pub roof: f32,
+    #[serde(default)]
+    year: u16,
+    #[serde(default)]
+    floors: u8,
+    #[serde(default)]
+    modern: bool,
 }
 #[derive(Deserialize)]
 pub struct Route {
@@ -23,6 +29,19 @@ pub struct Route {
     pub gates: Vec<[Vec2; 2]>,
     #[serde(skip)]
     distances: Vec<f32>,
+}
+impl Building {
+    pub fn storeys(&self) -> u8 {
+        let n = if self.floors > 0 {
+            self.floors
+        } else {
+            (self.height / if self.modern_style() { 3.05 } else { 3.65 }).round() as u8
+        };
+        n.clamp(1, ((self.height / 2.5) as u8).max(1))
+    }
+    pub fn modern_style(&self) -> bool {
+        self.modern || self.year > 1945
+    }
 }
 impl Route {
     pub fn vienna() -> Self {
@@ -121,4 +140,19 @@ mod tests {
             }
         }
     }
+}
+
+#[test]
+fn period_and_surveyed_floor_count_drive_the_window_layout() {
+    let house: Building = serde_json::from_str(
+        r#"{"base":[[0,0],[6,0],[6,10]],"height":18.4,"roof":4,"year":1912,"floors":6}"#,
+    )
+    .unwrap();
+    assert_eq!(house.storeys(), 6);
+    assert!(!house.modern_style());
+    let annex: Building =
+        serde_json::from_str(r#"{"base":[],"height":3.8,"roof":0,"year":1980,"floors":6}"#)
+            .unwrap();
+    assert_eq!(annex.storeys(), 1);
+    assert!(annex.modern_style());
 }

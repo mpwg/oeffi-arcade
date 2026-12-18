@@ -318,9 +318,15 @@ fn surface(i:Pixel)->vec4f {
     }
     if mat==9u || mat==10u {
         let metal=mat==10u;
-        let gloss=glazing(reflection,p);
+        // Raue Klarlackschicht: weiche Umgebung statt des positionsabhängigen
+        // Fensterrasters. Die Sonne erscheint nur einmal im Glanzterm.
+        let horizon=smoothstep(-.22,.42,reflection.y);
+        let sky=mix(cam.sky.rgb*1.65,cam.sky.rgb*.86,smoothstep(.15,.95,reflection.y));
+        let ground=mix(cam.ground.rgb*.48,cam.ground.rgb,smoothstep(-.8,.12,reflection.y));
+        let gloss=mix(ground,sky,horizon);
         emit+=gloss*(.056+fresnel*.55)*select(1.,1.7,metal);
-        emit+=light_color*pow(spec,select(110.,210.,metal))*vis*2.2;
+        let exponent=select(64.,116.,metal);
+        emit+=light_color*pow(clamp(spec,0.,1.),exponent)*vis*1.28;
         light+=vec3f(.085,.085,.075);
     }
     // Materialfarben sind als sRGB kodiert. Alle Summen ab hier sind linear.

@@ -1462,6 +1462,58 @@ mod tests {
             "{halo:?}"
         );
     }
+    #[test]
+    fn paint_stays_stable_during_parallel_camera_motion() {
+        // Kamera und lackierte Flächen bewegen sich gemeinsam. Nur der Ort in
+        // der Welt ändert sich, nicht der Einfallswinkel der fernen Lichtquelle.
+        let mut bus = crate::Play::new(false, true).game.bus;
+        bus.heading = 0.;
+        bus.rear_heading = 0.;
+        let mut paint = Mesh::default();
+        let mut previous: Option<Vec<u8>> = None;
+        let mut jumps = 0;
+        let mut samples = 0;
+        let mut gfx = Renderer::create(
+            &instance(),
+            None,
+            [480, 270],
+            Some(Quality::Ultra),
+            false,
+            Details {
+                shadows: Some(Shadows::Off),
+                reflections: Some(Reflections::Off),
+                ..Default::default()
+            },
+            |_| Mesh::default(),
+        )
+        .unwrap();
+        let image = gfx.canvas();
+        let output = image.create_view(&Default::default());
+        for frame in 0..24 {
+            bus.pos = glam::vec2(frame as f32 * 0.1, 0.);
+            paint.vertices.clear();
+            crate::vehicle::draw(&mut paint, &bus, 0., false, false, 0.);
+            paint.vertices.retain(|v| matches!(v.color >> 24, 9 | 10));
+            assert!(paint.vertices.len() > 300);
+            let target = Vec3::new(bus.pos.x, 1.9, 14.);
+            let view = View {
+                eye: target + Vec3::new(2.2, 0.3, 4.2),
+                target,
+                fov: 50_f32.to_radians(),
+            };
+            let encoder = gfx.draw(&output, view, &paint, None);
+            let pixels = read_frame(&gfx, encoder, &image, "lack");
+            if let Some(last) = previous {
+                for (a, b) in pixels.chunks_exact(4).zip(last.chunks_exact(4)) {
+                    jumps += usize::from((0..3).any(|k| a[k].abs_diff(b[k]) > 1));
+                    samples += 1;
+                }
+            }
+            previous = Some(pixels);
+        }
+        println!("{jumps}/{samples} deutliche Helligkeitssprünge");
+        assert!(jumps * 1000 < samples);
+    }
     fn read_frame(
         renderer: &Renderer,
         enc: CommandEncoder,

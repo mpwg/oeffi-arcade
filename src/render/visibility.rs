@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use glam::{Mat4, Vec3};
-use oeffi_arcade::mesh::Mesh;
 #[cfg(any(test, target_os = "android"))]
 use oeffi_arcade::mesh::Vertex;
+use oeffi_arcade::mesh::{Frustum, Mesh};
 use std::{collections::BTreeMap, ops::Range};
 
 pub(super) struct Block {
@@ -11,19 +11,11 @@ pub(super) struct Block {
     radius: Vec3,
 }
 
-/// Die sechs Ebenen gelten für den ganzen Durchgang. Vulkan verwendet
-/// für die Tiefe das Intervall [0, w].
 pub(super) fn visible_ranges(blocks: &[Block], vp: Mat4) -> impl Iterator<Item = Range<u32>> {
-    let [x, y, z, w] = [0, 1, 2, 3].map(|i| vp.row(i));
-    let planes =
-        [w + x, w - x, w + y, w - y, z, w - z].map(|plane| (plane, plane.truncate().abs()));
+    let frustum = Frustum::new(vp);
     let mut visible = blocks
         .iter()
-        .filter(move |b| {
-            planes
-                .iter()
-                .all(|(plane, normal)| plane.dot(b.center.extend(1.)) + normal.dot(b.radius) >= 0.)
-        })
+        .filter(move |b| frustum.intersects(b.center, b.radius))
         .peekable();
 
     // Nach dem Aussortieren nur lückenlos aufeinanderfolgende Blöcke bündeln.

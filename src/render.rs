@@ -40,6 +40,37 @@ pub struct View {
     pub fov: f32,
 }
 
+impl View {
+    fn projection(&self, aspect: f32, distance: u32) -> (Vec3, Mat4) {
+        let axis = (self.target - self.eye).normalize();
+        let relative =
+            glam::camera::rh::proj::directx::perspective(self.fov, aspect, 0.12, distance as f32)
+                * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, axis, Vec3::Y);
+        (axis, relative)
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn tablet_view(
+        &self,
+        size: [u32; 2],
+        effects: Effects,
+    ) -> Option<oeffi_arcade::mesh::MeshView> {
+        use oeffi_arcade::mesh::{Frustum, MeshView};
+        // Verdeckte Objekte können in Schattenkarten und Spiegelungen sichtbar sein.
+        if effects.shadow != 0 || effects.mirror != 0 {
+            return None;
+        }
+        let [w, h] = size.map(|n| n as f32);
+        let (_, relative) = self.projection(w / h, effects.distance);
+        Some(MeshView {
+            frustum: Frustum::new(relative * Mat4::from_translation(-self.eye)),
+            eye: self.eye,
+            // Die in den Assets hinterlegte Nahdistanz auf dem Tablet zu 40 % nutzen.
+            lod_scale: 2.5,
+        })
+    }
+}
+
 struct Batch {
     vertices: Buffer,
     count: u32,
@@ -477,6 +508,15 @@ impl Renderer {
         self.targets.internal
     }
 
+    #[cfg(target_os = "android")]
+    pub fn actor_view(&self, view: &View) -> Option<oeffi_arcade::mesh::MeshView> {
+        if self.quality == Quality::Tablet {
+            view.tablet_view(self.internal_size(), self.effects)
+        } else {
+            None
+        }
+    }
+
     pub fn apply_graphics(
         &mut self,
         route: &Route,
@@ -665,13 +705,7 @@ impl Renderer {
         self.frame = self.frame.wrapping_add(1);
         // Für Details im Millimeterbereich (Linienanzeige und Halteschild)
         // erst relativ zum Auge rechnen, auch kilometerweit vom Kartenursprung.
-        let axis = (view.target - view.eye).normalize();
-        let relative = glam::camera::rh::proj::directx::perspective(
-            view.fov,
-            w / h,
-            0.12,
-            self.effects.distance as f32,
-        ) * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, axis, Vec3::Y);
+        let (axis, relative) = view.projection(w / h, self.effects.distance);
         // Die Sichtprüfung der Stadtblöcke arbeitet weiter in Weltkoordinaten.
         let vp = relative * Mat4::from_translation(-view.eye);
         let (last, reset) = match self.previous {
@@ -900,6 +934,32 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tablet_culls_only_when_the_main_view_is_sufficient() {
+        let view = View {
+            eye: Vec3::ZERO,
+            target: Vec3::NEG_Z,
+            fov: 1.,
+        };
+        let mut fx = Details {
+            shadows: Some(Shadows::Off),
+            ..Details::default()
+        }
+        .resolve(Quality::Tablet);
+        let camera = view.tablet_view([864, 540], fx).unwrap();
+        assert!(camera.frustum.intersects(Vec3::NEG_Z * 390., Vec3::ONE));
+        assert!(!camera.frustum.intersects(Vec3::NEG_Z * 410., Vec3::ONE));
+        fx.distance = 240;
+        let camera = view.tablet_view([864, 540], fx).unwrap();
+        assert!(!camera.frustum.intersects(Vec3::NEG_Z * 260., Vec3::ONE));
+        fx.shadow = 768;
+        assert!(view.tablet_view([864, 540], fx).is_none());
+        fx.shadow = 0;
+        fx.mirror = 2;
+        assert!(view.tablet_view([864, 540], fx).is_none());
+    }
+
     #[test]
     fn distant_signs_fade_to_the_sky_before_the_far_plane() {
         let mut scene = Mesh::default();

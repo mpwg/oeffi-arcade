@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Hierarchische Modellteile mit datengesteuerten Gelenkbewegungen.
-use crate::{mesh::Mesh, model::Model};
-use glam::{Mat4, Vec3};
+use crate::{
+    mesh::{Mesh, MeshView},
+    model::Model,
+};
+use glam::{Mat3, Mat4, Vec3};
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Default)]
@@ -99,17 +102,53 @@ impl Animation {
     }
 }
 
+/// Die Grenzen einmal beim Laden aus dem jeweiligen Modell bestimmen.
+#[derive(Deserialize)]
+#[serde(from = "Model")]
+struct Geometry {
+    model: Model,
+    center: Vec3,
+    radius: Vec3,
+}
+
+impl From<Model> for Geometry {
+    fn from(model: Model) -> Self {
+        let mut min = Vec3::splat(f32::INFINITY);
+        let mut max = -min;
+        for vertex in &model.vertices {
+            let p = Vec3::from(vertex.position);
+            min = min.min(p);
+            max = max.max(p);
+        }
+        Self {
+            model,
+            center: (min + max) * 0.5,
+            radius: (max - min) * 0.5,
+        }
+    }
+}
+
+impl Geometry {
+    fn visible(&self, view: &MeshView, transform: Mat4) -> bool {
+        // Nach Drehung und Skalierung jede Achse mit ihrem Betrag einrechnen.
+        // Zwei Zentimeter Reserve für Rundung bei großen Weltkoordinaten.
+        let center = transform.transform_point3(self.center);
+        let radius = Mat3::from_mat4(transform).abs() * self.radius + Vec3::splat(0.02);
+        view.frustum.intersects(center, radius)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Detail {
     at: f32,
-    mesh: Model,
+    mesh: Geometry,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Part {
-    mesh: Option<Model>,
+    mesh: Option<Geometry>,
     distant: Option<Detail>,
     #[serde(default)]
     driving: bool,
@@ -176,8 +215,14 @@ impl Part {
             Some(part) if motion.range > part.at => Some(&part.mesh),
             _ => self.mesh.as_ref(),
         };
-        if let Some(model) = visible {
-            model.place_tinted(mesh, transform, |color| {
+        // Bewegliche Kinder haben eigene Grenzen und können ins Bild ragen.
+        if let Some(geometry) = visible
+            && mesh
+                .view
+                .as_ref()
+                .is_none_or(|v| geometry.visible(v, transform))
+        {
+            geometry.model.place_tinted(mesh, transform, |color| {
                 tints
                     .iter()
                     .find(|pair| pair[0] == color)
@@ -195,7 +240,10 @@ impl Rig {
         self.styles.len()
     }
 
-    pub(super) fn draw(&self, mesh: &mut Mesh, transform: Mat4, id: usize, motion: Motion) {
+    pub(super) fn draw(&self, mesh: &mut Mesh, transform: Mat4, id: usize, mut motion: Motion) {
+        if let Some(view) = &mesh.view {
+            motion.range = view.eye.distance(transform.w_axis.truncate()) * view.lod_scale;
+        }
         let id = id % self.styles.len().max(1);
         let style = self.styles.get(id);
         let tints = style.map_or(&[][..], |s| s.tints.as_slice());

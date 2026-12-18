@@ -169,6 +169,11 @@ impl Play {
             self.brake,
             self.game.wheel_travel,
         );
+        let view = self.viewpoint();
+        #[cfg(target_os = "android")]
+        {
+            objects.view = gfx.actor_view(&view);
+        }
         self.stories.draw(
             &mut objects,
             &self.route,
@@ -178,7 +183,7 @@ impl Play {
         );
         let zone = self.game.zone(&self.route);
         let marking = (!self.game.finished).then(|| (zone, zone.in_position(&self.game.bus)));
-        let mut encoder = gfx.draw(output, self.viewpoint(), &objects, marking);
+        let mut encoder = gfx.draw(output, view, &objects, marking);
         gfx.frame_mesh = objects;
         gfx.hud.draw(
             &gfx.device,

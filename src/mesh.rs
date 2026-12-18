@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Geometrie in Metern. X zeigt nach Osten, Y nach oben und Z nach Süden.
 use bytemuck::{Pod, Zeroable};
-use glam::{Vec2, Vec3};
+use glam::{Mat4, Vec2, Vec3, Vec4};
 
 pub const LIT: u32 = 1 << 24;
 pub const ASPHALT: u32 = 2 << 24;
@@ -21,6 +21,31 @@ pub struct Vertex {
 #[derive(Default)]
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
+    /// Nur bei Geometrie, die ausschließlich die Hauptkamera benötigt.
+    pub view: Option<MeshView>,
+}
+
+pub struct MeshView {
+    pub frustum: Frustum,
+    pub eye: Vec3,
+    pub lod_scale: f32,
+}
+
+/// Die sechs Ebenen gelten für einen ganzen Durchgang. Vulkan und Metal
+/// verwenden für die Tiefe das Intervall [0, w].
+pub struct Frustum([(Vec4, Vec3); 6]);
+
+impl Frustum {
+    pub fn new(vp: Mat4) -> Self {
+        let [x, y, z, w] = [0, 1, 2, 3].map(|i| vp.row(i));
+        Self([w + x, w - x, w + y, w - y, z, w - z].map(|p| (p, p.truncate().abs())))
+    }
+
+    pub fn intersects(&self, center: Vec3, radius: Vec3) -> bool {
+        self.0
+            .iter()
+            .all(|(plane, normal)| plane.dot(center.extend(1.)) + normal.dot(radius) >= 0.)
+    }
 }
 
 pub fn xyz(p: Vec2, y: f32) -> Vec3 {

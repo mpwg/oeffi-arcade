@@ -265,7 +265,72 @@ impl Traffic {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use glam::Vec3;
+    use crate::mesh::{Frustum, MeshView};
+    use glam::{Mat4, Vec3};
+
+    #[test]
+    fn camera_skips_hidden_cars_and_selects_detail_from_the_eye() {
+        let car = Car {
+            center: Vec2::new(0., -10.),
+            forward: Vec2::NEG_Y,
+            variant: 1,
+            travel: None,
+        };
+        let mut mesh = Mesh::default();
+        car.draw(&mut mesh, car.center);
+        let full = std::mem::take(&mut mesh.vertices);
+        let camera = |z| {
+            let eye = Vec3::new(0., 1., z);
+            let vp = glam::camera::rh::proj::directx::perspective(1., 1.6, 0.12, 400.)
+                * Mat4::from_translation(-eye);
+            Some(MeshView {
+                eye,
+                frustum: Frustum::new(vp),
+                lod_scale: 2.5,
+            })
+        };
+        mesh.view = camera(-25.);
+        car.draw(&mut mesh, car.center);
+        assert!(mesh.vertices.is_empty());
+        mesh.view = camera(0.);
+        car.draw(&mut mesh, car.center);
+        assert_eq!(
+            bytemuck::cast_slice::<_, u8>(&mesh.vertices),
+            bytemuck::cast_slice::<_, u8>(&full)
+        );
+        mesh.vertices.clear();
+        mesh.view = camera(25.);
+        car.draw(&mut mesh, car.center);
+        assert!(!mesh.vertices.is_empty() && mesh.vertices.len() < full.len());
+    }
+
+    #[test]
+    fn a_rotated_car_at_the_screen_edge_keeps_every_visible_vertex() {
+        let vp = glam::camera::rh::proj::directx::perspective(1., 1.6, 0.12, 400.);
+        let car = Car {
+            center: Vec2::new(9., -10.),
+            forward: Vec2::new(0.8, 0.6),
+            variant: 1,
+            travel: Some(3.),
+        };
+        let mut mesh = Mesh::default();
+        car.draw(&mut mesh, Vec2::ZERO);
+        let full = std::mem::take(&mut mesh.vertices);
+        mesh.view = Some(MeshView {
+            eye: Vec3::ZERO,
+            frustum: Frustum::new(vp),
+            lod_scale: 2.5,
+        });
+        car.draw(&mut mesh, Vec2::ZERO);
+        let inside = |v: &&crate::mesh::Vertex| {
+            let p = vp.project_point3(Vec3::from(v.position));
+            p.x.abs() <= 1. && p.y.abs() <= 1. && (0.0..=1.).contains(&p.z)
+        };
+        let expected = full.iter().filter(inside).count();
+        assert!(expected > 0 && expected < full.len());
+        assert_eq!(mesh.vertices.iter().filter(inside).count(), expected);
+    }
+
     #[test]
     fn distant_cars_keep_position_and_outline_with_fewer_triangles() {
         let car = Car {

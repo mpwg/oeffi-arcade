@@ -261,6 +261,17 @@ fn surface(i:Pixel)->vec4f {
             c=mix(c,other.rgb*cam.asphalt.rgb,smoothstep(.19,.81,noise(p.xz*.19)));
         }
         c*=.93+.15*aggregate-.14*film;
+        if cam.approaching.w>0. && d<72. {
+            // Entlang der Fahrbahn statt relativ zum Bildschirm. In der Ferne
+            // verschwinden feine Reparaturnähte vor den breiten Rollspuren.
+            let wear=cam.approaching.w*(1.-smoothstep(34.,72.,d));
+            let track=abs(abs(i.uv.y+.18*(noise(p.xz*.19)-.5))-.92);
+            let rubber=(1.-smoothstep(.06,.32,track))*(.4+aggregate)*smoothstep(.19,.62,wetness);
+            let repair=noise(p.xz*vec2f(.65,.39))+.042*(aggregate-.5);
+            let repair_area=smoothstep(.70,.74,repair);
+            let seam=(1.-smoothstep(.003,.019,abs(repair-.72)))*(1.-smoothstep(9.,25.,d));
+            c*=1.-wear*(.19*rubber+.18*repair_area+.32*seam);
+        }
         emit+=light_color*vis*pow(spec,mix(86.,16.,roughness))*(.12-.094*roughness);
         if cam.options.x>.5 {
             let screen_uv=i.clip.xy/cam.screen.xy;
@@ -328,6 +339,14 @@ fn surface(i:Pixel)->vec4f {
         let exponent=select(64.,116.,metal);
         emit+=light_color*pow(clamp(spec,0.,1.),exponent)*vis*1.28;
         light+=vec3f(.085,.085,.075);
+    }
+    if cam.boarding.w>0. && d<55. && (pavement || wall || (mat==0u && p.y<.85)) {
+        let grime=cam.boarding.w*(1.-smoothstep(27.,55.,d));
+        let stain=noise(p.xz*.82)*.65+noise(p.xz*4.9)*.35;
+        let runoff=noise(p.xz*8.+p.y*.18);
+        let splash=1.-smoothstep(.08,.38+stain*.91,p.y);
+        let dirt=smoothstep(.46,.79,stain+.14*(runoff-.5))*splash;
+        c*=1.-grime*(dirt*vec3f(.28,.31,.36)+.11*splash*runoff);
     }
     // Materialfarben sind als sRGB kodiert. Alle Summen ab hier sind linear.
     var lit=c*c*light+emit;

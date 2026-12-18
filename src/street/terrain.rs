@@ -122,8 +122,15 @@ pub fn terrain(mesh: &mut Mesh, route: &Route) {
     let scene = scene();
     let models = &scene.models;
     models.paving.place(mesh, Mat4::IDENTITY);
+    #[cfg(target_os = "macos")]
+    let road_start = mesh.vertices.len();
     for tri in &route.road {
         paint(mesh, tri, &models.surfaces, models.asphalt);
+    }
+    #[cfg(target_os = "macos")]
+    for v in &mut mesh.vertices[road_start..] {
+        let (s, lateral) = route.project(Vec2::new(v.position[0], v.position[2]));
+        v.uv = [s, lateral];
     }
     for &[a, b] in &route.curbs {
         let segment = b - a;

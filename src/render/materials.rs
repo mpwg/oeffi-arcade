@@ -288,6 +288,7 @@ impl Renderer {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LightingVariant {
+    wear: Vec2,
     direct: Vec3,
     ground: Vec3,
     sky: Vec3,
@@ -365,8 +366,8 @@ impl Light {
             self.asphalt.extend(wet.x),
             self.granite.extend(wet.y),
             self.paving.extend(self.relief.z),
-            self.approaching.extend(0.),
-            self.boarding.extend(0.),
+            self.approaching.extend(v.map_or(0., |v| v.wear.x)),
+            self.boarding.extend(v.map_or(0., |v| v.wear.y)),
             v.map_or(self.reflections, |v| v.reflections).extend(0.),
         ]
         .map(|v| v.to_array())

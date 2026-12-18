@@ -24,3 +24,7 @@ Für `wege.json` und `alltag.json` gelten die [Quellen und Lizenzen der Spielkar
 - Der Weg in `begegnungen.json` ist für die Eröffnungsszene frei gewählt. Er verläuft auf dem Gehsteig zwischen Fahrbahn und Bauzaun. Für den Ortsbezug gelten dieselben Quellen und Lizenzen wie für `wege.json`.
 
 Die Positionen sind in Metern im lokalen Koordinatensystem angegeben. Die räumlichen Prüfungen in `tools/test_leben.py` vergleichen die Wege mit Straßenflächen und Gebäudeumrissen der Vollkarte.
+
+## Nahdetails im Profil Ultra
+
+Die Mitwirkenden an Öffi Arcade haben `auto/{limousine,kompakt,kombi,shuttle}-nah.mesh` und `auto/rad-0-nah.mesh` bis `auto/rad-3-nah.mesh` passend zu ihren Fahrzeugen selbst modelliert. `fahrzeuge.json` ergänzt die bestehenden Varianten um klarlackierte Karosserien, Leuchten, Kühlergitter, Zierleisten, Türgriffe, Dachaufbauten und mitrotierende Speichen. Alle Ergänzungen stehen unter AGPL-3.0-or-later.

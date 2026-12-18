@@ -356,4 +356,25 @@ mod tests {
         assert!(near > far * 3, "Fahrzeuge in der Ferne sind zu detailliert");
         assert!(a.distance(x) < 0.15 && b.distance(y) < 0.15);
     }
+    #[test]
+    fn extra_car_parts_only_appear_in_close_views() {
+        for variant in [0, 1, 2, 5] {
+            let car = Car {
+                center: Vec2::ZERO,
+                forward: Vec2::NEG_Y,
+                variant,
+                travel: Some(1.),
+            };
+            let count = |eye| {
+                let mut m = Mesh {
+                    detail_eye: eye,
+                    ..Default::default()
+                };
+                car.draw(&mut m, Vec2::ZERO);
+                m.vertices.len()
+            };
+            assert!(count(Some(Vec3::ZERO)) > count(None));
+            assert_eq!(count(Some(Vec3::Z * 38.)), count(None));
+        }
+    }
 }

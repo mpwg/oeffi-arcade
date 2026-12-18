@@ -2,6 +2,8 @@
   "parts": [
     {
       "mesh": "leben/auto/limousine.mesh",
+      "finish": [6123642, 9],
+      "fine": {"at": 34, "mesh": "leben/auto/limousine-nah.mesh"},
       "variants": [
         0,
         3,
@@ -10,6 +12,8 @@
     },
     {
       "mesh": "leben/auto/kompakt.mesh",
+      "finish": [6123642, 9],
+      "fine": {"at": 34, "mesh": "leben/auto/kompakt-nah.mesh"},
       "variants": [
         1,
         4,
@@ -18,6 +22,8 @@
     },
     {
       "mesh": "leben/auto/kombi.mesh",
+      "finish": [6123642, 9],
+      "fine": {"at": 34, "mesh": "leben/auto/kombi-nah.mesh"},
       "variants": [
         5,
         6
@@ -25,6 +31,8 @@
     },
     {
       "mesh": "leben/auto/shuttle.mesh",
+      "finish": [6123642, 9],
+      "fine": {"at": 34, "mesh": "leben/auto/shuttle-nah.mesh"},
       "variants": [
         2,
         8
@@ -36,6 +44,7 @@
     },
     {
       "mesh": "leben/auto/rad-0.mesh",
+      "fine": {"at": 21, "mesh": "leben/auto/rad-0-nah.mesh"},
       "animation": {
         "source": "roll",
         "pivot": [
@@ -54,6 +63,7 @@
     },
     {
       "mesh": "leben/auto/rad-1.mesh",
+      "fine": {"at": 21, "mesh": "leben/auto/rad-1-nah.mesh"},
       "animation": {
         "source": "roll",
         "pivot": [
@@ -72,6 +82,7 @@
     },
     {
       "mesh": "leben/auto/rad-2.mesh",
+      "fine": {"at": 21, "mesh": "leben/auto/rad-2-nah.mesh"},
       "animation": {
         "source": "roll",
         "pivot": [
@@ -90,6 +101,7 @@
     },
     {
       "mesh": "leben/auto/rad-3.mesh",
+      "fine": {"at": 21, "mesh": "leben/auto/rad-3-nah.mesh"},
       "animation": {
         "source": "roll",
         "pivot": [

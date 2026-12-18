@@ -179,6 +179,7 @@ impl Play {
             },
         );
         let view = self.viewpoint();
+        objects.detail_eye = gfx.effects.models.then_some(view.eye);
         if gfx.effects.particles {
             gfx.particles(&mut objects, view.eye, &self.game.bus, self.time);
         }

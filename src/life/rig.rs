@@ -149,6 +149,8 @@ struct Detail {
 #[serde(deny_unknown_fields)]
 struct Part {
     mesh: Option<Geometry>,
+    fine: Option<Detail>,
+    finish: Option<(u32, u8)>,
     distant: Option<Detail>,
     #[serde(default)]
     driving: bool,
@@ -222,7 +224,26 @@ impl Part {
                 .as_ref()
                 .is_none_or(|v| geometry.visible(v, transform))
         {
+            let finish = self.finish.filter(|_| mesh.detail_eye.is_some());
             geometry.model.place_tinted(mesh, transform, |color| {
+                let rgb = tints
+                    .iter()
+                    .find(|pair| pair[0] == color)
+                    .map_or(color, |pair| pair[1]);
+                if let Some((part, material)) = finish
+                    && part == color
+                {
+                    (rgb & 0xffffff) | (u32::from(material) << 24)
+                } else {
+                    rgb
+                }
+            });
+        }
+        if let Some(extra) = &self.fine
+            && let Some(eye) = mesh.detail_eye
+            && eye.distance_squared(transform.w_axis.truncate()) < extra.at * extra.at
+        {
+            extra.mesh.model.place_tinted(mesh, transform, |color| {
                 tints
                     .iter()
                     .find(|pair| pair[0] == color)

@@ -25,6 +25,7 @@ pub struct Mesh {
     pub lod_pairs: Vec<(std::ops::Range<usize>, std::ops::Range<usize>)>,
     /// Nur bei Geometrie, die ausschließlich die Hauptkamera benötigt.
     pub view: Option<MeshView>,
+    pub detail_eye: Option<Vec3>,
 }
 
 pub struct MeshView {

@@ -9,6 +9,12 @@ use std::io::Cursor;
 use zune_jpeg::{JpegDecoder, zune_core::bytestream::ZCursor};
 
 const SIZE: usize = 1024;
+// Android beginnt mit der ersten gefilterten Mip-Stufe des Originalatlas.
+const UPLOAD_SIZE: usize = if cfg!(target_os = "android") {
+    SIZE / 2
+} else {
+    SIZE
+};
 const COLOR_LAYERS: usize = 9;
 const SURFACE_LAYERS: usize = 3;
 const LAYERS: usize = COLOR_LAYERS + SURFACE_LAYERS;
@@ -108,9 +114,11 @@ fn png_layer(path: &str) -> Result<Vec<Pixel>> {
     Ok(buf)
 }
 
-fn mipmaps(mut pixels: Vec<Pixel>, output: &mut Vec<Pixel>) {
+fn mipmaps(mut pixels: Vec<Pixel>, output: &mut Vec<Pixel>, size: usize) {
     let mut width = SIZE;
-    output.extend_from_slice(&pixels);
+    if size == SIZE {
+        output.extend_from_slice(&pixels);
+    }
     while width > 1 {
         for j in 0..width / 2 {
             for i in 0..width / 2 {
@@ -153,10 +161,10 @@ fn relief(layer: &Layer) -> Result<Vec<Pixel>> {
     }
 }
 
-fn load() -> Result<Vec<Pixel>> {
+fn load(size: usize) -> Result<Vec<Pixel>> {
     let layers: [Layer; COLOR_LAYERS] = assets::load_json("material/atlas.json")?;
     let mut last: Option<(String, Photo)> = None;
-    let mut atlas = Vec::with_capacity(SIZE * SIZE * LAYERS * 4 / 3);
+    let mut atlas = Vec::with_capacity(size * size * LAYERS * 4 / 3);
     for (index, layer) in layers.iter().enumerate() {
         ensure!(
             index < SURFACE_LAYERS || (layer.normal.is_none() && layer.arm.is_none()),
@@ -176,11 +184,11 @@ fn load() -> Result<Vec<Pixel>> {
             last.as_ref().unwrap().1.tile(layer)
         }
         .with_context(|| format!("Textur „{path}“"))?;
-        mipmaps(pixels, &mut atlas);
+        mipmaps(pixels, &mut atlas, size);
     }
     drop(last);
     for layer in &layers[..SURFACE_LAYERS] {
-        mipmaps(relief(layer)?, &mut atlas);
+        mipmaps(relief(layer)?, &mut atlas, size);
     }
     Ok(atlas)
 }
@@ -189,15 +197,15 @@ fn load() -> Result<Vec<Pixel>> {
 fn cached_atlas() -> Result<&'static [Pixel]> {
     use std::sync::OnceLock;
     static DATA: OnceLock<Result<Vec<Pixel>, String>> = OnceLock::new();
-    DATA.get_or_init(|| load().map_err(|e| format!("{e:#}")))
+    DATA.get_or_init(|| load(UPLOAD_SIZE).map_err(|e| format!("{e:#}")))
         .as_deref()
         .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
-    // Nach dem Upload auf Android die 64 MiB große CPU-Kopie freigeben.
+    // Nach dem Upload auf Android die CPU-Kopie freigeben.
     #[cfg(target_os = "android")]
-    let data = &load()?;
+    let data = &load(UPLOAD_SIZE)?;
     #[cfg(not(target_os = "android"))]
     let data = cached_atlas()?;
     let texture = device.create_texture_with_data(
@@ -205,11 +213,11 @@ pub(super) fn upload(device: &Device, queue: &Queue) -> Result<TextureView> {
         &TextureDescriptor {
             label: Some("Wiener Oberflächen"),
             size: Extent3d {
-                width: SIZE as u32,
-                height: SIZE as u32,
+                width: UPLOAD_SIZE as u32,
+                height: UPLOAD_SIZE as u32,
                 depth_or_array_layers: LAYERS as u32,
             },
-            mip_level_count: SIZE.ilog2() + 1,
+            mip_level_count: UPLOAD_SIZE.ilog2() + 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: TextureFormat::Rgba8Unorm,
@@ -278,7 +286,15 @@ mod tests {
 
     #[test]
     fn relief_retains_linear_normals_occlusion_and_roughness_through_mips() {
-        let atlas = load().unwrap();
+        let atlas = load(SIZE).unwrap();
+        let mobile = load(SIZE / 2).unwrap();
+        assert_eq!(mobile.len(), LAYERS * (SIZE * SIZE - 1) / 3);
+        for (full, small) in atlas
+            .chunks_exact(atlas.len() / LAYERS)
+            .zip(mobile.chunks_exact(mobile.len() / LAYERS))
+        {
+            assert_eq!(&full[SIZE * SIZE..], small);
+        }
         let stride = (SIZE * SIZE * 4 - 1) / 3;
         let surfaces: Vec<serde_json::Value> = assets::load_json("material/atlas.json").unwrap();
         for (i, layer) in surfaces.iter().take(3).enumerate() {

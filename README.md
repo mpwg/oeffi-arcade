@@ -202,6 +202,8 @@ cargo run --release --locked -- --kurve
 cargo run --release --locked -- --manuell
 ```
 
+In VS Code findest du diese drei Startvarianten unter **Terminal → Task ausführen**. Suche dort nach **Öffi Arcade**.
+
 Die Optionen für Kurvenprobe und manuelle Türen lassen sich kombinieren. Zum Spielen außerhalb des Projektordners kopierst du den Standardbuild mit dem vollständigen Paket, dem zugehörigen Quelltext und den Lizenzangaben in einen gemeinsamen Ordner.
 
 ```sh

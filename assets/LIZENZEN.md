@@ -1,6 +1,6 @@
 # Lizenzen für Öffi Arcade
 
-Die Mitwirkenden an Öffi Arcade stellen den eigenen Spielcode, die Tests, Shader, Importwerkzeuge und das eigene Gestaltungsmaterial unter die [GNU GPL Version 3 oder höher](../LICENSE) (`GPL-3.0-or-later)). Die Herkunft der Dateien bestimmt, welche weiteren Bedingungen für das Spielpaket gelten. Diese Hinweise und die verlinkten lokalen Quellennachweise gehören zum Paket.
+Die Mitwirkenden an Öffi Arcade stellen den eigenen Spielcode, die Tests, Shader, Importwerkzeuge und das eigene Gestaltungsmaterial unter die [GNU GPL Version 3 oder höher](../LICENSE) (`GPL-3.0-or-later`). Die Herkunft der Dateien bestimmt, welche weiteren Bedingungen für das Spielpaket gelten. Diese Hinweise und die verlinkten lokalen Quellennachweise gehören zum Paket.
 
 | Dateien unter `assets/` | Herkunft, Änderungen und Einsatz | Lizenz |
 | --- | --- | --- |
@@ -14,6 +14,19 @@ Die Mitwirkenden an Öffi Arcade stellen den eigenen Spielcode, die Tests, Shade
 | Route und Halte in `13a.json`, `wien.json`, `linie.json` und daraus abgeleitete Streckendaten | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright). [Relation, Bearbeitung und weitere Daten](QUELLEN.md). Die bearbeiteten Datenbanken liegen mit dem Importwerkzeug im Repository vor. | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 
 Die NVIDIA-Bibliothek und das DLSS-SDK sind keine Bestandteile dieses Pakets. Für sie gelten die [Bedingungen von NVIDIA](https://github.com/NVIDIA/DLSS/blob/v310.4.0/LICENSE.txt). Der Standardbuild benötigt beide nicht.
+
+## Eingebettete Schriften der Bedienoberfläche
+
+Über egui gelangen die vier Schriftdateien aus [epaint_default_fonts 0.33.3](https://docs.rs/epaint_default_fonts/0.33.3/src/epaint_default_fonts/lib.rs.html) unverändert in die ausführbare Datei. Die Urheberangaben stammen aus den Schriftdateien und den Lizenztexten des Pakets. Die vier Texte unter `lizenzen/` sind unveränderte Kopien und gehören bei der Weitergabe zum Spielpaket.
+
+| Schriftdatei | Urheber und Verwendung | Mitgelieferte Lizenz |
+| --- | --- | --- |
+| [Ubuntu-Light.ttf](https://design.ubuntu.com/font) | Copyright 2011 Canonical Ltd. Gestaltung von Dalton Maag Ltd. Proportionale Schrift für Fahranzeigen und Menüs | [Ubuntu Font Licence 1.0](lizenzen/UFL.txt) |
+| [Hack-Regular.ttf](https://github.com/source-foundry/Hack) | Copyright 2018 Source Foundry Authors und Copyright 2003 Bitstream, Inc. Enthält gemeinfreie Beiträge aus DejaVu. Standard für Text mit fester Zeichenbreite in egui | [MIT und Bitstream Vera License](lizenzen/Hack-Regular.txt) |
+| [NotoEmoji-Regular.ttf](https://fonts.google.com/noto/specimen/Noto+Emoji) | Copyright 2013 Google Inc. All Rights Reserved. Gestaltung durch das Monotype Design Team. Ersatzschrift für fehlende Emoji-Zeichen | [SIL Open Font License 1.1](lizenzen/OFL.txt) |
+| [emoji-icon-font.ttf](https://github.com/jslegers/emoji-icon-font) | Copyright (c) 2014 John Slegers. Weitere Ersatzschrift für Symbole | [MIT](lizenzen/emoji-icon-font-mit-license.txt) |
+
+Die Beschriftung der 3D-Modelle verwendet eigene Zeichen aus `haus/schrift.json` und den Busmodellen.
 
 ## Texturen und Vorlagen
 

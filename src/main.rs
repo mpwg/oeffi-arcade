@@ -3,7 +3,9 @@ mod architecture;
 mod benchmark;
 mod controls;
 mod hud;
+mod menu;
 mod render;
+mod settings;
 mod world;
 
 use anyhow::{Result, ensure};
@@ -16,10 +18,11 @@ use oeffi_arcade::{
     vehicle,
 };
 use render::{FrameBudget, Gpu, Quality, Renderer, View};
+use settings::{Scale, Settings};
 use std::{sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
-    event::{ElementState, MouseButton, WindowEvent},
+    event::{MouseButton, TouchPhase, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
     window::{Window, WindowId},
@@ -30,6 +33,7 @@ struct Play {
     game: Game,
     traffic: oeffi_arcade::life::Traffic,
     keys: Controls,
+    menu: menu::Menu,
     time: f32,
     brake: bool,
     throttle: f32,
@@ -44,6 +48,7 @@ impl Play {
             game,
             traffic: Default::default(),
             keys: Controls::default(),
+            menu: menu::Menu::default(),
             time: 0.,
             brake: false,
             throttle: 0.,
@@ -70,6 +75,9 @@ impl Play {
         self.game.step(&self.route, dt, input, &traffic);
     }
     fn key(&mut self, key: KeyCode) {
+        if self.menu_key(key) {
+            return;
+        }
         self.keys.press(key, &mut self.game, &self.route);
         if matches!(
             key,
@@ -143,6 +151,7 @@ impl Play {
 struct Screen {
     window: Arc<Window>,
     budget: FrameBudget,
+    applied: Settings,
     surface: wgpu::Surface<'static>,
     gfx: Renderer,
     config: wgpu::SurfaceConfiguration,
@@ -157,21 +166,29 @@ impl Screen {
         )
     }
 
-    fn new(events: &ActiveEventLoop, route: &Route, options: Options) -> Result<Self> {
+    fn new(events: &ActiveEventLoop, play: &mut Play) -> Result<Self> {
         let attrs = Window::default_attributes()
             .with_title("Öffi Arcade   ·   13A   Wien")
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         let window = Arc::new(events.create_window(attrs)?);
-        let instance = Gpu::new(options.dlss);
+        // Vulkan-Erweiterungen müssen beim Erstellen des Geräts feststehen.
+        // Die eigentliche Rekonstruktion bleibt bis zur Auswahl ausgeschaltet.
+        let instance = Gpu::new(true);
         let surface = instance.instance.create_surface(Arc::clone(&window))?;
         let size = window.inner_size();
-        let gfx = Renderer::for_route(
+        let options = &mut play.menu.settings;
+        let mut gfx = Renderer::for_window(
             &instance,
-            Some(&surface),
+            &surface,
             size.into(),
-            route,
+            &play.route,
             options.quality,
+            options.dlss,
         )?;
+        options.quality = Some(gfx.quality);
+        if !gfx.dlss_active() && options.scale.factor() < 1. {
+            gfx.rescale(options.scale.factor());
+        }
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: gfx.format,
@@ -184,6 +201,7 @@ impl Screen {
         };
         surface.configure(&gfx.device, &config);
         Ok(Self {
+            applied: *options,
             budget: Self::frame_budget(&window),
             window,
             surface,
@@ -193,18 +211,39 @@ impl Screen {
         })
     }
 
-    fn render(&mut self, play: &Play) -> Result<()> {
+    fn render(&mut self, play: &mut Play, persist: bool) -> Result<()> {
         let size = self.window.inner_size();
         if size.width == 0 || size.height == 0 {
             return Ok(());
         }
-        if size.width != self.config.width || size.height != self.config.height {
+        let resized = size.width != self.config.width || size.height != self.config.height;
+        if resized {
             self.config.width = size.width;
             self.config.height = size.height;
             self.gfx.resize(size.into());
-            self.budget = Self::frame_budget(&self.window);
             self.surface.configure(&self.gfx.device, &self.config);
         }
+        let menu = &mut play.menu;
+        let next = menu.settings;
+        let reconfigure = next.quality != self.applied.quality || next.dlss != self.applied.dlss;
+        if reconfigure {
+            self.gfx
+                .apply_graphics(&play.route, menu.quality(), next.dlss);
+        }
+        if resized || reconfigure || next.scale != self.applied.scale {
+            self.budget = Self::frame_budget(&self.window);
+            menu.reset_meter();
+            if !self.gfx.dlss_active() {
+                self.gfx.rescale(next.scale.factor());
+            }
+        }
+        if next != self.applied {
+            self.applied = next;
+            if persist {
+                menu.save_failed = next.save().inspect_err(|e| eprintln!("{e:#}")).is_err();
+            }
+        }
+        menu.read_renderer(&self.gfx);
         let frame = match self.surface.get_current_texture() {
             Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
@@ -225,14 +264,7 @@ impl Screen {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Options {
-    quality: Option<Quality>,
-    dlss: bool,
-}
-
 struct App {
-    options: Options,
     play: Play,
     screen: Option<Screen>,
     pad: Option<Pad>,
@@ -259,6 +291,36 @@ impl App {
                     self.play.keys.held.insert(KeyCode::KeyW);
                 }
                 8 => self.play.key(KeyCode::KeyC),
+                12 => {
+                    self.play.key(KeyCode::KeyP);
+                    self.play.key(KeyCode::ArrowRight);
+                }
+                13 => {
+                    ensure!(
+                        self.play.keys.paused && screen.gfx.quality == self.play.menu.quality(),
+                        "Grafikprofil nicht übernommen"
+                    );
+                    self.play.key(KeyCode::ArrowDown);
+                    self.play.key(KeyCode::ArrowLeft);
+                }
+                14 => {
+                    let base = screen.gfx.quality.internal(screen.gfx.size);
+                    ensure!(
+                        screen.gfx.internal_size()[0] < base[0],
+                        "Skalierung nicht übernommen"
+                    );
+                    self.play.key(KeyCode::KeyP);
+                    self.play.key(KeyCode::F3);
+                }
+                15 => {
+                    ensure!(
+                        !self.play.keys.paused
+                            && screen.gfx.quality == self.play.menu.quality()
+                            && self.play.game.travel > 0.,
+                        "Schnellwechsel fehlgeschlagen"
+                    );
+                    println!("Profilwechsel ohne Neustart");
+                }
                 24 => {
                     ensure!(
                         self.play.game.travel > 1. && self.play.keys.cockpit,
@@ -278,14 +340,20 @@ impl App {
             *frame += 1;
             self.play.tick(0.05);
         } else if screen.focused {
+            self.play.menu.observe(elapsed);
             if !self.play.keys.paused
                 && !self.play.game.finished
+                && self.play.menu.settings.scale == Scale::Auto
                 && !screen.gfx.dlss_active()
                 && let Some(scale) = screen.budget.observe(elapsed)
             {
                 screen.gfx.rescale(scale);
             }
             self.play.frame(self.pad.as_mut(), dt);
+        }
+        if self.play.menu.quit {
+            events.exit();
+            return Ok(());
         }
         if let Some(sound) = &mut self.sound {
             let k = &self.play.keys;
@@ -296,7 +364,7 @@ impl App {
                 !screen.focused || k.paused || k.silent || self.smoke.is_some(),
             );
         }
-        screen.render(&self.play)?;
+        screen.render(&mut self.play, self.smoke.is_none())?;
         if screen.focused || self.smoke.is_some() {
             screen.window.request_redraw();
         }
@@ -306,7 +374,7 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, events: &ActiveEventLoop) {
-        match Screen::new(events, &self.play.route, self.options) {
+        match Screen::new(events, &mut self.play) {
             Ok(screen) => {
                 screen.window.request_redraw();
                 self.screen = Some(screen);
@@ -326,6 +394,8 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(f) => {
                 if !f {
                     self.play.keys.held.clear();
+                    self.play.cancel_pointer();
+                    self.cursor = None;
                     self.dragging = false;
                     self.play.keys.look = Vec2::ZERO;
                 } else if let Some(pad) = &mut self.pad {
@@ -341,34 +411,64 @@ impl ApplicationHandler for App {
                     self.play.keys.pad = false;
                     if event.state.is_pressed() {
                         if !event.repeat {
-                            if key == KeyCode::Escape && self.play.keys.paused {
-                                events.exit();
-                                return;
-                            }
+                            self.play.menu.hover = None;
                             self.play.key(key);
                         }
-                        self.play.keys.held.insert(key);
+                        if !self.play.keys.paused {
+                            self.play.keys.held.insert(key);
+                        }
                     } else {
                         self.play.keys.held.remove(&key);
                     }
                 }
             }
             WindowEvent::MouseInput {
-                button: MouseButton::Left | MouseButton::Right,
+                button: button @ (MouseButton::Left | MouseButton::Right),
                 state,
                 ..
             } => {
-                self.dragging = state == ElementState::Pressed;
-                if !self.dragging {
+                let mut used = false;
+                if button == MouseButton::Left
+                    && let (Some(screen), Some(position)) = (&self.screen, self.cursor)
+                {
+                    used = self
+                        .play
+                        .pointer(screen.gfx.size, None, position, state.is_pressed());
+                }
+                if self.dragging && !state.is_pressed() {
                     self.play.keys.look = Vec2::ZERO;
                 }
+                self.dragging = state.is_pressed() && !used && !self.play.keys.paused;
+            }
+            WindowEvent::Touch(t) => {
+                if t.phase == TouchPhase::Cancelled {
+                    self.play.cancel_pointer();
+                } else if t.phase != TouchPhase::Moved
+                    && let Some(screen) = &self.screen
+                {
+                    let pos = Vec2::new(t.location.x as f32, t.location.y as f32);
+                    self.play.pointer(
+                        screen.gfx.size,
+                        Some(t.id),
+                        pos,
+                        t.phase == TouchPhase::Started,
+                    );
+                }
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.cursor = None;
+                self.play.cancel_pointer();
+                self.dragging = false;
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let p = Vec2::new(position.x as f32, position.y as f32);
                 if let Some(prev) = self.cursor.replace(p)
                     && self.dragging
+                    && !self.play.keys.paused
                 {
                     self.play.keys.turn((p - prev) * 0.004);
+                } else if let Some(screen) = &self.screen {
+                    self.play.menu.hover = hud::hit(&self.play, screen.gfx.size, p);
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -412,10 +512,7 @@ fn main() -> Result<()> {
     if dlss && !available {
         eprintln!("Dieser Build enthält kein DLSS. Starte mit dem normalen Vulkan-Renderer.");
     }
-    let options = Options {
-        quality,
-        dlss: dlss && available && !matches!(quality, Some(Quality::Tablet | Quality::Mittel)),
-    };
+    let dlss = dlss && available && !matches!(quality, Some(Quality::Tablet | Quality::Mittel));
     if let [flag, mode, path] = args.as_slice()
         && flag == "--capture"
     {
@@ -428,13 +525,25 @@ fn main() -> Result<()> {
             play.game.bus.speed = 6.;
             play.keys.pad = true;
         }
+        let preview = matches!(mode.as_str(), "optionen" | "steuerung" | "optionen-pad");
         let mut gfx = Renderer::for_route(
-            &Gpu::new(options.dlss),
+            &Gpu::new(dlss || preview),
             None,
             [1280, 720],
             &play.route,
             quality,
         )?;
+        if preview {
+            gfx.apply_graphics(&play.route, gfx.quality, dlss);
+            play.menu.settings.quality = Some(gfx.quality);
+            play.menu.settings.dlss = gfx.dlss_active();
+            play.menu.read_renderer(&gfx);
+            play.key(KeyCode::KeyP);
+            play.keys.pad = mode == "optionen-pad";
+            if mode == "steuerung" {
+                play.key(KeyCode::Tab);
+            }
+        }
         if gfx.dlss_active() {
             let image = gfx.canvas();
             for _ in 0..12 {
@@ -447,16 +556,25 @@ fn main() -> Result<()> {
         return gfx.save(encoder, &image, path);
     }
     let smoke = args.iter().any(|a| a == "--smoke").then_some(0);
-    let play = Play::new(
+    let mut play = Play::new(
         args.iter().any(|a| a == "--kurve"),
         !args.iter().any(|a| a == "--manuell"),
     );
+    if smoke.is_none() {
+        play.menu.settings = Settings::load();
+    }
+    let settings = &mut play.menu.settings;
+    if quality.is_some() || dlss {
+        settings.quality = quality.or(Some(Quality::Hoch));
+        settings.dlss = dlss;
+        settings.scale = Scale::Auto;
+    }
+    settings.dlss &= available && settings.quality == Some(Quality::Hoch);
     let sdl = sdl3::init()?;
     let pad = Pad::open(&sdl)
         .map_err(|e| eprintln!("Controller nicht verfügbar: {e}"))
         .ok();
     let mut app = App {
-        options,
         screen: None,
         play,
         pad,

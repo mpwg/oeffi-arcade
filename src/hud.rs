@@ -1,7 +1,9 @@
+mod options;
 use crate::Play;
 use egui::{Align2, Color32 as C, FontId, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use egui_wgpu::{Renderer, ScreenDescriptor};
 use oeffi_arcade::game::{Approach, StopZone};
+pub use options::hit;
 
 const RED: C = C::from_rgb(223, 26, 52);
 const TURQUOISE: C = C::from_rgb(50, 227, 234);
@@ -137,6 +139,10 @@ fn stop_guidance(play: &Play) -> Option<(&'static str, C)> {
 }
 
 fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
+    if play.keys.paused {
+        options::paint(p, play, w, h);
+        return;
+    }
     let g = &play.game;
     let route = &play.route;
     let s = route.project(g.bus.pos).0;
@@ -282,23 +288,23 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
     speed(p, play, pos2(103., h - 102.));
     map(p, play, pos2(w - 227., h - 176.));
     let keys = if play.keys.reverse && play.keys.pad {
-        "RT  Rückwärts     LT  Bremse     X  Vorwärtsgang     Menü  Hilfe"
+        "RT  Rückwärts     LT  Bremse     X  Vorwärtsgang     Menü  Optionen"
     } else if play.keys.reverse {
-        "W  Rückwärts     S  Bremse     Q  Vorwärtsgang     P  Hilfe"
+        "W  Rückwärts     S  Bremse     Q  Vorwärtsgang     P  Optionen"
     } else if play.keys.reversing() && play.keys.pad {
         "LT  Rückwärts     Loslassen zum Bremsen     RT  Vorwärts"
     } else if play.keys.reversing() {
         "S / ↓  Rückwärts     Loslassen zum Bremsen     W / ↑  Vorwärts"
     } else if play.keys.pad {
         if g.auto {
-            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    Menü  Hilfe"
+            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    Menü  Optionen"
         } else {
-            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    A  Türen    Menü  Hilfe"
+            "RT  Gas    LT  Bremse / Rückwärts    Y  Kamera    A  Türen    Menü  Optionen"
         }
     } else if g.auto {
-        "WASD  Fahren      C  Kamera      T  Türen auto      P  Pause & Hilfe"
+        "WASD  Fahren      C  Kamera      T  Türen auto      P  Optionen"
     } else {
-        "WASD  Fahren      C  Kamera      Leertaste  Türen      P  Pause & Hilfe"
+        "WASD  Fahren      C  Kamera      Leertaste  Türen      P  Optionen"
     };
     panel(
         p,
@@ -306,7 +312,8 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
         17,
     );
     center(p, w * 0.5, h - 41., keys, 15., WHITE);
-    if play.keys.paused || g.finished {
+    options::during_drive(p, play, w, h);
+    if results_visible(play) {
         let overlay = Rect::from_min_max(Pos2::ZERO, pos2(w, h));
         p.rect_filled(overlay, 0, C::from_black_alpha(143));
         let c = overlay.center();
@@ -322,91 +329,37 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             15.,
             TURQUOISE,
         );
-        if results_visible(play) {
-            left(p, x, y + 55., "Haus des Meeres erreicht", 32., WHITE);
-            left(p, x, y + 110., format!("{} Punkte", g.score), 38., GOLD);
-            let (n, total) = served(play);
-            for (i, (label, points)) in [
-                (
-                    format!("Haltegenauigkeit   ·   {n}/{total} bedient"),
-                    g.halt_points,
-                ),
-                ("Saubere Kurven".to_owned(), g.bend_points),
-                ("Kombobonus".to_owned(), g.combo_points),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let row = y + 175. + i as f32 * 36.;
-                left(p, x, row, label, 19., SOFT);
-                text(
-                    p,
-                    pos2(card.right() - 35., row),
-                    Align2::RIGHT_CENTER,
-                    points,
-                    19.,
-                    WHITE,
-                );
-            }
-            let keys = if play.keys.pad {
-                "Ansicht   Neustart       Steuerkreuz   Fahrt wählen"
-            } else {
-                "R   Neustart      1   Kurve      2   Ganze Fahrt      Esc   Menü"
-            };
-            left(p, x, y + 319., keys, 17., WHITE);
-        } else {
-            left(p, x, y + 43., "Fahrt pausiert", 30., WHITE);
-            let rows = if play.keys.pad {
-                [
-                    "Stick links  Lenken      RT / LT  Gas und Bremse",
-                    "Stick rechts  Umsehen      Y  Kamera",
-                    "LT halten  Rückwärts      X  Gang wechseln      B  Hupen",
-                    "A  Türen bedienen      RB  Türmodus",
-                    "Steuerkreuz links  Kurve      rechts  Ganze Fahrt",
-                    "Ansicht  Neustart      Menü  Weiter",
-                ]
-            } else {
-                [
-                    "WASD / Pfeile  Fahren      S halten  Rückwärts      Q  Gang",
-                    "Maus ziehen  Umsehen      C  Kamera",
-                    "T  Türmodus      Leertaste  Türen bedienen",
-                    "H  Hupe      M  Ton an / aus      R  Neustart",
-                    "1  Kurve üben      2  Ganze Fahrt",
-                    "P  Weiter      Esc  Beenden",
-                ]
-            };
-            for (i, row) in rows.iter().enumerate() {
-                left(p, x, y + 94. + 31. * i as f32, row, 17., WHITE);
-            }
-            left(
+        left(p, x, y + 55., "Haus des Meeres erreicht", 32., WHITE);
+        left(p, x, y + 110., format!("{} Punkte", g.score), 38., GOLD);
+        let (n, total) = served(play);
+        for (i, (label, points)) in [
+            (
+                format!("Haltegenauigkeit   ·   {n}/{total} bedient"),
+                g.halt_points,
+            ),
+            ("Saubere Kurven".to_owned(), g.bend_points),
+            ("Kombobonus".to_owned(), g.combo_points),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let row = y + 175. + i as f32 * 36.;
+            left(p, x, row, label, 19., SOFT);
+            text(
                 p,
-                x,
-                y + 290.,
-                if play.keys.silent {
-                    "Ton aus"
-                } else {
-                    "Ton an"
-                },
-                14.,
-                GOLD,
-            );
-            left(
-                p,
-                x,
-                y + 323.,
-                "Datenquelle: Stadt Wien – data.wien.gv.at  ·  CC BY 4.0",
-                13.,
-                SOFT,
-            );
-            left(
-                p,
-                x,
-                y + 342.,
-                "© OpenStreetMap-Mitwirkende  ·  ODbL  ·  openstreetmap.org/copyright",
-                13.,
-                SOFT,
+                pos2(card.right() - 35., row),
+                Align2::RIGHT_CENTER,
+                points,
+                19.,
+                WHITE,
             );
         }
+        let keys = if play.keys.pad {
+            "Ansicht   Neustart       Steuerkreuz   Fahrt wählen"
+        } else {
+            "R   Neustart      1   Kurve      2   Ganze Fahrt      Esc   Menü"
+        };
+        left(p, x, y + 319., keys, 17., WHITE);
     }
 }
 
@@ -430,7 +383,7 @@ impl Hud {
         size: [u32; 2],
         play: &Play,
     ) {
-        let zoom = (size[0] as f32 / 1280.).min(size[1] as f32 / 720.);
+        let zoom = options::screen_scale(size);
         let dims = vec2(size[0] as f32, size[1] as f32) / zoom;
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, dims)),
@@ -497,6 +450,45 @@ fn results_visible(play: &Play) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn menu_pointer_matches_the_painted_controls_at_different_scales() {
+        use crate::Quality;
+        use crate::menu::{Action, Page};
+        let mut play = Play::new(false, true);
+        for (size, factor, delta) in [
+            ([1280, 720], 1., 0.),
+            ([1600, 900], 1.25, 0.),
+            ([1920, 1200], 1.5, 40.),
+        ] {
+            let hit = |play: &Play, x, y| super::hit(play, size, glam::vec2(x, y) * factor);
+            assert_eq!(hit(&play, 1040., 59.), Some(Action::Pause));
+            play.activate(Action::Pause);
+            assert_eq!(hit(&play, 640., 360.), None);
+            assert_eq!(
+                hit(&play, 875., 211. + delta),
+                Some(Action::SetQuality(Quality::Tablet))
+            );
+            assert_eq!(
+                hit(&play, 1190., 211. + delta),
+                Some(Action::SetQuality(Quality::Hoch))
+            );
+            assert_eq!(
+                hit(&play, 1180., 392. + delta),
+                None,
+                "DLSS ist nicht verfügbar"
+            );
+            let help = hit(&play, 1150., 118. + delta).unwrap();
+            assert_eq!(help, Action::Show(Page::Help));
+            play.activate(help);
+            assert_eq!(
+                hit(&play, 875., 211. + delta),
+                None,
+                "Verdeckte Optionen sind inaktiv"
+            );
+            play.activate(Action::Continue);
+        }
+    }
+
     #[test]
     fn zone_guidance_tells_the_driver_when_to_stop_and_how_to_reverse() {
         let mut p = Play::new(false, false);

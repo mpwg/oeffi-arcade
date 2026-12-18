@@ -29,6 +29,25 @@ fn shot(view: &str) -> Vec<u8> {
 }
 
 #[test]
+fn options_leave_the_bus_and_the_live_street_visible() {
+    let standard = shot("route");
+    let menu = shot("optionen");
+    let changes = |range: std::ops::Range<usize>| {
+        (125..560)
+            .flat_map(|y| range.clone().map(move |x| (y * 1280 + x) * 4))
+            .filter(|&i| {
+                standard[i..i + 3]
+                    .iter()
+                    .zip(&menu[i..i + 3])
+                    .any(|(a, b)| a.abs_diff(*b) > 16)
+            })
+            .count()
+    };
+    assert!(changes(850..1230) > 95_000, "Optionsmenü fehlt");
+    assert!(changes(310..780) < 400, "Bus oder Straße verdeckt");
+}
+
+#[test]
 fn chase_camera_shows_red_bus_in_daylight() {
     let image = shot("kurve");
     let red = image

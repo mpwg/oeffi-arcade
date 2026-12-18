@@ -14,7 +14,9 @@ fn live_window_drives_once_then_changes_camera_and_restarts() {
     );
     let out = String::from_utf8(result.stdout).unwrap();
     assert!(
-        out.contains("Vulkan") && out.contains("Probefahrt beendet"),
+        out.contains("Vulkan")
+            && out.contains("Profilwechsel ohne Neustart")
+            && out.contains("Probefahrt beendet"),
         "{out}"
     );
 }

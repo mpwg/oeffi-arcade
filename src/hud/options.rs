@@ -1,0 +1,511 @@
+use super::*;
+use crate::{
+    menu::{Action, Menu, PROFILES, Page, Row, SCALES},
+    render::Quality,
+};
+
+const WIDTH: f32 = 452.;
+const HEIGHT: f32 = 672.;
+const INNER: f32 = WIDTH - 48.;
+const INK: C = C::from_rgb(10, 25, 38);
+const TILE: C = C::from_rgb(32, 48, 65);
+const HOVER: C = C::from_rgb(46, 69, 89);
+
+pub(super) fn screen_scale([w, h]: [u32; 2]) -> f32 {
+    (w as f32 / 1280.).min(h as f32 / 720.)
+}
+
+// Positionen für Maus, Touch und Darstellung verwenden immer denselben Maßstab.
+struct Layout {
+    card: Rect,
+    pause: Rect,
+}
+impl Layout {
+    fn new(w: f32, h: f32) -> Self {
+        Self {
+            card: Rect::from_min_size(
+                pos2(w - WIDTH - 24., (h - HEIGHT) / 2.),
+                vec2(WIDTH, HEIGHT),
+            ),
+            pause: Rect::from_min_size(pos2(w - 267., 29.), vec2(63., 63.)),
+        }
+    }
+
+    fn rect(&self, x: f32, y: f32, width: f32, height: f32) -> Rect {
+        Rect::from_min_size(self.card.min + vec2(x, y), vec2(width, height))
+    }
+
+    fn bounds(&self, action: Action) -> Rect {
+        let segment = |i: usize, n: usize, y| {
+            let step = (INNER + 6.) / n as f32;
+            self.rect(24. + i as f32 * step, y, step - 6., 46.)
+        };
+        match action {
+            Action::Pause => self.pause,
+            Action::Show(Page::Graphics) => segment(0, 2, 72.),
+            Action::Show(Page::Help) => segment(1, 2, 72.),
+            Action::SetQuality(q) => {
+                segment(PROFILES.iter().position(|v| *v == q).unwrap(), 3, 164.)
+            }
+            Action::SetScale(s) => segment(SCALES.iter().position(|v| *v == s).unwrap(), 4, 282.),
+            Action::Dlss => self.rect(24., 341., INNER, 66.),
+            Action::Fps => self.rect(24., 412., INNER, 61.),
+            Action::Continue | Action::Cancel => self.rect(24., 564., 254., 54.),
+            Action::Show(Page::Quit) | Action::Exit => self.rect(288., 564., 140., 54.),
+        }
+    }
+    fn close(&self) -> Rect {
+        self.rect(WIDTH - 62., 13., 44., 44.)
+    }
+
+    fn hit(&self, play: &Play, pt: Pos2) -> Option<Action> {
+        use Action::*;
+        let m = &play.menu;
+        if !play.keys.paused {
+            return self.pause.contains(pt).then_some(Pause);
+        }
+        let over = |a| self.bounds(a).contains(pt);
+        if m.page == Page::Quit {
+            return if self.close().contains(pt) || over(Cancel) {
+                Some(Cancel)
+            } else {
+                over(Exit).then_some(Exit)
+            };
+        }
+        if self.close().contains(pt) {
+            return Some(Continue);
+        }
+        let common = [
+            Show(Page::Graphics),
+            Show(Page::Help),
+            Continue,
+            Show(Page::Quit),
+        ];
+        if let Some(action) = common.into_iter().find(|&a| over(a)) {
+            return Some(action);
+        }
+        if m.page != Page::Graphics {
+            return None;
+        }
+        PROFILES
+            .into_iter()
+            .map(SetQuality)
+            .chain(
+                SCALES
+                    .into_iter()
+                    .filter(|_| !m.settings.dlss)
+                    .map(SetScale),
+            )
+            .chain((m.dlss_available || m.settings.dlss).then_some(Dlss))
+            .chain([Fps])
+            .find(|&a| over(a))
+    }
+}
+
+pub fn hit(play: &Play, size: [u32; 2], position: glam::Vec2) -> Option<Action> {
+    if size.contains(&0) {
+        return None;
+    }
+    let scale = screen_scale(size);
+    let point = position / scale;
+    Layout::new(size[0] as f32 / scale, size[1] as f32 / scale).hit(play, pos2(point.x, point.y))
+}
+
+pub(super) fn during_drive(p: &Painter, play: &Play, w: f32, h: f32) {
+    let m = &play.menu;
+    let r = Layout::new(w, h).pause;
+    panel(p, r, 14);
+    if m.hover == Some(Action::Pause) {
+        p.rect_filled(r, 14, HOVER);
+    }
+    for dx in [-6., 6.] {
+        p.rect_filled(
+            Rect::from_center_size(r.center() + vec2(dx, 0.), vec2(6., 23.)),
+            2,
+            WHITE,
+        );
+    }
+    if m.settings.fps {
+        let r = Rect::from_min_size(pos2(24., 109.), vec2(112., 32.));
+        panel(p, r, 9);
+        center(p, r.center().x, r.center().y, fps(m), 16., TURQUOISE);
+    }
+    if m.toast > 0. {
+        let r = Rect::from_center_size(pos2(w * 0.5, h - 90.), vec2(324., 38.));
+        panel(p, r, 12);
+        center(
+            p,
+            r.center().x,
+            r.center().y,
+            format!(
+                "Grafik   ·   {:?}    {} × {}",
+                m.quality(),
+                m.internal[0],
+                m.internal[1]
+            ),
+            17.,
+            TURQUOISE,
+        );
+    }
+}
+
+fn fps(m: &Menu) -> String {
+    m.fps
+        .map_or_else(|| "– FPS".to_owned(), |v| format!("{v} FPS"))
+}
+
+struct Options<'a> {
+    p: &'a Painter,
+    play: &'a Play,
+    layout: Layout,
+}
+
+impl Options<'_> {
+    fn label(&self, y: f32, msg: &str, size: f32, color: C) {
+        let pt = self.layout.card.min + vec2(24., y);
+        left(self.p, pt.x, pt.y, msg, size, color);
+    }
+    fn border(&self, r: Rect, active: bool) {
+        if active {
+            self.p
+                .rect_stroke(r.expand(3.), 12, (2., WHITE), egui::StrokeKind::Inside);
+        }
+    }
+    fn choice(&self, action: Action, label: &str, selected: bool, focused: bool, enabled: bool) {
+        let r = self.layout.bounds(action);
+        let hover = self.play.menu.hover == Some(action);
+        let (bg, fg) = if !enabled {
+            (TILE, C::from_gray(135))
+        } else if selected {
+            (TURQUOISE, INK)
+        } else if hover {
+            (HOVER, WHITE)
+        } else {
+            (TILE, SOFT)
+        };
+        self.p.rect_filled(r, 9, bg);
+        self.border(r, focused || hover);
+        center(self.p, r.center().x, r.center().y, label, 18., fg);
+    }
+    fn toggle(
+        &self,
+        action: Action,
+        name: &str,
+        desc: &str,
+        active: bool,
+        row: Row,
+        enabled: bool,
+    ) {
+        let r = self.layout.bounds(action);
+        let m = &self.play.menu;
+        let hover = m.hover == Some(action);
+        if hover || m.row == row {
+            self.p.rect_filled(r, 9, if hover { HOVER } else { TILE });
+        }
+        self.border(r, enabled && m.row == row);
+        let x = r.left() + 12.;
+        let y = r.center().y;
+        left(
+            self.p,
+            x,
+            y - 10.,
+            name,
+            18.,
+            if enabled { WHITE } else { SOFT },
+        );
+        left(self.p, x, y + 12., desc, 14., SOFT);
+        let toggle = Rect::from_center_size(pos2(r.right() - 38., y), vec2(48., 27.));
+        self.p.rect_filled(
+            toggle,
+            14,
+            if active {
+                TURQUOISE
+            } else {
+                C::from_rgb(69, 87, 104)
+            },
+        );
+        self.p.circle_filled(
+            toggle.center() + vec2(if active { 10. } else { -10. }, 0.),
+            10.,
+            if active {
+                INK
+            } else if enabled {
+                WHITE
+            } else {
+                C::from_gray(145)
+            },
+        );
+    }
+
+    fn graphics(&self) {
+        let m = &self.play.menu;
+        let s = m.settings;
+        self.label(145., "Grafikprofil", 18., WHITE);
+        for q in PROFILES {
+            let selected = m.quality() == q;
+            self.choice(
+                Action::SetQuality(q),
+                &format!("{q:?}"),
+                selected,
+                selected && m.row == Row::Quality,
+                true,
+            );
+        }
+        self.label(
+            230.,
+            match m.quality() {
+                Quality::Tablet => "Weniger Details für schwächere Geräte",
+                Quality::Mittel => "Detaillierte Fassaden und einfachere Schatten",
+                Quality::Hoch => "Spiegelungen, feine Schatten und Lichtschein",
+            },
+            15.,
+            SOFT,
+        );
+        self.label(263., "3D-Auflösung", 18., WHITE);
+        let at = self.layout.card.min + vec2(WIDTH - 24., 263.);
+        text(
+            self.p,
+            at,
+            Align2::RIGHT_CENTER,
+            if s.dlss {
+                "Durch DLSS geregelt"
+            } else {
+                "Anteil am Profil"
+            },
+            14.,
+            SOFT,
+        );
+        for (scale, name) in SCALES.into_iter().zip(["Auto", "100 %", "85 %", "70 %"]) {
+            let active = s.scale == scale && !s.dlss;
+            self.choice(
+                Action::SetScale(scale),
+                name,
+                active,
+                active && m.row == Row::Scale,
+                !s.dlss,
+            );
+        }
+        let desc = if m.dlss_active {
+            "Quality · Profil Hoch"
+        } else if s.dlss {
+            "Inaktiv · Fenster oder Gerät prüfen"
+        } else if !m.dlss_available {
+            "Auf diesem System nicht verfügbar"
+        } else if m.quality() != Quality::Hoch {
+            "Wechselt beim Einschalten auf Hoch"
+        } else {
+            "Rekonstruiert Details aus mehreren Bildern"
+        };
+        self.toggle(
+            Action::Dlss,
+            "NVIDIA DLSS",
+            desc,
+            s.dlss,
+            Row::Dlss,
+            m.dlss_available || s.dlss,
+        );
+        self.toggle(
+            Action::Fps,
+            "Bildrate anzeigen",
+            "FPS auch während der Fahrt einblenden",
+            s.fps,
+            Row::Fps,
+            true,
+        );
+        let r = self.layout.rect(24., 488., INNER, 58.);
+        self.p.rect_filled(r, 9, C::from_rgb(7, 17, 28));
+        left(
+            self.p,
+            r.left() + 14.,
+            r.center().y - 10.,
+            "INTERNE AUFLÖSUNG",
+            12.,
+            SOFT,
+        );
+        left(
+            self.p,
+            r.left() + 14.,
+            r.center().y + 10.,
+            format!("{} × {} px", m.internal[0], m.internal[1]),
+            17.,
+            WHITE,
+        );
+        text(
+            self.p,
+            r.right_center() - vec2(15., 0.),
+            Align2::RIGHT_CENTER,
+            fps(m),
+            20.,
+            TURQUOISE,
+        );
+    }
+
+    fn help(&self) {
+        let pad = self.play.keys.pad;
+        let rows = [
+            ("Gas und Bremse", "RT / LT", "W / S"),
+            ("Rückwärts", "LT halten", "S halten"),
+            ("Lenken", "Linker Stick", "A / D"),
+            ("Umsehen", "Rechter Stick", "Maus ziehen"),
+            ("Kamera", "Y", "C"),
+            ("Gang wechseln", "X", "Q"),
+            ("Türen bedienen", "A", "Leertaste"),
+            ("Türmodus", "RB", "T"),
+            ("Hupe", "B", "H"),
+            ("Grafik wechseln", "LB", "F3"),
+            ("Fahrt neu starten", "Ansicht", "R"),
+            ("Kurve / ganze Fahrt", "Kreuz links / rechts", "1 / 2"),
+        ];
+        let corner = self.layout.card.min;
+        for (i, (action, button, key)) in rows.into_iter().enumerate() {
+            let y = 148. + i as f32 * 28.;
+            self.label(y, action, 16., SOFT);
+            text(
+                self.p,
+                corner + vec2(WIDTH - 24., y),
+                Align2::RIGHT_CENTER,
+                if pad { button } else { key },
+                16.,
+                WHITE,
+            );
+        }
+        self.label(
+            487.,
+            if self.play.keys.silent {
+                "M   Ton aus"
+            } else {
+                "M   Ton an"
+            },
+            15.,
+            GOLD,
+        );
+        self.label(
+            516.,
+            "Datenquelle Stadt Wien – data.wien.gv.at  ·  CC BY 4.0",
+            12.,
+            SOFT,
+        );
+        self.label(
+            534.,
+            "© OpenStreetMap-Mitwirkende  ·  openstreetmap.org/copyright",
+            12.,
+            SOFT,
+        );
+    }
+
+    fn draw(&self) {
+        let p = self.p;
+        let m = &self.play.menu;
+        let r = self.layout.card;
+        p.rect_filled(r.expand(4.), 22, C::from_black_alpha(42));
+        p.rect_filled(r, 19, C::from_rgba_unmultiplied(11, 22, 36, 249));
+        p.rect_stroke(
+            r,
+            19,
+            (1., C::from_white_alpha(55)),
+            egui::StrokeKind::Inside,
+        );
+        self.label(36., "Optionen", 28., WHITE);
+        let cross = self.layout.close().center();
+        for sy in [-1., 1.] {
+            let v = vec2(8., 8. * sy);
+            p.line_segment([cross - v, cross + v], (2., SOFT));
+        }
+        let quit = m.page == Page::Quit;
+        if quit {
+            self.label(263., "Spiel beenden?", 28., WHITE);
+            self.label(306., "Die aktuelle Fahrt geht dabei verloren.", 18., SOFT);
+            self.label(336., "Deine Grafikoptionen bleiben erhalten.", 17., SOFT);
+        } else {
+            for (page, name) in [(Page::Graphics, "Grafik"), (Page::Help, "Steuerung")] {
+                let b = self.layout.bounds(Action::Show(page));
+                let active = m.page == page;
+                let hovered = m.hover == Some(Action::Show(page));
+                if hovered {
+                    p.rect_filled(b, 8, TILE);
+                }
+                center(
+                    p,
+                    b.center().x,
+                    b.center().y - 2.,
+                    name,
+                    18.,
+                    if active { TURQUOISE } else { SOFT },
+                );
+                p.line_segment(
+                    [b.left_bottom(), b.right_bottom()],
+                    if active { (3., TURQUOISE) } else { (1., HOVER) },
+                );
+            }
+            if m.page == Page::Graphics {
+                self.graphics();
+            } else {
+                self.help();
+            }
+        }
+        let resume = if self.play.game.finished {
+            "Zur Auswertung"
+        } else {
+            "Weiterfahren"
+        };
+        for (action, row, label) in [
+            (
+                if quit {
+                    Action::Cancel
+                } else {
+                    Action::Continue
+                },
+                Row::Continue,
+                if quit { "Abbrechen" } else { resume },
+            ),
+            (
+                if quit {
+                    Action::Exit
+                } else {
+                    Action::Show(Page::Quit)
+                },
+                Row::Quit,
+                "Beenden",
+            ),
+        ] {
+            let b = self.layout.bounds(action);
+            let hover = m.hover == Some(action);
+            let bg = if row == Row::Continue {
+                if hover { C::from_rgb(247, 45, 72) } else { RED }
+            } else if hover {
+                HOVER
+            } else {
+                TILE
+            };
+            p.rect_filled(b, 10, bg);
+            self.border(b, m.row == row);
+            center(p, b.center().x, b.center().y, label, 18., WHITE);
+        }
+        let hint = if m.save_failed {
+            "Speichern fehlgeschlagen · gilt für diese Fahrt"
+        } else if self.play.keys.pad {
+            "Steuerkreuz   Ändern     A   Wählen     B   Zurück     RB   Tab"
+        } else {
+            "Pfeile   Ändern     Enter   Wählen     Esc   Zurück     Tab   Seite"
+        };
+        center(
+            p,
+            r.center().x,
+            r.top() + 644.,
+            hint,
+            14.,
+            if m.save_failed { GOLD } else { SOFT },
+        );
+    }
+}
+
+pub(super) fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
+    let layout = Layout::new(w, h);
+    let badge = Rect::from_min_size(pos2(24., 24.), vec2(350., 73.));
+    panel(p, badge, 14);
+    p.rect_filled(Rect::from_min_size(pos2(35., 34.), vec2(77., 52.)), 8, RED);
+    center(p, 73., 60., "13A", 30., WHITE);
+    left(p, 127., 45., "FAHRT PAUSIERT", 12., TURQUOISE);
+    left(p, 126., 70., next_target(play).0, 21., WHITE);
+    Options { p, play, layout }.draw();
+}

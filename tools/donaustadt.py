@@ -199,6 +199,8 @@ def parking(data, line, surface, source):
     import json
 
     from import_wien import OUTPUT
+    from schleppkurve import bus_envelope
+    from shapely.ops import substring
 
     size = json.loads(OUTPUT.with_name("leben").joinpath("verkehr.json").read_text())[
         "half_size"
@@ -206,9 +208,17 @@ def parking(data, line, surface, source):
     rng = random.Random(1998)
     occupied = []
     cars = []
+    # In den geraden Abschnitten der Dumreichergasse teilt sich der
+    # Bus den Straßenraum mit einer einseitigen Reihe geparkter Autos.
+    frames, _ = bus_envelope(line)
+    sweep = sh.STRtree(sh.polygons(frames.reshape(-1, 4, 2)))
+    narrow = sh.union_all(
+        [substring(line, a, b).buffer(6) for a, b in [(2760, 3160), (3515, 3710)]]
+    )
     clear = sh.union_all(
         [
-            line.buffer(2.7),
+            line.buffer(2.7).difference(narrow),
+            line.buffer(1.59),
             sh.MultiPoint(data["stops"]).buffer(17),
             sh.MultiLineString(data["gates"]).buffer(0.5),
             sh.MultiLineString([c[:2] for c in data["crossings"]]).buffer(2.5),
@@ -228,7 +238,7 @@ def parking(data, line, surface, source):
         center = np.array(rect.centroid.coords[0])
         count = max(1, int(max(lengths) / 5.7))
         for i in range(count):
-            if rng.random() > 0.64:
+            if rng.random() > (0.84 if narrow.contains(rect.centroid) else 0.64):
                 continue
             p = center + axis * max(lengths) * ((i + 0.5) / count - 0.5)
             right = np.array([-axis[1], axis[0]])
@@ -241,6 +251,7 @@ def parking(data, line, surface, source):
             if (
                 clear.intersects(footprint)
                 or not surface.contains(footprint)
+                or len(sweep.query(footprint, predicate="dwithin", distance=0.27))
                 or not polygon.buffer(0.12).contains(footprint)
                 or any(sh.distance(f, footprint) < 0.6 for f in occupied)
             ):

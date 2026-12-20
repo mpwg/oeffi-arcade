@@ -14,6 +14,7 @@ from shapely import (
     LineString,
     Point,
     Polygon,
+    STRtree,
     polygons,
     prepare,
     union_all,
@@ -199,6 +200,16 @@ class DonaustadtTest(unittest.TestCase):
                 self.assertFalse(road.intersects(LineString([p, end])), name)
         self.assertLess(platforms["stations"]["Kirschenallee"][0]["at"][0], 3.5)
         line = LineString(data["route"])
+        parking = union_all(
+            polygons(
+                json.loads((assets / "98a-gruen.json").read_text())["surfaces"][
+                    "parkstreifen"
+                ]
+            )
+        )
+        self.assertTrue(line.disjoint(parking))
+        frames, _ = bus_envelope(line)
+        swept = STRtree(polygons(frames.reshape(-1, 4, 2)))
         self.assertTrue(cars)
         for car in cars:
             p = np.array(car["position"])
@@ -211,7 +222,12 @@ class DonaustadtTest(unittest.TestCase):
                 ]
             )
             self.assertTrue(road.contains(shape), car)
-            self.assertGreater(shape.distance(line), 2.6)
+            s = line.project(Point(p))
+            narrow = 2754 < s < 3166 or 3509 < s < 3716
+            self.assertGreater(shape.distance(line), 1.57 if narrow else 2.6)
+            self.assertFalse(
+                len(swept.query(shape, predicate="dwithin", distance=0.25)), car
+            )
 
 
 class FullLineTest(unittest.TestCase):

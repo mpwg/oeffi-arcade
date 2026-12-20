@@ -222,6 +222,19 @@ mod tests {
     }
 
     #[test]
+    fn line_button_starts_a_new_trip_without_pressing_a_pedal() {
+        let mut play = Play::line(false, true);
+        for line in ["98A", "13A"] {
+            tap(&mut play, 1040., 59.);
+            tap(&mut play, 1080., 118.);
+            tap(&mut play, 1030., 540.);
+            assert_eq!(play.route.line(), line);
+            assert!(!play.keys.paused);
+            assert_eq!(play.keys.touch.throttle, 0.);
+        }
+    }
+
+    #[test]
     fn fingers_steer_and_change_pedals_independently() {
         let mut play = Play::new(true, true);
         let size = [2400, 1080];

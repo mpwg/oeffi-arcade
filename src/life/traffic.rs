@@ -186,6 +186,9 @@ impl Traffic {
         if dt <= 0. || !dt.is_finite() {
             return;
         }
+        if route.aspern {
+            return;
+        }
         self.position = Some(bus.pos);
         let plans = plans().expect("Fahrspuren");
         let shift = shift(route);
@@ -250,7 +253,10 @@ impl Traffic {
             variant: p.variant,
             travel: None,
         });
-        moving.chain(parked)
+        (!route.aspern)
+            .then_some(moving.chain(parked))
+            .into_iter()
+            .flatten()
     }
 
     pub fn obstacles(&self, route: &Route) -> Vec<[Vec2; 2]> {

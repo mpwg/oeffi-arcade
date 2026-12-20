@@ -121,7 +121,12 @@ fn paint(mesh: &mut Mesh, polygon: &[Vec2], patches: &[Surface], base: u32) {
 pub fn terrain(mesh: &mut Mesh, route: &Route) {
     let scene = scene();
     let models = &scene.models;
-    models.paving.place(mesh, Mat4::IDENTITY);
+    let ground = if route.aspern {
+        Mat4::from_translation(glam::vec3(9900., 0., -1600.)) * scale(2., 1., 1.)
+    } else {
+        Mat4::IDENTITY
+    };
+    models.paving.place(mesh, ground);
     #[cfg(target_os = "macos")]
     let road_start = mesh.vertices.len();
     for tri in &route.road {
@@ -140,6 +145,9 @@ pub fn terrain(mesh: &mut Mesh, route: &Route) {
                 pose((a + b) * 0.5, axis) * scale(segment.length(), 1., 1.),
             );
         }
+    }
+    if route.aspern {
+        return;
     }
     scene.fittings.common.place(mesh);
     if route.is_full() {

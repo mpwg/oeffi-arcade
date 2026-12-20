@@ -50,6 +50,7 @@ use winit::{
 
 struct Play {
     route: Route,
+    route_changed: bool,
     game: Game,
     suspension: vehicle::Suspension,
     traffic: oeffi_arcade::life::Traffic,
@@ -78,6 +79,7 @@ impl Play {
         Self {
             stories: Stories::new(&route, &game, 0),
             route,
+            route_changed: false,
             game,
             suspension: Default::default(),
             traffic: Default::default(),
@@ -188,6 +190,7 @@ impl Play {
             &mut objects,
             &self.game.bus,
             vehicle::Appearance {
+                line: self.route.line(),
                 door: self.game.door,
                 cockpit: self.keys.cockpit,
                 brake: self.brake,
@@ -262,7 +265,7 @@ impl Screen {
     fn new(events: &ActiveEventLoop, play: &mut Play, fullscreen: bool) -> Result<Self> {
         let attrs = Window::default_attributes()
             .with_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)))
-            .with_title("Öffi Arcade   ·   13A   Wien")
+            .with_title("Öffi Arcade   ·   Wien")
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         Self::from_window(events.create_window(attrs)?, play)
     }
@@ -402,6 +405,14 @@ impl Screen {
                 2
             };
             self.surface.configure(&self.gfx.device, &self.config);
+        }
+        if std::mem::take(&mut play.route_changed) {
+            self.gfx.replace_city(&play.route);
+            menu.reset_meter();
+            #[cfg(target_os = "android")]
+            {
+                self.tablet = Default::default();
+            }
         }
         if reconfigure || next.details != self.applied.details {
             #[cfg(target_os = "android")]
@@ -830,9 +841,18 @@ fn main() -> Result<()> {
             _ => {}
         }
     }
+    let aspern = args.iter().any(|a| a == "--98a");
+    let full = |practice, auto| {
+        if aspern {
+            Play::on_route(Route::aspern().expect("98A"), practice, auto)
+        } else {
+            Play::line(practice, auto)
+        }
+    };
     architecture::validate()?;
     args.retain(|a| {
-        !a.starts_with("--bus=")
+        a != "--98a"
+            && !a.starts_with("--bus=")
             && !a.starts_with("--grafik=")
             && !a.starts_with("--architektur=")
             && a != "--dlss"
@@ -845,7 +865,7 @@ fn main() -> Result<()> {
         && flag == "--capture"
     {
         let mut play = if let Some(number) = mode.strip_prefix("station-") {
-            let mut play = Play::line(false, true);
+            let mut play = full(false, true);
             let stop = number.parse::<usize>()?;
             ensure!(
                 (1..=play.route.at.len()).contains(&stop),
@@ -858,8 +878,8 @@ fn main() -> Result<()> {
             play.game.next = index;
             play
         } else {
-            if mode == "bus" {
-                Play::line(false, true)
+            if mode == "bus" || aspern {
+                full(mode == "kurve", true)
             } else {
                 Play::new(mode == "kurve", true)
             }
@@ -916,10 +936,13 @@ fn main() -> Result<()> {
         return gfx.save(encoder, &image, path);
     }
     let smoke = args.iter().any(|a| a == "--smoke").then_some(0);
-    let start = if args.iter().any(|a| a == "--kurz") {
-        Play::new
-    } else {
-        Play::line
+    let short = args.iter().any(|a| a == "--kurz");
+    let start = |practice, auto| {
+        if short {
+            Play::new(practice, auto)
+        } else {
+            full(practice, auto)
+        }
     };
     let mut play = start(
         args.iter().any(|a| a == "--kurve"),
@@ -1064,6 +1087,27 @@ mod support;
 mod sightlines {
     use super::*;
     use glam::Vec3Swizzles;
+    #[test]
+    fn aspern_serves_all_stops() {
+        for kind in menu::BUSES {
+            let mut p = Play::on_route(Route::aspern().unwrap(), false, true);
+            p.activate(menu::Action::SetBus(kind));
+            for _ in 0..120000 {
+                p.step(support::input_for(&p.game, &p.route), 1. / 60.);
+                if p.game.finished {
+                    break;
+                }
+            }
+            assert!(
+                p.game.finished && p.game.done.iter().all(|served| *served),
+                "{kind:?} {:?} {:?} {}",
+                p.game.done,
+                p.route.project(p.game.bus.pos),
+                p.game.notice
+            );
+        }
+    }
+
     #[test]
     fn solo_completes_the_full_line_without_a_trailer() {
         let mut p = Play::line(false, true);

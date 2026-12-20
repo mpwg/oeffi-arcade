@@ -52,6 +52,10 @@
     ]
   },
   "parts": [
+    {"mesh": "bus/anzeige-13a-vorderwagen.mesh", "line": "13A", "view": "outside", "mount": "front"},
+    {"mesh": "bus/anzeige-13a-nachlaeufer.mesh", "line": "13A", "view": "outside", "mount": "front", "offset": [0, 0, 1.4]},
+    {"mesh": "bus/anzeige-98a-vorderwagen.mesh", "line": "98A", "view": "outside", "mount": "front"},
+    {"mesh": "bus/anzeige-98a-nachlaeufer.mesh", "line": "98A", "view": "outside", "mount": "front", "offset": [0, 0, 1.4]},
     {
       "mesh": "bus/solo-zierleisten.mesh",
       "view": "outside",

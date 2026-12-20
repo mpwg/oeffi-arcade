@@ -51,6 +51,7 @@ impl Layout {
             Action::Show(Page::Help) => segment(3, 4, 72.),
             Action::SteeringAssist => self.rect(24., 338., INNER, 61.),
             Action::BrakeAssist => self.rect(24., 408., INNER, 61.),
+            Action::SwitchLine => self.rect(24., 492., INNER, 50.),
             Action::SetBus(kind) => {
                 segment(BUSES.iter().position(|v| *v == kind).unwrap(), 2, 177.)
             }
@@ -113,7 +114,7 @@ impl Layout {
             return BUSES
                 .into_iter()
                 .map(SetBus)
-                .chain([SteeringAssist, BrakeAssist])
+                .chain([SteeringAssist, BrakeAssist, SwitchLine])
                 .find(|&action| over(action));
         }
         if m.page == Page::Details {
@@ -339,7 +340,16 @@ impl Options<'_> {
         };
         self.label(250., size, 19., TURQUOISE);
         self.label(282., line1, 16., WHITE);
-        self.label(306., line2, 16., WHITE);
+        self.label(
+            306.,
+            if self.play.game.bus.kind != m.settings.bus {
+                "Buswechsel bei der nächsten Fahrt"
+            } else {
+                line2
+            },
+            16.,
+            WHITE,
+        );
         self.toggle(
             Action::SteeringAssist,
             "Lenkhilfe",
@@ -356,21 +366,12 @@ impl Options<'_> {
             Row::BrakeAssist,
             true,
         );
-        if self.play.game.bus.kind != m.settings.bus {
-            self.label(496., "Buswechsel bei der nächsten Fahrt", 17., WHITE);
-            self.label(
-                522.,
-                if self.play.keys.pad {
-                    "Weiterfahren und mit Ansicht neu starten."
-                } else {
-                    "Weiterfahren und mit R neu starten."
-                },
-                16.,
-                SOFT,
-            );
+        let target = if self.play.route.aspern {
+            "13A zum Hauptbahnhof starten"
         } else {
-            self.label(501., "Bei Rückwärtsfahrt steuerst du selbst.", 16., SOFT);
-        }
+            "98A nach Eßling starten"
+        };
+        self.choice(Action::SwitchLine, target, false, m.row == Row::Line, true);
     }
 
     fn graphics(&self) {
@@ -715,7 +716,7 @@ impl Options<'_> {
             for (page, name) in [
                 (Page::Graphics, "Grafik"),
                 (Page::Details, "Details"),
-                (Page::Fleet, "Bus"),
+                (Page::Fleet, "Bus/Linie"),
                 (Page::Help, "Steuerung"),
             ] {
                 let b = self.layout.bounds(Action::Show(page));

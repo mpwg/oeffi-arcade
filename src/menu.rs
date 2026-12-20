@@ -36,6 +36,7 @@ pub enum Action {
     Pause,
     Show(Page),
     SetBus(BusType),
+    SwitchLine,
     SetQuality(Quality),
     SetScale(Scale),
     Detail(Choice),
@@ -54,6 +55,7 @@ pub enum Row {
     #[default]
     Quality,
     Bus,
+    Line,
     Detail(Field),
     ResetDetails,
     Scale,
@@ -146,6 +148,7 @@ impl Menu {
                 Row::Bus,
                 Row::SteeringAssist,
                 Row::BrakeAssist,
+                Row::Line,
                 Row::Continue,
                 Row::Quit,
             ],
@@ -204,6 +207,7 @@ impl Menu {
                 let forward = key != ArrowLeft;
                 let select = matches!(key, Enter | Space);
                 match self.row {
+                    Row::Line => select.then_some(Action::SwitchLine),
                     Row::Bus => Some(Action::SetBus(cycle(&BUSES, self.settings.bus, forward))),
                     Row::Quality => Some(Action::SetQuality(cycle(
                         &PROFILES,
@@ -310,6 +314,17 @@ impl Play {
             BrakeAssist => {
                 m.row = Row::BrakeAssist;
                 m.settings.brake_assist = !m.settings.brake_assist;
+            }
+            SwitchLine => {
+                self.route = if self.route.aspern {
+                    oeffi_arcade::route::Route::full()
+                } else {
+                    oeffi_arcade::route::Route::aspern().expect("98A")
+                };
+                self.route_changed = true;
+                self.keys.paused = false;
+                m.show(Page::Graphics);
+                self.key(KeyCode::Digit2);
             }
             SetBus(kind) => {
                 m.row = Row::Bus;
@@ -576,6 +591,24 @@ mod tests {
         for key in [Escape, Digit1, Digit2, KeyR] {
             p.key(key);
             assert_eq!(p.game.bus.kind, Solo);
+        }
+    }
+
+    #[test]
+    fn switch_lines_from_fleet_and_restart_on_the_selected_map() {
+        let mut p = Play::line(false, true);
+        for line in ["98A", "13A"] {
+            for key in [Escape, Tab, Tab, ArrowDown, ArrowDown, ArrowDown, Enter] {
+                p.key(key);
+            }
+            assert_eq!(p.route.line(), line);
+            assert!(p.route_changed && !p.keys.paused && !p.game.practice);
+            assert_eq!(p.game.next, 0);
+            assert_eq!(p.game.done.len(), p.route.names.len());
+            p.key(Digit1);
+            assert_eq!(p.game.next, p.route.practice_start() + 1);
+            p.key(Digit2);
+            assert_eq!(p.route.line(), line);
         }
     }
 

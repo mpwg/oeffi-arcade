@@ -2,6 +2,10 @@
 
 Fahre mit dem 12-Meter-Solobus oder dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
 
+Unter **Optionen → Bus/Linie → 98A nach Eßling starten** wechselst du zur zweiten Strecke. Mit **P** und zweimal **Tab** öffnest du die Auswahl. Der Linienwechsel beginnt eine neue Fahrt mit dem gewählten Bus. Auf demselben Weg kommst du zum 13A zurück.
+
+Der **98A** fährt von **Aspernstraße** nach **Eßling, Schippanisiedlung**. Auf rund **7,72 km** bedienst du **24 Haltestellen** und fährst durch **14 gewertete Kurven**. Mit **1** übst du von Aspern, Oberdorfstraße bis Heustadelgasse/Schule. Mit **2** startest du die ganze Linie. Am Desktop kannst du mit `--98a` direkt einsteigen. Die Fahrgäste wechseln an den Halten. Ampeln und Autoverkehr gibt es bisher nur beim 13A.
+
 **Wien im Juni 2026.** An der Skodagasse grüßt dich ein Bauarbeiter mit der Jausenbox in der Hand. Nach dem Halt Laudongasse querst du die Straßenbahngleise. In der Neubaugasse hältst du am Steig B zwischen den Auslagen von Turek und Anker. Hinter der Mariahilfer Straße erkennst du das Café Ritter an den roten Markisen. Am Hauptbahnhof steigen die Reisenden mit ihren Koffern am Steig G vor der verglasten Halle aus. Zum direkten Einstieg in die Einkaufsstraße drückst du **1**.
 
 ## Bauen auf macOS
@@ -139,7 +143,7 @@ Bei jeder neuen Fahrt ändert sich, wer zusammen unterwegs ist, eine Auslage ans
 
 ## Bus wählen
 
-Öffne **Optionen → Bus** vor dem Losfahren. Mit **P** und zweimal **Tab** oder mit der Menütaste und zweimal **RB** kommst du direkt dorthin. Wähle per Klick, Touch oder mit den Pfeiltasten. Die Außenkamera zeigt die Auswahl an der Starthaltestelle.
+Öffne **Optionen → Bus/Linie** vor dem Losfahren. Mit **P** und zweimal **Tab** oder mit der Menütaste und zweimal **RB** kommst du direkt dorthin. Wähle per Klick, Touch oder mit den Pfeiltasten. Die Außenkamera zeigt die Auswahl an der Starthaltestelle.
 
 - **Solobus** mit 12 Metern, zwei Achsen und drei Türen. Das kurze Heck bleibt beim Rangieren in einer Linie mit dem Vorderwagen.
 - **Gelenkbus** mit 18 Metern, drei Achsen und vier Türen. Beim Abbiegen folgt der Nachläufer einer engeren Spur. Dieser Bus ist bei der ersten Fahrt vorausgewählt.
@@ -148,7 +152,7 @@ Die Auswahl bleibt gespeichert. Nach dem Losfahren gilt ein Wechsel erst für di
 
 ### Fahrhilfen
 
-Unter **Optionen → Bus** kannst du beide Hilfen einzeln einschalten. Sie sind anfangs aus, werden gespeichert und wirken schon beim Weiterfahren.
+Unter **Optionen → Bus/Linie** kannst du beide Hilfen einzeln einschalten. Sie sind anfangs aus, werden gespeichert und wirken schon beim Weiterfahren.
 
 - Die **Lenkhilfe** folgt der Fahrlinie, solange du selbst nicht lenkst. Lass die Lenktaste oder den Stick los, damit sie wieder übernimmt.
 - Die **Bremshilfe** nimmt vor Kurven Gas weg und bremst an Haltestellen bis zum Stillstand. Du kannst stärker bremsen. Für die Abfahrt musst du selbst Gas geben oder es gedrückt halten. Im manuellen Türmodus bedienst du die Türen weiterhin selbst.
@@ -227,7 +231,7 @@ Mit dem optionalen DLSS-Build schaltet `--dlss` im Profil Hoch auf **DLSS Super 
 
 Das Spiel verwendet Rust, winit und wgpu mit Metal unter macOS und Vulkan auf den anderen Zielplattformen. SDL3 übernimmt auf dem Desktop Controller und Ton, egui die Anzeige. Android verarbeitet die Ereignisse der NativeActivity direkt über die von winit bereitgestellte Android-Anbindung. Fahrmodell, Gelenk, Spielregeln, Stadtgeometrie und Shader sind Teil des Projekts. Der Compiler verbietet `unsafe` im Spiel. Die separate Metal-Anbindung `apple-gpu` nutzt `unsafe`. In `crates/android` ist nur das Exportattribut des Android-Einstiegs davon ausgenommen. Das [lokale Paket](assets/PAKET.md) enthält Karten, Modelle, Animationen, Beleuchtung und Texturen. Für die Fahrt ist keine Internetverbindung erforderlich.
 
-Die Karte verwendet Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte sowie den Linienverlauf aus OpenStreetMap. Die Karte umfasst die Hinfahrt zum Hauptbahnhof. Die Straßen liegen auf einer Ebene. Eigene 3D-Bauteile und einzelne markante Häuser orientieren sich an [Wiener Fotovorlagen](assets/STRECKENBILDER.md). Die Fenster der Schadekgasse 2 und die Materialien für Asphalt, Granit und Putz verwenden [Fototexturen](assets/LIZENZEN.md). Gebäudedetails, Auslagen, der Bahnhofsvorplatz und die [Verkehrsabläufe](assets/leben/QUELLEN.md) sind für das Spiel vereinfacht.
+Die Karten verwenden Wiener Straßenflächen, Gebäudeumrisse, Höhen und Baumstandorte. Der Verlauf des 13A stammt aus OpenStreetMap, der des 98A aus den [Fahrplandaten der Wiener Linien](assets/QUELLEN.md). Die Straßen liegen auf einer Ebene. Eigene 3D-Bauteile und einzelne markante Häuser orientieren sich an [Wiener Fotovorlagen](assets/STRECKENBILDER.md). Die Fenster der Schadekgasse 2 und die Materialien für Asphalt, Granit und Putz verwenden [Fototexturen](assets/LIZENZEN.md). Gebäudedetails, Auslagen, der Bahnhofsvorplatz und die [Verkehrsabläufe](assets/leben/QUELLEN.md) sind für das Spiel vereinfacht.
 
 Die [Ausstattung der Bussteige](assets/strasse/LIZENZEN.md) und die [285 beschrifteten Geschäftsfronten](assets/haus/LIZENZEN.md) orientieren sich an den bis zum 15. Juni 2026 vorliegenden Karteneinträgen. Die Namen stammen aus 283 OSM-Objekten. Welche Lokale damals tatsächlich geöffnet waren, ist nur teilweise belegt. Fehlende Ansichten wurden rekonstruiert, unbelegte Fronten bleiben unbeschriftet. Der neue Spielstand benötigt das **Modellpaket in Version 2**. Wer `OEFFI_ASSETS` verwendet, aktualisiert diesen Ordner ebenfalls.
 

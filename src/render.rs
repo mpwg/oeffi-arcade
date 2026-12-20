@@ -533,6 +533,18 @@ impl Renderer {
         }
     }
 
+    pub fn replace_city(&mut self, route: &Route) {
+        self.alternate_city = None;
+        self.city = city_buffers(
+            &self.device,
+            &self.queue,
+            &city_mesh(route, self.quality),
+            self.quality != Quality::Tablet,
+        );
+        #[cfg(target_os = "macos")]
+        self.set_rays(true);
+    }
+
     pub fn apply_graphics(
         &mut self,
         route: &Route,
@@ -1208,6 +1220,29 @@ mod tests {
             buffers.iter().map(|b| b.size()).sum::<u64>(),
             u64::from(gfx.city.count) * bytes
         );
+    }
+
+    #[test]
+    fn switching_lines_discards_cached_graphics_and_renders_the_new_city() {
+        let mut play = crate::Play::line(false, true);
+        let mut gfx = Renderer::for_route(
+            &instance(),
+            None,
+            [800, 450],
+            &play.route,
+            Some(Quality::Tablet),
+        )
+        .unwrap();
+        let original = gfx.city.count;
+        let image = gfx.canvas();
+        for line in ["98A", "13A"] {
+            play.activate(crate::menu::Action::SwitchLine);
+            gfx.replace_city(&play.route);
+            assert!(gfx.alternate_city.is_none());
+            assert_eq!(gfx.city.count == original, line == "13A");
+            let encoder = play.draw(&mut gfx, &image.create_view(&Default::default()));
+            read_frame(&gfx, encoder, &image, "linienwechsel");
+        }
     }
 
     #[test]

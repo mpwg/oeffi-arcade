@@ -44,7 +44,7 @@ fn center(p: &Painter, x: f32, y: f32, txt: impl ToString, sz: f32, c: C) {
 fn stop_badge(p: &Painter, play: &Play, label: &str, name: &str) {
     panel(p, Rect::from_min_size(pos2(24., 24.), vec2(430., 73.)), 14);
     p.rect_filled(Rect::from_min_size(pos2(35., 34.), vec2(77., 52.)), 8, RED);
-    center(p, 73., 60., "13A", 30., WHITE);
+    center(p, 73., 60., play.route.line(), 30., WHITE);
     left(
         p,
         127.,
@@ -352,7 +352,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             p,
             x,
             y,
-            "ÖFFI ARCADE     /     WIEN     /     13A",
+            format!("ÖFFI ARCADE     /     WIEN     /     {}", route.line()),
             15.,
             TURQUOISE,
         );
@@ -361,7 +361,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             x,
             y + 55.,
             format!("{} erreicht", route.names[g.terminus(route)]),
-            32.,
+            if route.aspern { 25. } else { 32. },
             WHITE,
         );
         left(p, x, y + 110., format!("{} Punkte", g.score), 38., GOLD);
@@ -516,7 +516,10 @@ fn turn_guidance(route: &Route, s: f32) -> Option<(String, f32)> {
     let before = route.frame(bend - 15.).1;
     let after = route.frame(bend + 15.).1;
     let sign = before.perp_dot(after).signum();
-    let name = match i.checked_sub(first_practice_bend(route)) {
+    let name = match i
+        .checked_sub(first_practice_bend(route))
+        .filter(|_| !route.aspern)
+    {
         Some(0) => "Schadekgasse",
         Some(1) if (14.0..52.0).contains(&d) => "Links ausholen",
         Some(1) => "Kaunitzgasse",
@@ -529,7 +532,7 @@ fn turn_guidance(route: &Route, s: f32) -> Option<(String, f32)> {
 fn next_target(play: &Play, s: f32) -> (&str, f32) {
     let g = &play.game;
     let route = &play.route;
-    if g.practice {
+    if g.practice && !route.aspern {
         let first = route.bends[first_practice_bend(route)];
         if s < first {
             return ("Schadekgasse", first - s);

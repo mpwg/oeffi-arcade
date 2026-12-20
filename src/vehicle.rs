@@ -55,6 +55,7 @@ struct Display {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Part {
+    line: Option<String>,
     mesh: Model,
     fine: Option<Model>,
     #[serde(default)]
@@ -257,6 +258,7 @@ impl Suspension {
 }
 #[derive(Default)]
 pub struct Appearance {
+    pub line: &'static str,
     pub door: f32,
     pub cockpit: bool,
     pub brake: bool,
@@ -297,6 +299,7 @@ impl Rig {
                 brake,
                 travel,
                 fine: false,
+                line: "13A",
             },
             Suspension::default(),
         );
@@ -308,6 +311,7 @@ impl Rig {
             brake,
             travel,
             fine,
+            line,
         } = state;
         let (front, rear) = suspension.frames(bus);
         let door = door.clamp(0., 1.);
@@ -319,6 +323,9 @@ impl Rig {
             View::Outside
         };
         for part in &self.parts {
+            if part.line.as_deref().is_some_and(|l| l != line) {
+                continue;
+            }
             if part.view != View::Both && part.view != view {
                 continue;
             }

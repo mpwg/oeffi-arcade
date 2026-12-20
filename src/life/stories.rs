@@ -118,9 +118,22 @@ impl Encounter {
 
 fn script() -> Result<&'static Script> {
     static DATA: OnceLock<Result<Script, String>> = OnceLock::new();
-    DATA.get_or_init(|| assets::load_json("leben/alltag.json").map_err(|e| format!("{e:#}")))
-        .as_ref()
-        .map_err(|e| anyhow::anyhow!("{e}"))
+    DATA.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct Stops {
+            platforms: HashMap<String, Platform>,
+        }
+        let mut script: Script =
+            assets::load_json("leben/alltag.json").map_err(|e| format!("{e:#}"))?;
+        script.platforms.extend(
+            assets::load_json::<Stops>("98a-stationen.json")
+                .map_err(|e| format!("{e:#}"))?
+                .platforms,
+        );
+        Ok(script)
+    })
+    .as_ref()
+    .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 pub(super) fn validate() -> Result<()> {
@@ -140,7 +153,11 @@ pub(super) fn validate() -> Result<()> {
         );
     }
     let mut ids = std::collections::HashSet::new();
-    for name in assets::load_json::<Stops>("13a.json")?.names {
+    for name in assets::load_json::<Stops>("13a.json")?
+        .names
+        .into_iter()
+        .chain(assets::load_json::<Stops>("98a.json")?.names)
+    {
         let p = script
             .platforms
             .get(&name)

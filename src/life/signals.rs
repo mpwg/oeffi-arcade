@@ -204,7 +204,7 @@ impl Signals {
         // Beide Karten haben dieselben Weltkoordinaten, aber andere Streckenmeter.
         let shift = super::traffic::shift(route);
         let mut junctions = Vec::new();
-        for mut site in sites {
+        for mut site in sites.into_iter().filter(|_| !route.aspern) {
             site.line -= shift;
             site.clear -= shift;
             if site.line < 0. || site.line > *route.at.last().unwrap() {

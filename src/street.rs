@@ -92,6 +92,7 @@ struct Scene {
     locations: Locations,
     crossings: crossings::Survey,
     fittings: Fittings,
+    east: Greenery,
     long: Greenery,
     short: Greenery,
 }
@@ -119,7 +120,15 @@ impl Scene {
             surface.validate()?;
         }
         models.plants.validate()?;
-        let locations: Locations = assets::load_json("strasse/standorte.json")?;
+        let east = Route::aspern()?;
+        #[derive(Deserialize)]
+        struct Stations {
+            stations: HashMap<String, Vec<Placement>>,
+        }
+        let mut locations: Locations = assets::load_json("strasse/standorte.json")?;
+        locations
+            .stations
+            .extend(assets::load_json::<Stations>("98a-stationen.json")?.stations);
         for item in locations
             .stations
             .values()
@@ -141,7 +150,7 @@ impl Scene {
                 );
             }
         }
-        for name in full.names.iter().chain(&short.names) {
+        for name in full.names.iter().chain(&short.names).chain(&east.names) {
             ensure!(
                 locations
                     .stations
@@ -157,18 +166,20 @@ impl Scene {
             .chain(&locations.crossings)
             .chain(&full.crossings)
             .chain(&short.crossings)
+            .chain(&east.crossings)
         {
             ensure!(
                 a != b && width > 0. && a.distance(b) / models.stripe_spacing < 4096.,
                 "Ungültiger Schutzweg bei {a}"
             );
         }
-        for &[a, b] in full.gates.iter().chain(&short.gates) {
+        for &[a, b] in full.gates.iter().chain(&short.gates).chain(&east.gates) {
             ensure!(
                 a != b && a.distance(b) / models.arrow_spacing.min(models.flag_spacing) < 4096.,
                 "Ungültige Streckenbegrenzung bei {a}"
             );
         }
+        let east = Greenery::load("98a-gruen.json", east.trees.len(), &models.plants)?;
         let long = Greenery::load("13a-gruen.json", full.trees.len(), &models.plants)?;
         let short = Greenery::load("gruen.json", short.trees.len(), &models.plants)?;
         Ok(Self {
@@ -176,6 +187,7 @@ impl Scene {
             locations,
             crossings,
             fittings: assets::load_json("strasse/einbauten.json")?,
+            east,
             long,
             short,
         })
@@ -216,7 +228,7 @@ fn scale(x: f32, y: f32, z: f32) -> Mat4 {
 /// Simulation und Fahrbahnmarkierung verwenden dieselben Schutzwegachsen.
 pub fn crossings(route: &Route) -> impl Iterator<Item = Crossing> {
     let scene = scene();
-    let extra: &[Crossing] = if route.is_full() {
+    let extra: &[Crossing] = if route.is_full() && !route.aspern {
         &scene.crossings.extra
     } else {
         &[]
@@ -225,7 +237,7 @@ pub fn crossings(route: &Route) -> impl Iterator<Item = Crossing> {
         .crossings
         .iter()
         .filter(|&&c| scene.crossings.keep(c))
-        .chain(&scene.locations.crossings)
+        .chain(scene.locations.crossings.iter().filter(|_| !route.aspern))
         .chain(extra)
         .copied()
 }
@@ -263,7 +275,9 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
     let scene = scene();
     let models = &scene.models;
     let locations = &scene.locations;
-    let survey = if route.is_full() {
+    let survey = if route.aspern {
+        &scene.east
+    } else if route.is_full() {
         &scene.long
     } else {
         &scene.short
@@ -272,9 +286,16 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
     for crossing in crossings(route) {
         scene.crossings.paint(mesh, route, models, crossing);
     }
-    for &foot in route.lamps.iter().chain(&locations.lamps) {
+    for &foot in route
+        .lamps
+        .iter()
+        .chain(locations.lamps.iter().filter(|_| !route.aspern))
+    {
         let (s, _) = route.project(foot);
         lamp(mesh, foot, (route.frame(s).0 - foot).normalize());
+    }
+    if route.aspern {
+        return;
     }
     for &p in &locations.bollards {
         models.bollard.place(mesh, pose(p, Vec2::X));

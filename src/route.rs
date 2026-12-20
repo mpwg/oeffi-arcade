@@ -18,6 +18,8 @@ pub struct Building {
 }
 #[derive(Deserialize)]
 pub struct Route {
+    #[serde(skip)]
+    pub aspern: bool,
     pub stops: Vec<Vec2>,
     #[serde(default)]
     pub names: Vec<String>,
@@ -74,6 +76,9 @@ impl Route {
     }
 
     pub fn practice_start(&self) -> usize {
+        if self.aspern {
+            return 2;
+        }
         self.names
             .iter()
             .position(|name| name == "Neubaugasse")
@@ -81,9 +86,21 @@ impl Route {
     }
 
     pub(crate) fn load(full: bool) -> Result<Self> {
-        let path = if full { "13a.json" } else { "wien.json" };
+        Self::from_map(if full { "13a.json" } else { "wien.json" })
+    }
+
+    pub fn aspern() -> Result<Self> {
+        Self::from_map("98a.json")
+    }
+
+    pub fn line(&self) -> &'static str {
+        if self.aspern { "98A" } else { "13A" }
+    }
+
+    fn from_map(path: &str) -> Result<Self> {
+        let full = path != "wien.json";
         let mut v: Self = assets::load_json(path)?;
-        let section: Section = assets::load_json("linie.json")?;
+        v.aspern = path == "98a.json";
         ensure!(
             v.route.len() > 1 && v.route.windows(2).all(|p| p[0].distance_squared(p[1]) > 0.),
             "Fehlerhafte Fahrlinie in {path}"
@@ -94,6 +111,18 @@ impl Route {
                 .push(v.distances.last().unwrap() + points[0].distance(points[1]));
         }
         v.at = v.stops.iter().map(|&p| v.project(p).0).collect();
+        if v.aspern {
+            ensure!(
+                v.names.len() == 24
+                    && v.at.len() == 24
+                    && v.bends.iter().any(|&b| b > v.at[2] && b < v.at[3])
+                    && v.bends.windows(2).all(|p| p[0] < p[1])
+                    && v.at.windows(2).all(|p| p[0] < p[1]),
+                "Fehlerhafte Halte oder Kurven in {path}"
+            );
+            return Ok(v);
+        }
+        let section: Section = assets::load_json("linie.json")?;
         v.gates.extend(section.gates);
         if !full {
             v.names = section.names;
@@ -256,6 +285,16 @@ fn period_and_surveyed_floor_count_drive_the_window_layout() {
             .unwrap();
     assert_eq!(annex.storeys(), 1);
     assert!(annex.modern_style());
+}
+
+#[test]
+fn aspern_to_essling_has_24_ordered_platforms() {
+    let line = Route::aspern().unwrap();
+    assert_eq!(line.names[0], "Aspernstraße");
+    assert_eq!(line.names[23], "Eßling, Schippanisiedlung");
+    assert!((7700.0..7750.0).contains(&(line.at[23] - line.at[0])));
+    assert!(line.at.windows(2).all(|s| s[1] > s[0] + 100.));
+    assert_eq!(line.bends.len(), 14);
 }
 
 #[test]

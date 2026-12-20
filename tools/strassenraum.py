@@ -120,3 +120,169 @@ def skyline(data, line, source):
                         "roof": 1.55 if height < 8 else 0.25,
                     }
                 )
+
+
+def decorate(data, line, surface, source, stops):
+    """Setze Ausstattung in den lokalen Achsen der Straßenabschnitte."""
+    import math
+
+    import numpy as np
+
+    items = stops["surroundings"]
+    edge = surface.boundary
+    buildings = sh.union_all([sh.Polygon(h["base"]) for h in data["buildings"]])
+    obstacles = sh.union_all(
+        [
+            surface,
+            buildings,
+            sh.MultiPoint(data["trees"]).buffer(0.42),
+            sh.MultiPoint(
+                [p for points in stops["waits"].values() for p in points]
+            ).buffer(0.65),
+        ]
+    )
+    sh.prepare(obstacles)
+
+    def frame(s):
+        p = np.array(line.interpolate(s).coords[0])
+        f = np.array(line.interpolate(s + 0.5).coords[0]) - p
+        f /= np.linalg.norm(f)
+        return p, f, np.array([-f[1], f[0]])
+
+    def rim(s, side=1, gap=0.47):
+        p, _, r = frame(s)
+        cut = edge.intersection(sh.LineString([p, p + side * 12 * r]))
+        if cut.is_empty:
+            return None
+        q = p + side * (sh.Point(p).distance(cut) + gap) * r
+        if not obstacles.intersects(sh.Point(q).buffer(min(gap * 0.8, 0.32))):
+            return q
+        return None
+
+    def add(key, p, axis, length=1):
+        angle = math.degrees(math.atan2(axis[1], axis[0]))
+        item = {"parts": [key], "at": pairs([p])[0], "yaw": round(angle, 3)}
+        if length != 1:
+            item["scale"] = [round(length, 3), 1, 1]
+        items.append(item)
+
+    # Freileitungen folgen jeweils einer Straßenseite. Keine Sehne
+    # über eine Abzweigung oder durch ein Gebäude ziehen.
+    spans = [
+        (1510, 2440, 1),
+        (2550, 2735, 1),
+        (2760, 3745, -1),
+        (3770, 3910, 1),
+        (3950, 4260, 1),
+        (4320, 5140, -1),
+        (6420, 7130, -1),
+        (7180, 7760, 1),
+    ]
+    data["lamps"] = [
+        pt
+        for pt in data["lamps"]
+        if not any(a <= line.project(sh.Point(pt)) <= b for a, b, _ in spans)
+    ]
+    for start, end, side in spans:
+        prev = None
+        for s in range(start, end, 32):
+            for delta in (0, -2, 2, -5, 5, -8, 8):
+                q = rim(s + delta, side, 0.62)
+                if q is None or line.distance(sh.Point(q)) > 7.5:
+                    continue
+                add("holzmast", q, -side * frame(s + delta)[2])
+                if prev is not None:
+                    seg = sh.LineString([prev, q])
+                    if seg.length < 53 and buildings.disjoint(seg):
+                        add("freileitung", (q + prev) / 2, q - prev, seg.length)
+                prev = q
+                break
+    # Markierungen nur auf durchgehender Fahrbahn zwischen Querungen.
+    crossings = sh.MultiLineString([c[:2] for c in data["crossings"]])
+    for start, end, offset, step in [
+        (10, 61, -1.62, 5),
+        (123, 595, -1.67, 6),
+        (655, 838, -1.55, 5),
+        (1834, 1975, -1.55, 5),
+        (2780, 3140, -1.47, 5),
+        (4210, 4277, -1.53, 5),
+        (5210, 5795, -1.72, 6),
+        (6100, 6210, -1.6, 5),
+    ]:
+        for s in range(start, end, step):
+            p, f, r = frame(s)
+            q = p + offset * r
+            run = sh.LineString([q - f, q + f])
+            if surface.contains(run.buffer(0.25)) and run.distance(crossings) > 2:
+                add("leitlinie", q, f, step * 0.39)
+    for s in (4035, 4780, 6160):
+        p, f, r = frame(s)
+        if surface.contains(sh.Point(p).buffer(1.95)):
+            add("tempo30", p, r)
+    for s in range(117, 7740, 59):
+        p, f, r = frame(s)
+        if sh.Point(p).distance(crossings) > 6:
+            add("kanal", p + 0.65 * r, f)
+    for s in (879, 1137, 1331, 1421, 5939, 6068):
+        q = rim(s)
+        if q is not None:
+            add("schutzwegtafel", q, frame(s)[2])
+    for s in range(1428, 1446, 2):
+        q = rim(s, gap=0.36)
+        if q is not None:
+            add("schulpoller", q, frame(s)[2])
+    for s in (844, 845, 846, 5920, 5921, 5922, 5923):
+        q = rim(s, -1, 0.98)
+        if q is not None:
+            add("radbuegel", q, frame(s)[2])
+    for s in (3480, 4090, 4520, 4885, 6530, 6950, 7470):
+        for i in range(6 if s == 6530 else 2):
+            q = rim(s + 0.72 * i, 1, 0.65)
+            if q is not None:
+                add("altpapier" if i % 2 else "restmuell", q, -frame(s)[1])
+    for g, a in source("FMZKBKMOGD", line.buffer(10)):
+        if a["LAYER"] != "Stationseinrichtung" or not 5 < g.area < 8:
+            continue
+        pos = np.array(g.centroid.coords[0])
+        p, f, r = frame(line.project(g.centroid))
+        axis = r * np.sign((pos - p) @ r)
+        box = sh.LineString([pos - 2.7 * f, pos + 2.7 * f]).buffer(
+            1.15, cap_style="flat"
+        )
+        if not box.intersects(surface.union(buildings)):
+            add("wartehaus", pos, axis)
+    for name in data["names"][1:]:
+        station = stops["stations"][name]
+        x, z = station[0]["at"]
+        station.append({"at": [x + 0.15, z + 0.45], "parts": ["papierkorb"]})
+    # Die Querungen werden aus den Schutzwegachsen der Wiener Karte
+    # bestimmt. Phasen und Rufabstände sind Spielparameter.
+    sites = []
+    for target in (68, 606, 5439, 5671):
+        a, b, width = min(
+            data["crossings"],
+            key=lambda c: (
+                abs(line.project(sh.LineString(c[:2]).centroid) - target)
+                if line.intersects(sh.LineString(c[:2]))
+                else math.inf
+            ),
+        )
+        s = line.project(sh.LineString([a, b]).intersection(line).centroid)
+        stop = round(s - width / 2 - 2.2, 2)
+        for delta in (0, -1, 1, -2, 2, -3):
+            q = rim(stop + delta)
+            if q is not None:
+                break
+        if q is None:
+            raise ValueError(f"Kein Ampelmast bei {target}")
+        sites.append(
+            {
+                "line": stop,
+                "clear": round(s + 21, 2),
+                "pole": pairs([q])[0],
+                "walk": [a, b],
+                "advance": 65,
+                "offset": target % 13,
+            }
+        )
+    return sites

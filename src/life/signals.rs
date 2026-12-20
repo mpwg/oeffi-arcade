@@ -49,8 +49,12 @@ struct Crossing {
     offset: f32,
 }
 
-fn load() -> Result<Vec<Crossing>> {
-    let list: Vec<Crossing> = assets::load_json("leben/knoten.json")?;
+fn load(aspern: bool) -> Result<Vec<Crossing>> {
+    let list: Vec<Crossing> = assets::load_json(if aspern {
+        "98a-knoten.json"
+    } else {
+        "leben/knoten.json"
+    })?;
     let mut previous = 0.;
     for c in &list {
         ensure!(
@@ -69,7 +73,8 @@ fn load() -> Result<Vec<Crossing>> {
 
 pub(super) fn validate() -> Result<()> {
     models()?;
-    load().map(drop)
+    load(false)?;
+    load(true).map(drop)
 }
 
 pub(super) struct Junction {
@@ -200,11 +205,11 @@ impl Signals {
     }
 
     pub(crate) fn new(route: &Route) -> Self {
-        let sites = load().expect("Ampelstandorte");
-        // Beide Karten haben dieselben Weltkoordinaten, aber andere Streckenmeter.
+        let sites = load(route.aspern).expect("Ampelstandorte");
+        // Die Kurzkarte des 13A hat einen anderen Ursprung für die Streckenmeter.
         let shift = super::traffic::shift(route);
         let mut junctions = Vec::new();
-        for mut site in sites.into_iter().filter(|_| !route.aspern) {
+        for mut site in sites {
             site.line -= shift;
             site.clear -= shift;
             if site.line < 0. || site.line > *route.at.last().unwrap() {

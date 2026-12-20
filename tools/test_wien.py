@@ -110,6 +110,28 @@ class MapTest(unittest.TestCase):
 
 
 class DonaustadtTest(unittest.TestCase):
+    def test_street_furniture_and_signals(self):
+        assets = Path(__file__).resolve().parents[1] / "assets"
+        data = json.loads((assets / "98a.json").read_text())
+        fixtures = json.loads((assets / "98a-stationen.json").read_text())
+        signals = json.loads((assets / "98a-knoten.json").read_text())
+        line = LineString(data["route"])
+        road = union_all(polygons(data["road"]))
+        prepare(road)
+        self.assertEqual(len(signals), 4)
+        for signal in signals:
+            self.assertFalse(road.intersects(Point(signal["pole"])))
+            cut = LineString(signal["walk"]).intersection(line)
+            self.assertFalse(cut.is_empty)
+            self.assertLess(signal["line"], line.project(cut.centroid))
+            self.assertGreater(signal["clear"], line.project(cut.centroid))
+        for item in fixtures["surroundings"]:
+            key = item["parts"][0]
+            if key in {"kanal", "leitlinie", "tempo30"}:
+                self.assertTrue(road.contains(Point(item["at"])), item)
+            elif key != "freileitung":
+                self.assertFalse(road.contains(Point(item["at"])), item)
+
     def test_surface_layers(self):
         assets = Path(__file__).resolve().parents[1] / "assets"
         data = json.loads((assets / "98a.json").read_text())

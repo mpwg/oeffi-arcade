@@ -22,7 +22,7 @@ Die Bank bei der Siebensterngasse ändert sich, die Kamera bleibt gleich. Mit `O
 
 | Bestandteil | Dateien und Zuständigkeit |
 | --- | --- |
-| [Karte](QUELLEN.md) | `13a.json` und `13a-gruen.json` beschreiben den 13A. Für den 98A gehören `98a.json`, `98a-gruen.json`, `98a-parken.json` und `98a-stationen.json` zusammen. `wien.json` und `gruen.json` enthalten die Kurzkarte. `linie.json` enthält weitere Streckendaten. |
+| [Karte](QUELLEN.md) | `13a.json` und `13a-gruen.json` beschreiben den 13A. Für den 98A gehören `98a.json`, `98a-gruen.json`, `98a-parken.json`, `98a-knoten.json` und `98a-stationen.json` zusammen. `wien.json` und `gruen.json` enthalten die Kurzkarte. `linie.json` enthält weitere Streckendaten. |
 | [Busse](bus/README.md) | `bus/modell.json` (Gelenkbus) und `bus/solo.json` (Solobus) verbinden die Meshes mit Achsen, Gelenk, Türöffnungen und Fahrerplatz. Die Anschlussmaße müssen zum Fahrmodell passen. |
 | [Gebäude](ARCHITEKTUR.md) | `architektur.json`, `haus/bauteile.json`, `farben.json`, `schrift.json`, `viertel.json`, `lokale.json` und `buchstaben.json` bestimmen Vorlagen, Bauteile, Farbzuordnung, Beschriftung, Quartiere und einzelne Häuser. |
 | [Straße](strasse/README.md) | `strasse/szene.json` ordnet Modelle zu. Standorte, zusätzliche Schutzwege und Straßeneinbauten sind getrennt davon gespeichert. |

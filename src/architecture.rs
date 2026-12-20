@@ -94,7 +94,9 @@ fn building(
     let mut wall = facade
         .walls
         .color(area.map_or(id, |a| a.walls[id % a.walls.len()]));
-    let modern = house.modern_style() || area.is_some_and(|s| h > s.modern_above);
+    let modern = (route.aspern && !house.has_period())
+        || house.modern_style()
+        || area.is_some_and(|s| h > s.modern_above);
     let detail = plan.details.iter().find(|d| d.matches(house));
     if let Some(item) = detail {
         wall = facade.walls.color(item.wall);
@@ -124,9 +126,35 @@ fn building(
         let from_street = route.frame(s).0 - center;
         let span = (b - a) / w;
         let outward = -winding * span.perp();
+        if house.residential {
+            m.quad(xyz(a, -0.1), xyz(b, -0.1), xyz(b, h), xyz(a, h), wall);
+            if w >= 2.4
+                && h >= 2.65
+                && from_street.length() < 65.
+                && outward.dot(from_street) > -20.
+            {
+                let f = Front {
+                    style,
+                    mid: xyz(center, 0.),
+                    right: xyz(-span * winding, 0.),
+                    out: xyz(outward, 0.),
+                    width: w,
+                };
+                plan.dwelling(
+                    m,
+                    &f,
+                    h,
+                    house.storeys(),
+                    id,
+                    outward.dot(from_street) > 0.6 * from_street.length(),
+                );
+            }
+            continue;
+        }
         let units = register.find(a, b, winding);
         let detailed = units.is_some()
-            || w > 3.7
+            || !route.aspern
+                && w > 3.7
                 && from_street.length() < 24.
                 && outward.dot(from_street) > 1.2
                 && route.clear_view(center + from_street, center + outward * 0.15) >= 1.;
@@ -234,7 +262,18 @@ fn building(
         (mid - *a).perp_dot(d) * (l[(i + 2) % l.len()] - *a).perp_dot(d) >= 0.
     });
     let roof = h + house.roof;
-    if convex && house.roof > 0.3 {
+    if let Some(start) = house.gable
+        && l.len() == 4
+        && start < 2
+    {
+        let [a, b, c, d] = [0, 1, 2, 3].map(|i| xyz(l[(start + i) % 4], h));
+        let p = ((a + b) * 0.5).with_y(roof);
+        let q = ((c + d) * 0.5).with_y(roof);
+        m.tri(a, b, p, wall);
+        m.tri(c, d, q, wall);
+        m.quad(b, c, q, p, roof_color);
+        m.quad(d, a, p, q, roof_color);
+    } else if convex && house.roof > 0.3 {
         for (&a, &b) in l.iter().zip(l.iter().cycle().skip(1)) {
             m.tri(xyz(a, h), xyz(b, h), xyz(mid, roof), roof_color);
         }

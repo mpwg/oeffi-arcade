@@ -11,6 +11,8 @@ use std::{collections::BTreeMap, sync::OnceLock};
 pub(super) struct Plan {
     pub sections: BTreeMap<String, Section>,
     pub details: Vec<Detail>,
+    windows: Vec<Model>,
+    entrance: Model,
     podium: Model,
     bay_width: f32,
     height: f32,
@@ -56,6 +58,40 @@ impl Detail {
 }
 
 impl Plan {
+    pub fn dwelling(
+        &self,
+        m: &mut Mesh,
+        f: &Front,
+        h: f32,
+        floors: u8,
+        id: usize,
+        street_side: bool,
+    ) {
+        let n = (f.width / self.bay_width).round().max(1.) as usize;
+        let width = f.width / n as f32;
+        let step = h / floors as f32;
+        for row in 0..floors {
+            for i in 0..n {
+                let x = (i as f32 + 0.5) * width - f.width * 0.5;
+                let model = if row == 0 && i == id % n && n > 1 && street_side {
+                    &self.entrance
+                } else {
+                    &self.windows
+                        [(id + usize::from((i + id).is_multiple_of(5))) % self.windows.len()]
+                };
+                model.place(
+                    m,
+                    f.transform(
+                        x,
+                        row as f32 * step,
+                        (width / self.bay_width).min(1.1),
+                        (step / 3.).min(1.14),
+                    ),
+                );
+            }
+        }
+    }
+
     pub fn section(&self, route: &Route, mid: Vec2) -> Option<&Section> {
         let i = route
             .stops
@@ -79,6 +115,7 @@ fn load() -> Result<Plan> {
     ensure!(
         data.height > 0.
             && data.bay_width >= 1.
+            && !data.windows.is_empty()
             && !data.sections.is_empty()
             && data
                 .sections

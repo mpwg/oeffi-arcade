@@ -9,12 +9,15 @@ pub struct Building {
     pub base: Vec<Vec2>,
     pub height: f32,
     pub roof: f32,
+    pub gable: Option<usize>,
+    #[serde(default)]
+    pub residential: bool,
     #[serde(default)]
     year: u16,
     #[serde(default)]
     floors: u8,
     #[serde(default)]
-    modern: bool,
+    modern: Option<bool>,
 }
 #[derive(Deserialize)]
 pub struct Route {
@@ -51,7 +54,10 @@ impl Building {
         n.clamp(1, ((self.height / 2.5) as u8).max(1))
     }
     pub fn modern_style(&self) -> bool {
-        self.modern || self.year > 1945
+        self.modern.unwrap_or_default() || self.year > 1945
+    }
+    pub fn has_period(&self) -> bool {
+        self.modern.is_some() || self.year > 0
     }
 }
 #[derive(Deserialize)]

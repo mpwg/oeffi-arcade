@@ -29,6 +29,12 @@ pub fn build(route: &Route, detail: CityDetail) -> Mesh {
     street::terrain(&mut m, route);
     use super::architecture::{build, build_compact, build_light};
     for house in &route.buildings {
+        // Die Siedlungsfassaden verwenden in allen Stufen dieselben
+        // flachen Bauteile. Keine zweite Kopie im Tablet-Puffer anlegen.
+        if house.residential {
+            build_light(&mut m, house, route);
+            continue;
+        }
         match detail {
             CityDetail::Light => build_light(&mut m, house, route),
             CityDetail::Full => build(&mut m, house, route),

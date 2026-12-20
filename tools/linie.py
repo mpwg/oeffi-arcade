@@ -242,6 +242,20 @@ OFFSETS_98A = [
     (4140, 1.35),
     (4725, 0.85),
     (4780, 1.35),
+    # Durch die Busbucht an der Kirschenallee und zurück in die rechte Spur.
+    (5200, 1.35),
+    (5230, 3.15),
+    (5300, 3.15),
+    (5350, 5.5),
+    (5380, 7.1),
+    (5410, 7.75),
+    (5422, 7.1),
+    (5450, 4.65),
+    (5480, 4.55),
+    (5510, 3.15),
+    (5640, 3.05),
+    (5750, 2.45),
+    (5790, 2.25),
     (5820, 1.35),
     (5846, 3.35),
     (5870, 1.35),
@@ -387,12 +401,12 @@ def aspern():
             break
         if all(abs(samples[i] - b) > 40 for b in bends):
             bends.append(int(samples[i]))
-    return dict(
-        route=list(line.coords),
-        names=[names[r["stop_id"]] for r in times],
-        stops=city.pairs(line.interpolate(line.project(p)).coords[0] for p in stops),
-        bends=sorted(bends),
-    )
+    return {
+        "route": list(line.coords),
+        "names": [names[r["stop_id"]] for r in times],
+        "stops": city.pairs(line.interpolate(line.project(p)).coords[0] for p in stops),
+        "bends": sorted(bends),
+    }
 
 
 def widen(road, line):
@@ -481,10 +495,22 @@ def streets(data, line, surface, source, east):
     data["lamps"] = city.pairs(lamps)
 
 
+def curb(edge, p, f, right, d):
+    a = p + d * f
+    hit = edge.intersection(LineString([a, a + 12 * right]))
+    return max(2, Point(a).distance(hit)) if not hit.is_empty else 4
+
+
 def platforms(data, line, surface):
     """Wartepositionen rechts neben der Fahrbahn, relativ zur Vorderachse."""
-    result = dict(stations={}, waits={}, platforms={})
+    result = {"stations": {}, "waits": {}, "platforms": {}}
+    import shapely as sh
+
     edge = surface.boundary
+    obstacles = surface.union(
+        sh.union_all([sh.Polygon(h["base"]) for h in data["buildings"]])
+    ).buffer(0.25)
+    sh.prepare(obstacles)
     for i, (name, stop) in enumerate(zip(data["names"], data["stops"])):
         s = line.project(Point(stop))
         p = np.array(stop)
@@ -494,31 +520,54 @@ def platforms(data, line, surface):
         f /= np.linalg.norm(f)
         right = np.array([-f[1], f[0]])
 
-        def curb(d):
-            a = p + d * f
-            hit = edge.intersection(LineString([a, a + 12 * right]))
-            return max(2, Point(a).distance(hit)) if not hit.is_empty else 4
-
         result["stations"][name] = [
-            dict(at=[round(curb(3) + 0.5, 2), -3], parts=["haltestelle-98a"])
+            {
+                "at": [round(curb(edge, p, f, right, 3) + 0.5, 2), -3],
+                "parts": ["haltestelle-98a"],
+            }
         ]
-        waits = [p + d * f + (curb(d) + 0.8) * right for d in (1, -3, -9, -13)]
+        # An Ausfahrten und Querstraßen entlang des Steigs ausweichen.
+        waits = []
+        paths = []
+        for door in (1, -3, -9, -13):
+            choices = []
+            for shift in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5):
+                d = door + shift
+                w = p + d * f + (curb(edge, p, f, right, d) + 0.8) * right
+                if any(np.linalg.norm(w - other) < 1.15 for other in waits):
+                    continue
+                for direction in (1, -1):
+                    end = w + direction * 1.6 * f
+                    if not obstacles.intersects(LineString([w, end])):
+                        choices.append(
+                            (
+                                abs(shift) + max(0, curb(edge, p, f, right, d) - 3),
+                                w,
+                                end,
+                            )
+                        )
+                        break
+            if not choices:
+                raise ValueError(f"Kein freier Warteplatz bei {name}")
+            _, w, end = min(choices, key=lambda c: c[0])
+            waits.append(w)
+            paths.append(end)
         result["waits"][name] = city.pairs(waits)
-        result["platforms"][name] = dict(
-            id=100 + i,
-            paths=city.pairs(w + 1.6 * f for w in waits),
-            activities=["phone", "watch", "wave"],
-            meet=[None, 1, None, 3],
-        )
+        result["platforms"][name] = {
+            "id": 100 + i,
+            "paths": city.pairs(paths),
+            "activities": ["phone", "watch", "wave"],
+            "meet": [None, 1, None, 3],
+        }
     return result
 
 
 def main():
-    import import_gruen as green
-    import shapely as sh
-
     import argparse
     from functools import partial
+
+    import import_gruen as green
+    import shapely as sh
 
     parser = argparse.ArgumentParser()
     parser.add_argument("line", choices=["13a", "98a"], nargs="?", default="13a")
@@ -580,7 +629,13 @@ def main():
     }
     files = [(f"{name}.json", data), (f"{name}-gruen.json", parks)]
     if east:
-        files.append(("98a-stationen.json", platforms(data, line, surface)))
+        from donaustadt import houses, parking, surroundings
+
+        stops = platforms(data, line, surface)
+        surroundings(data, line, surface, source, stops, parks)
+        houses(data)
+        files.append(("98a-stationen.json", stops))
+        files.append(("98a-parken.json", parking(data, line, surface, source)))
     for name, value in files:
         city.OUTPUT.with_name(name).write_text(
             json.dumps(

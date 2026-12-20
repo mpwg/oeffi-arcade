@@ -109,6 +109,50 @@ class MapTest(unittest.TestCase):
         self.assertAlmostEqual(annex["height"] + annex["roof"], 4.19, delta=0.25)
 
 
+class DonaustadtTest(unittest.TestCase):
+    def test_platform_and_parking_clearance(self):
+        import numpy as np
+
+        assets = Path(__file__).resolve().parents[1] / "assets"
+        data = json.loads((assets / "98a.json").read_text())
+        platforms = json.loads((assets / "98a-stationen.json").read_text())
+        cars = json.loads((assets / "98a-parken.json").read_text())
+        half_width, half_length = json.loads(
+            (assets / "leben/verkehr.json").read_text()
+        )["half_size"]
+        self.assertIn(
+            "aspernstrasse",
+            [
+                part
+                for item in platforms["stations"]["Aspernstraße"]
+                for part in item["parts"]
+            ],
+        )
+        self.assertEqual(len(platforms["waits"]), 24)
+        self.assertTrue(any("gable" in h for h in data["buildings"]))
+        road = union_all(polygons(data["road"]))
+        prepare(road)
+        for name, points in platforms["waits"].items():
+            paths = platforms["platforms"][name]["paths"]
+            for p, end in zip(points, paths, strict=True):
+                self.assertFalse(road.intersects(LineString([p, end])), name)
+        self.assertLess(platforms["stations"]["Kirschenallee"][0]["at"][0], 3.5)
+        line = LineString(data["route"])
+        self.assertTrue(cars)
+        for car in cars:
+            p = np.array(car["position"])
+            f = np.array(car["forward"])
+            r = np.array([-f[1], f[0]])
+            shape = Polygon(
+                [
+                    p + x * r * half_width + y * f * half_length
+                    for x, y in [(1, 1), (1, -1), (-1, -1), (-1, 1)]
+                ]
+            )
+            self.assertTrue(road.contains(shape), car)
+            self.assertGreater(shape.distance(line), 2.6)
+
+
 class FullLineTest(unittest.TestCase):
     def test_crossings_and_lamps_run_along_the_new_sections(self):
         data = json.loads(

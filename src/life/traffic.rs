@@ -44,13 +44,16 @@ struct Plans {
     reference: f32,
     lanes: Vec<Lane>,
     parked: Vec<Parked>,
+    #[serde(skip)]
+    east: Vec<Parked>,
 }
 
 impl Plans {
     fn load() -> Result<Self> {
-        let plans: Plans = assets::load_json("leben/verkehr.json")?;
+        let mut plans: Plans = assets::load_json("leben/verkehr.json")?;
+        plans.east = assets::load_json("98a-parken.json")?;
         ensure!(plans.half_size.min_element() > 0., "Ungültige Fahrzeugmaße");
-        for car in &plans.parked {
+        for car in plans.parked.iter().chain(&plans.east) {
             ensure!(
                 (car.forward.length() - 1.).abs() < 0.001,
                 "Ungültige Parkrichtung"
@@ -186,10 +189,10 @@ impl Traffic {
         if dt <= 0. || !dt.is_finite() {
             return;
         }
+        self.position = Some(bus.pos);
         if route.aspern {
             return;
         }
-        self.position = Some(bus.pos);
         let plans = plans().expect("Fahrspuren");
         let shift = shift(route);
         let s = route.project(bus.pos).0 + shift;
@@ -247,16 +250,23 @@ impl Traffic {
                     .zip(states)
                     .map(move |(v, state)| Car::at(route, lane, v, state, shift))
             });
-        let parked = plans.parked.iter().map(|p| Car {
+        let parked = if route.aspern {
+            &plans.east
+        } else {
+            &plans.parked
+        }
+        .iter()
+        .map(|p| Car {
             center: p.position,
             forward: p.forward,
             variant: p.variant,
             travel: None,
         });
         (!route.aspern)
-            .then_some(moving.chain(parked))
+            .then_some(moving)
             .into_iter()
             .flatten()
+            .chain(parked)
     }
 
     pub fn obstacles(&self, route: &Route) -> Vec<[Vec2; 2]> {
@@ -273,6 +283,22 @@ mod tests {
     use super::*;
     use crate::mesh::{Frustum, MeshView};
     use glam::{Mat4, Vec3};
+
+    #[test]
+    fn parking_obstacles_follow_the_bus_in_essling() {
+        let route = Route::aspern().unwrap();
+        let mut traffic = Traffic::default();
+        let car = traffic
+            .cars(&route)
+            .find(|c| route.project(c.center).0 > 5200.)
+            .unwrap();
+        let edges = car.edges(0.);
+        assert!(!traffic.obstacles(&route).contains(&edges[0]));
+        let bus = Bus::new(route.frame(route.project(car.center).0).0, 0.);
+        traffic.step(&route, &bus, 1. / 60.);
+        let obstacles = traffic.obstacles(&route);
+        assert!(edges.iter().all(|e| obstacles.contains(e)));
+    }
 
     #[test]
     fn camera_skips_hidden_cars_and_selects_detail_from_the_eye() {

@@ -75,12 +75,15 @@ struct Placement {
     at: Vec2,
     #[serde(default)]
     yaw: f32,
+    scale: Option<Vec3>,
     parts: Vec<String>,
 }
 
 impl Placement {
     fn place(&self, mesh: &mut Mesh, models: &Models, frame: Mat4) {
-        let transform = frame * pose(self.at, Vec2::from_angle(self.yaw.to_radians()));
+        let transform = frame
+            * pose(self.at, Vec2::from_angle(self.yaw.to_radians()))
+            * Mat4::from_scale(self.scale.unwrap_or(Vec3::ONE));
         for key in &self.parts {
             models.equipment[key].place(mesh, transform);
         }
@@ -93,6 +96,7 @@ struct Scene {
     crossings: crossings::Survey,
     fittings: Fittings,
     east: Greenery,
+    surroundings: Vec<Placement>,
     long: Greenery,
     short: Greenery,
 }
@@ -123,12 +127,15 @@ impl Scene {
         let east = Route::aspern()?;
         #[derive(Deserialize)]
         struct Stations {
+            surroundings: Vec<Placement>,
             stations: HashMap<String, Vec<Placement>>,
         }
         let mut locations: Locations = assets::load_json("strasse/standorte.json")?;
-        locations
-            .stations
-            .extend(assets::load_json::<Stations>("98a-stationen.json")?.stations);
+        let Stations {
+            stations,
+            surroundings,
+        } = assets::load_json("98a-stationen.json")?;
+        locations.stations.extend(stations);
         for item in locations
             .stations
             .values()
@@ -136,9 +143,15 @@ impl Scene {
             .chain(&locations.common)
             .chain(&locations.extra)
             .chain(&locations.spans)
+            .chain(&surroundings)
         {
             ensure!(
-                item.at.is_finite() && item.yaw.is_finite() && !item.parts.is_empty(),
+                item.at.is_finite()
+                    && item.yaw.is_finite()
+                    && item
+                        .scale
+                        .is_none_or(|v| v.is_finite() && v.min_element() > 0.)
+                    && !item.parts.is_empty(),
                 "Ungültige Platzierung in strasse/standorte.json bei {}",
                 item.at
             );
@@ -188,6 +201,7 @@ impl Scene {
             crossings,
             fittings: assets::load_json("strasse/einbauten.json")?,
             east,
+            surroundings,
             long,
             short,
         })
@@ -295,6 +309,9 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
         lamp(mesh, foot, (route.frame(s).0 - foot).normalize());
     }
     if route.aspern {
+        for item in &scene.surroundings {
+            item.place(mesh, models, Mat4::IDENTITY);
+        }
         return;
     }
     for &p in &locations.bollards {

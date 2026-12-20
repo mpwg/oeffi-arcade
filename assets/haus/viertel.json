@@ -1,4 +1,6 @@
 {
+  "windows": ["haus/siedlung-0.mesh", "haus/siedlung-1.mesh", "haus/siedlung-2.mesh", "haus/siedlung-3.mesh"],
+  "entrance": "haus/siedlung-tuer.mesh",
   "podium": "haus/sockel.mesh",
   "bay_width": 3.2,
   "height": 4,

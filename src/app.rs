@@ -2,6 +2,7 @@
 #[cfg(target_os = "android")]
 mod android;
 mod architecture;
+mod assists;
 #[cfg(test)]
 mod benchmark;
 mod controls;
@@ -103,7 +104,7 @@ impl Play {
         if self.keys.paused || self.game.finished {
             return;
         }
-        self.step(input, dt);
+        self.step(self.assisted(input), dt);
     }
     fn step(&mut self, input: oeffi_arcade::game::Input, dt: f32) {
         self.time += dt;

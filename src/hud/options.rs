@@ -49,6 +49,8 @@ impl Layout {
             Action::Show(Page::Details) => segment(1, 4, 72.),
             Action::Show(Page::Fleet) => segment(2, 4, 72.),
             Action::Show(Page::Help) => segment(3, 4, 72.),
+            Action::SteeringAssist => self.rect(24., 338., INNER, 61.),
+            Action::BrakeAssist => self.rect(24., 408., INNER, 61.),
             Action::SetBus(kind) => {
                 segment(BUSES.iter().position(|v| *v == kind).unwrap(), 2, 177.)
             }
@@ -108,7 +110,11 @@ impl Layout {
             return Some(action);
         }
         if m.page == Page::Fleet {
-            return BUSES.into_iter().map(SetBus).find(|&action| over(action));
+            return BUSES
+                .into_iter()
+                .map(SetBus)
+                .chain([SteeringAssist, BrakeAssist])
+                .find(|&action| over(action));
         }
         if m.page == Page::Details {
             return Field::ALL
@@ -331,14 +337,29 @@ impl Options<'_> {
                 "Hol beim Abbiegen etwas weiter aus.",
             ),
         };
-        self.label(276., size, 21., TURQUOISE);
-        self.label(322., line1, 17., WHITE);
-        self.label(350., line2, 17., WHITE);
+        self.label(250., size, 19., TURQUOISE);
+        self.label(282., line1, 16., WHITE);
+        self.label(306., line2, 16., WHITE);
+        self.toggle(
+            Action::SteeringAssist,
+            "Lenkhilfe",
+            "Folgt der Linie, wenn du nicht lenkst",
+            m.settings.steering_assist,
+            Row::SteeringAssist,
+            true,
+        );
+        self.toggle(
+            Action::BrakeAssist,
+            "Bremshilfe",
+            "Bremst vor Kurven und Haltestellen",
+            m.settings.brake_assist,
+            Row::BrakeAssist,
+            true,
+        );
         if self.play.game.bus.kind != m.settings.bus {
-            self.label(434., "Auswahl für die nächste Fahrt", 18., WHITE);
-            self.label(466., "Die laufende Fahrt bleibt unverändert.", 16., SOFT);
+            self.label(496., "Buswechsel bei der nächsten Fahrt", 17., WHITE);
             self.label(
-                494.,
+                522.,
                 if self.play.keys.pad {
                     "Weiterfahren und mit Ansicht neu starten."
                 } else {
@@ -348,7 +369,7 @@ impl Options<'_> {
                 SOFT,
             );
         } else {
-            self.label(434., "Dieser Bus ist gerade im Einsatz.", 17., SOFT);
+            self.label(501., "Bei Rückwärtsfahrt steuerst du selbst.", 16., SOFT);
         }
     }
 

@@ -146,6 +146,15 @@ Bei jeder neuen Fahrt ändert sich, wer zusammen unterwegs ist, eine Auslage ans
 
 Die Auswahl bleibt gespeichert. Nach dem Losfahren gilt ein Wechsel erst für die nächste Fahrt. Du kannst die aktuelle Fahrt abschließen oder nach **Weiterfahren** mit **R** neu starten. Für den direkten Start gibt es auch `--bus=solo` und `--bus=gelenk`.
 
+### Fahrhilfen
+
+Unter **Optionen → Bus** kannst du beide Hilfen einzeln einschalten. Sie sind anfangs aus, werden gespeichert und wirken schon beim Weiterfahren.
+
+- Die **Lenkhilfe** folgt der Fahrlinie, solange du selbst nicht lenkst. Lass die Lenktaste oder den Stick los, damit sie wieder übernimmt.
+- Die **Bremshilfe** nimmt vor Kurven Gas weg und bremst an Haltestellen bis zum Stillstand. Du kannst stärker bremsen. Für die Abfahrt musst du selbst Gas geben oder es gedrückt halten. Im manuellen Türmodus bedienst du die Türen weiterhin selbst.
+
+Beim Rückwärtsfahren sind beide Hilfen inaktiv. Der Bremsassistent an roten Ampeln bleibt unabhängig von der Auswahl aktiv. Die Bremshilfe erkennt keine Hindernisse.
+
 ## Grafik und Bildrate
 
 Öffne **Optionen → Grafik** mit der Menütaste des Xbox-Controllers, mit **P** oder über das Pause-Symbol rechts oben. Während die Fahrt pausiert, bleibt die Straße als Live-Vorschau sichtbar. Mit **Y** oder **C** kannst du auch im Menü die Kamera wechseln. Jede Änderung wirkt sofort.

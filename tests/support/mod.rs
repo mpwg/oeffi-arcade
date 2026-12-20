@@ -20,18 +20,7 @@ pub fn input_for(game: &Game, route: &Route) -> Input {
             None => distance.abs() < 1. && bus.speed < 0.1,
             Some(progress) => progress >= 1. && game.door == 1.,
         };
-    let aim = if route.is_full() {
-        // Auch beim Ausholen vor engen Kurven präzise der Vorderachslinie folgen.
-        route.frame(s + 1.8).0 - bus.pos
-    } else {
-        // Die Kurztests simulieren auch längere Tastendrücke und brauchen
-        // dafür mehr Vorlauf und ein weiteres Ausholen vor der Kaunitzgasse.
-        let (p, forward) = route.frame(s + 4.0);
-        let bend = (s - route.bends[1]).abs();
-        let swing = 0.90 * ((8.0 - bend) / 7.0).clamp(0., 1.);
-        p - forward.perp() * swing - bus.pos
-    };
-    let steer = (1.45 * bus.forward().angle_to(aim)).clamp(-1., 1.);
+    let steer = route.steering(bus, s);
     Input {
         throttle,
         brake,

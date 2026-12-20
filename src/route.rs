@@ -148,6 +148,42 @@ impl Route {
         (a + f * (s - self.distances[i - 1]), f)
     }
 
+    /// Abstand bis sich die Fahrtrichtung um rund 2,6° ändert.
+    pub fn next_curve(&self, s: f32, range: f32) -> Option<f32> {
+        let (_, heading) = self.frame(s);
+        let start = self.distances.partition_point(|&d| d <= s);
+        for i in start..self.route.len() - 1 {
+            let ahead = self.distances[i] - s;
+            if ahead > range {
+                break;
+            }
+            let tangent = (self.route[i + 1] - self.route[i]).normalize();
+            if heading.dot(tangent) < 0.999 {
+                return Some(ahead);
+            }
+        }
+        None
+    }
+
+    /// Lenkwunsch entlang der Fahrlinie ab der projizierten Vorderachse.
+    pub fn steering(&self, bus: &crate::drive::Bus, s: f32) -> f32 {
+        let aim = if self.is_full() {
+            // Auch beim Ausholen vor engen Kurven präzise der Vorderachslinie folgen.
+            // Bei hohem Tempo weiter vorausschauen, damit die geglättete
+            // Lenkung auf sanften Bögen nicht über die Fahrlinie pendelt.
+            let lookahead = 1.8 + (bus.speed - 8.).max(0.) * 0.18;
+            self.frame(s + lookahead).0 - bus.pos
+        } else {
+            // Die Kurztests simulieren auch längere Tastendrücke und brauchen
+            // dafür mehr Vorlauf und ein weiteres Ausholen vor der Kaunitzgasse.
+            let (p, forward) = self.frame(s + 4.0);
+            let bend = (s - self.bends[1]).abs();
+            let swing = 0.90 * ((8.0 - bend) / 7.0).clamp(0., 1.);
+            p - forward.perp() * swing - bus.pos
+        };
+        (1.45 * bus.forward().angle_to(aim)).clamp(-1., 1.)
+    }
+
     /// Strecke bis zum nächsten Lotfußpunkt und Abstand nach rechts.
     pub fn project(&self, p: Vec2) -> (f32, f32) {
         let mut best = f32::INFINITY;

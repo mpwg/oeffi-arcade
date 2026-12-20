@@ -42,6 +42,8 @@ pub enum Action {
     ResetDetails,
     Dlss,
     Fps,
+    SteeringAssist,
+    BrakeAssist,
     Continue,
     Cancel,
     Exit,
@@ -57,6 +59,8 @@ pub enum Row {
     Scale,
     Dlss,
     Fps,
+    SteeringAssist,
+    BrakeAssist,
     Continue,
     Quit,
 }
@@ -138,7 +142,13 @@ impl Menu {
 
     fn move_row(&mut self, forward: bool) {
         let rows: &[Row] = match self.page {
-            Page::Fleet => &[Row::Bus, Row::Continue, Row::Quit],
+            Page::Fleet => &[
+                Row::Bus,
+                Row::SteeringAssist,
+                Row::BrakeAssist,
+                Row::Continue,
+                Row::Quit,
+            ],
             Page::Graphics => &[
                 Row::Quality,
                 Row::Scale,
@@ -207,6 +217,8 @@ impl Menu {
                     ))),
                     Row::Dlss => Some(Action::Dlss),
                     Row::Fps => Some(Action::Fps),
+                    Row::SteeringAssist => Some(Action::SteeringAssist),
+                    Row::BrakeAssist => Some(Action::BrakeAssist),
                     Row::Detail(f) => {
                         let choices = f.choices();
                         let current = choices[f.selected(self.settings.details).index()];
@@ -290,6 +302,14 @@ impl Play {
             ResetDetails => {
                 m.settings.details = Default::default();
                 m.row = Row::Detail(Field::Shadow);
+            }
+            SteeringAssist => {
+                m.row = Row::SteeringAssist;
+                m.settings.steering_assist = !m.settings.steering_assist;
+            }
+            BrakeAssist => {
+                m.row = Row::BrakeAssist;
+                m.settings.brake_assist = !m.settings.brake_assist;
             }
             SetBus(kind) => {
                 m.row = Row::Bus;

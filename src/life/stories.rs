@@ -357,8 +357,14 @@ impl Stories {
             };
             for (i, wait) in actors::platform(name).into_iter().enumerate() {
                 let exiting = stop + 1 == self.visits.len() || (stop > 0 && i % 2 == 1);
-                let delay = 0.045 * i as f32;
-                let t = ((progress - delay) / (1. - delay)).clamp(0., 1.);
+                // Bei drei Türen teilen sich die letzten beiden Personen den
+                // hinteren Einstieg. Aussteigen vor dem Einsteigen.
+                let t = if game.bus.kind == crate::drive::BusType::Solo && i >= 2 {
+                    (progress * 2. - f32::from(i == 2)).clamp(0., 1.)
+                } else {
+                    let delay = 0.045 * i as f32;
+                    ((progress - delay) / (1. - delay)).clamp(0., 1.)
+                };
                 let path = stage.paths[i];
                 let axis = (path - wait).normalize();
                 let meet = visit.meet == Some(i);

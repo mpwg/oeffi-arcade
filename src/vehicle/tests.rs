@@ -213,7 +213,7 @@ fn invalid_mounts_and_animations_are_rejected() {
 #[test]
 fn the_bellows_must_connect_both_bodies() {
     let mut rig: Rig = assets::load_json(MANIFEST).unwrap();
-    for v in &mut rig.bellows.vertices {
+    for v in &mut rig.bellows.as_mut().unwrap().vertices {
         v.position[2] *= 0.9;
     }
     assert!(
@@ -399,7 +399,14 @@ fn central_bellows_frame_stays_rigid_in_both_turn_directions() {
         m.vertices.clear();
         model.draw_bellows(&mut m, a, b);
         let mut count = 0;
-        for (src, dst) in model.bellows.vertices.iter().zip(&m.vertices) {
+        for (src, dst) in model
+            .bellows
+            .as_ref()
+            .unwrap()
+            .vertices
+            .iter()
+            .zip(&m.vertices)
+        {
             let [x, y, t] = src.position;
             if t == 0.5 {
                 let expected = Mat4::from_rotation_y(-angle * 0.5)
@@ -410,5 +417,34 @@ fn central_bellows_frame_stays_rigid_in_both_turn_directions() {
             }
         }
         assert!(count > 0);
+    }
+}
+
+#[test]
+fn solo_has_one_rigid_body_three_working_doors_and_no_trailer_contact() {
+    let mut bus = Bus {
+        kind: drive::BusType::Solo,
+        ..Bus::new(Vec2::ZERO, 0.)
+    };
+    assert!(bus.hits([Vec2::new(0., 9.29); 2]));
+    assert!(!bus.hits([Vec2::new(0., 9.31); 2]));
+    assert_eq!(bus.rear_axle(), Vec2::Y * drive::WHEELBASE);
+    let closed = image(&bus, false, false);
+    let mut open = Mesh::default();
+    draw(&mut open, &bus, 1., false, false, 0.);
+    assert!(closed.vertices.iter().all(|v| v.position[2] < 9.5));
+    for door in bus.kind.doors() {
+        assert!(closed.vertices.iter().zip(&open.vertices).any(|(a, b)| {
+            (a.position[2] + door).abs() < 0.66 && (a.position[0] - b.position[0]).abs() > 0.3
+        }));
+    }
+    for reverse in [false, true] {
+        bus.speed = 0.;
+        let start = bus.heading;
+        for _ in 0..360 {
+            bus.step(1. / 60., 1., 0., 1., reverse);
+            assert_eq!(bus.heading, bus.rear_heading);
+        }
+        assert!((bus.heading - start).abs() > 1.);
     }
 }

@@ -242,7 +242,8 @@ impl Game {
             if self.bus.hits(edge) && !old.hits(edge) {
                 let mid = (edge[0] + edge[1]) * 0.5;
                 let delta = mid - self.bus.joint();
-                let rear = delta.dot(self.bus.forward()) < 0.;
+                let rear = self.bus.kind == crate::drive::BusType::Articulated
+                    && delta.dot(self.bus.forward()) < 0.;
                 let axis = if rear {
                     self.bus.rear_forward()
                 } else {
@@ -318,7 +319,10 @@ impl Game {
                 }
             }
             let (p, f) = route.frame(back.max(start));
-            let bus = Bus::new(p, f.x.atan2(-f.y));
+            let bus = Bus {
+                kind: self.bus.kind,
+                ..Bus::new(p, f.x.atan2(-f.y))
+            };
             let blocked = route
                 .gates
                 .iter()

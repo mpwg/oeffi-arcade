@@ -27,7 +27,7 @@ struct Rig {
     eye: Vec3,
     dimensions: Dimensions,
     parts: Vec<Part>,
-    bellows: Model,
+    bellows: Option<Model>,
     speed_display: Display,
 }
 
@@ -41,7 +41,7 @@ struct Dimensions {
     trailer_length: f32,
     half_width: f32,
     bellows_half: f32,
-    doors: [f32; drive::DOORS.len()],
+    doors: Vec<f32>,
 }
 
 #[derive(Deserialize)]
@@ -129,7 +129,24 @@ fn rig() -> Result<&'static Rig> {
 
 /// Lädt alle Teile beider Kameraansichten und prüft die Anschlüsse einmal vor der Fahrt.
 pub fn validate() -> Result<()> {
-    rig().map(|_| ())
+    rig()?;
+    solo().map(|_| ())
+}
+
+fn solo() -> Result<&'static Rig> {
+    static DATA: OnceLock<Result<Rig, String>> = OnceLock::new();
+    DATA.get_or_init(|| {
+        Rig::load_for("bus/solo.json", drive::BusType::Solo).map_err(|error| format!("{error:#}"))
+    })
+    .as_ref()
+    .map_err(|message| anyhow::anyhow!("{message}"))
+}
+fn selected(bus: &Bus) -> &'static Rig {
+    match bus.kind {
+        drive::BusType::Articulated => rig(),
+        drive::BusType::Solo => solo(),
+    }
+    .expect("geprüftes Fahrzeug")
 }
 
 fn frame(pos: Vec2, heading: f32) -> Mat4 {
@@ -137,13 +154,11 @@ fn frame(pos: Vec2, heading: f32) -> Mat4 {
 }
 
 pub fn eye(bus: &Bus) -> Vec3 {
-    rig().expect("Busmodell vor der Fahrt prüfen").eye(bus)
+    selected(bus).eye(bus)
 }
 
 pub fn draw(m: &mut Mesh, bus: &Bus, door: f32, cockpit: bool, brake: bool, travel: f32) {
-    rig()
-        .expect("Busmodell vor der Fahrt prüfen")
-        .draw(m, bus, door, cockpit, brake, travel);
+    selected(bus).draw(m, bus, door, cockpit, brake, travel);
 }
 
 #[derive(Deserialize)]
@@ -169,7 +184,7 @@ pub struct Suspension {
 
 impl Suspension {
     pub fn advance(&mut self, old_speed: f32, bus: &Bus, distance: f32, dt: f32) {
-        let Some(s) = &rig().expect("geprüftes Fahrzeug").suspension else {
+        let Some(s) = &selected(bus).suspension else {
             return;
         };
         if dt <= 0. {
@@ -203,6 +218,9 @@ impl Suspension {
                 *pose += *velocity * h;
             };
             step(&mut self.pose, &mut self.velocity, target);
+            if bus.kind == drive::BusType::Solo {
+                continue;
+            }
             let rear = Vec3::new(
                 c,
                 (self.pose.x - self.pose.y * (drive::HITCH - drive::WHEELBASE * 0.5) - c)
@@ -229,14 +247,12 @@ impl Suspension {
         (front, rear)
     }
     pub fn camera(self, bus: &Bus) -> Vec3 {
-        let rig = rig().expect("geprüftes Fahrzeug");
+        let rig = selected(bus);
         let amount = rig.suspension.as_ref().map_or(0., |s| s.camera);
         (frame(bus.pos, bus.heading) * self.front(amount)).transform_point3(rig.eye)
     }
     pub fn render(self, m: &mut Mesh, bus: &Bus, state: Appearance) {
-        rig()
-            .expect("geprüftes Fahrzeug")
-            .render(m, bus, state, self);
+        selected(bus).render(m, bus, state, self);
     }
 }
 #[derive(Default)]
@@ -250,11 +266,18 @@ pub struct Appearance {
 
 impl Rig {
     fn load() -> Result<Self> {
-        let model: Rig = assets::load_json(MANIFEST)?;
+        Self::load_for(MANIFEST, drive::BusType::Articulated)
+    }
+    fn load_for(path: &str, kind: drive::BusType) -> Result<Self> {
+        let model: Rig = assets::load_json(path)?;
+        anyhow::ensure!(
+            model.bellows.is_some() == (kind == drive::BusType::Articulated),
+            "Falsche Gelenkausstattung in {path}"
+        );
         model.validate().with_context(|| {
             format!(
                 "Ungültiges Busmodell „{}“",
-                assets::root().join(MANIFEST).display()
+                assets::root().join(path).display()
             )
         })?;
         Ok(model)
@@ -351,7 +374,11 @@ impl Dimensions {
             Mount::MiddleAxle => front * Mat4::from_translation(Vec3::Z * self.wheelbase),
             Mount::RearAxle => rear * Mat4::from_translation(Vec3::Z * self.drawbar),
             Mount::Door(i) => {
-                let body = if i < 2 { front } else { rear };
+                let body = if i < 2 || self.trailer_length == 0. {
+                    front
+                } else {
+                    rear
+                };
                 body * Mat4::from_translation(Vec3::new(self.half_width, 0., -self.doors[i]))
             }
         }
@@ -369,7 +396,10 @@ impl Rig {
             glam::Quat::from_mat4(&front).slerp(glam::Quat::from_mat4(&rear), 0.5),
             joint,
         );
-        for face in self.bellows.vertices.as_chunks::<3>().0 {
+        let Some(bellows) = &self.bellows else {
+            return;
+        };
+        for face in bellows.vertices.as_chunks::<3>().0 {
             let [a, b, c] = face.map(|v| {
                 let [x, y, t] = v.position;
                 let start = front.transform_point3(Vec3::new(x, y, d.hitch - d.bellows_half));

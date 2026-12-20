@@ -10,7 +10,7 @@ use traffic::Car;
 pub use traffic::Traffic;
 pub(crate) mod signals;
 use crate::{
-    drive::{Bus, DOORS, HALF_WIDTH},
+    drive::{Bus, BusType, HALF_WIDTH},
     game::Game,
     mesh::{Mesh, xyz},
     route::Route,
@@ -57,13 +57,14 @@ struct Pose {
 
 /// Vom Gehsteig zunächst vor die tatsächliche Tür, dann gerade über die Stufe.
 fn approach(bus: &Bus, i: usize, wait: Vec2, t: f32) -> Pose {
-    let (origin, f) = if i < 2 {
+    let doors = bus.kind.doors();
+    let (origin, f) = if i < 2 || bus.kind == BusType::Solo {
         (bus.pos, bus.forward())
     } else {
         (bus.joint(), bus.rear_forward())
     };
     let out = f.perp();
-    let sill = origin + DOORS[i] * f + HALF_WIDTH * out;
+    let sill = origin + doors[i.min(doors.len() - 1)] * f + HALF_WIDTH * out;
     let landing = sill + out * 0.62;
     let first = wait.distance(landing);
     let travelled = t * (first + 1.6);

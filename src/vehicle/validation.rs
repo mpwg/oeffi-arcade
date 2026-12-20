@@ -18,14 +18,36 @@ impl Rig {
             );
         }
         let d = &self.dimensions;
+        let solo = self.bellows.is_none();
+        let kind = if solo {
+            drive::BusType::Solo
+        } else {
+            drive::BusType::Articulated
+        };
         for (name, value, expected) in [
             ("Vorderer Überhang", d.front_overhang, drive::FRONT_OVERHANG),
             ("Radstand", d.wheelbase, drive::WHEELBASE),
-            ("Gelenkposition", d.hitch, drive::HITCH),
-            ("Hinterachsposition", d.drawbar, drive::DRAWBAR),
-            ("Nachläuferlänge", d.trailer_length, drive::TRAILER_LENGTH),
+            (
+                "Gelenkposition",
+                d.hitch,
+                if solo { kind.tail() } else { drive::HITCH },
+            ),
+            (
+                "Hinterachsposition",
+                d.drawbar,
+                if solo { 0. } else { drive::DRAWBAR },
+            ),
+            (
+                "Nachläuferlänge",
+                d.trailer_length,
+                if solo { 0. } else { drive::TRAILER_LENGTH },
+            ),
             ("Halbe Wagenbreite", d.half_width, drive::HALF_WIDTH),
-            ("Halbe Gelenklänge", d.bellows_half, drive::BELLOWS_HALF),
+            (
+                "Halbe Gelenklänge",
+                d.bellows_half,
+                if solo { 0. } else { drive::BELLOWS_HALF },
+            ),
         ] {
             ensure!(
                 value == expected,
@@ -33,7 +55,7 @@ impl Rig {
             );
         }
         ensure!(
-            d.doors == drive::DOORS,
+            d.doors == kind.doors(),
             "Türmitten des Modells passen nicht zu den Einstiegen"
         );
         ensure!(
@@ -51,7 +73,7 @@ impl Rig {
             "Ungültige Ziffernabstände oder Position der Geschwindigkeitsanzeige"
         );
 
-        let mut doors = [false; drive::DOORS.len()];
+        let mut doors = vec![false; d.doors.len()];
         for (i, part) in self.parts.iter().enumerate() {
             ensure!(
                 part.fine.is_none() || (part.show_if.is_none() && part.rotations.is_empty()),
@@ -67,6 +89,10 @@ impl Rig {
                     "Ungültige Drehachse oder Übersetzung an Teil {i}"
                 );
             }
+            ensure!(
+                !solo || !matches!(part.mount, Mount::Rear | Mount::RearAxle),
+                "Solobus mit Nachläuferanschluss"
+            );
             if let Mount::Door(index) = part.mount {
                 ensure!(
                     index < doors.len(),
@@ -81,6 +107,9 @@ impl Rig {
             "Bewegliche Tür an mindestens einem Einstieg fehlt"
         );
         for mount in [Mount::MiddleAxle, Mount::RearAxle] {
+            if solo && mount == Mount::RearAxle {
+                continue;
+            }
             ensure!(
                 self.parts
                     .iter()
@@ -98,6 +127,9 @@ impl Rig {
             ),
             (Mount::Rear, d.bellows_half, d.trailer_length, "Nachläufer"),
         ] {
+            if solo && mount == Mount::Rear {
+                continue;
+            }
             let mut min = glam::Vec3::splat(f32::INFINITY);
             let mut max = -min;
             for part in self.parts.iter().filter(|part| {
@@ -127,7 +159,10 @@ impl Rig {
         );
         let mut front = false;
         let mut rear = false;
-        for v in &self.bellows.vertices {
+        let Some(bellows) = &self.bellows else {
+            return Ok(());
+        };
+        for v in &bellows.vertices {
             let weight = v.position[2];
             ensure!(
                 (0.0..=1.0).contains(&weight),

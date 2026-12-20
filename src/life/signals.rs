@@ -2,7 +2,7 @@
 //! Eine Uhr pro Kreuzung für Bus, Querverkehr und Schutzweg.
 use crate::{
     assets,
-    drive::{Bus, FRONT_OVERHANG, HALF_WIDTH, HITCH, TRAILER_LENGTH},
+    drive::{Bus, FRONT_OVERHANG, HALF_WIDTH},
     mesh::{Mesh, xyz},
     model::Model,
     route::Route,
@@ -106,7 +106,7 @@ impl Junction {
         let request = self.site.advance.max(bus.speed.max(0.).powi(2) / 7. + 6.);
         // Die Vorderachse allein reicht beim Abbiegen nicht. Erst deutlich nach
         // dem letzten Schutzweg und bei freier Schleppkurve wieder umschalten.
-        let in_use = s < self.site.clear + HITCH + TRAILER_LENGTH + 3.
+        let in_use = s < self.site.clear + bus.kind.tail() + 3.
             || bus.hits(self.site.walk)
             || self.site.cross.is_some_and(|edge| bus.hits(edge));
         if in_use && distance <= request {

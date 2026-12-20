@@ -31,3 +31,9 @@ Eine Drehung verwendet die normierte Achse `axis`. Der Winkel ist das Produkt au
 ## Dach
 
 Die beiden eigenen Auflagen `dach-vorn.mesh` und `dach-hinten.mesh` folgen den jeweiligen Wagenteilen. Sie ergänzen Fugen, Verschlüsse, Rinnen und dezente Ablaufspuren an den Klimageräten. Die Modelle orientieren sich an der vorhandenen Geometrie, ohne fahrzeugspezifische Vermessung. Die Fahreransicht lädt keine sichtbaren Dachflächen.
+
+## Solobus
+
+Die Mitwirkenden von Öffi Arcade haben `solo.json`, `solo-aufbau.mesh`, `solo-zierleisten.mesh` und `solo-kontakt.mesh` aus dem eigenen Gelenkbus für die spielbare 12-Meter-Variante abgeleitet (AGPL-3.0-or-later). Vorderwagen und Heck wurden gekürzt und zu einem starren Aufbau mit eigenem Bodenschatten verbunden. Fahrerplatz, Türflügel, Räder, vordere Klimahaube und Lichtzustände stammen aus demselben Paket. Die Außenansicht ist eine freie Gestaltung.
+
+Beim Solobus entfällt `bellows`. Alle drei Türanschlüsse beziehen sich auf die Vorderachse. Der Anschluss `middle_axle` trägt die zweite und letzte Achse. `hitch` gibt das Ende der starren Karosserie an. Die Maße für Faltenbalg und Nachläufer sind null.

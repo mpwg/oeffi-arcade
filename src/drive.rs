@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Gelenkbus in der Kartenebene. X zeigt nach Osten, Y nach Süden.
+//! Stadtbusse in der Kartenebene. X zeigt nach Osten, Y nach Süden.
 //! Winkel laufen von Norden im Uhrzeigersinn, Entfernungen in Metern.
 
 use glam::Vec2;
@@ -20,8 +20,30 @@ const MAX_BEND: f32 = 60.0_f32.to_radians();
 const MAX_LATERAL_ACCEL: f32 = 5.0;
 const CURB_CLEARANCE: f32 = 0.10;
 
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum BusType {
+    #[default]
+    Articulated,
+    Solo,
+}
+impl BusType {
+    pub fn tail(self) -> f32 {
+        match self {
+            Self::Articulated => HITCH + TRAILER_LENGTH,
+            Self::Solo => 9.30,
+        }
+    }
+    pub fn doors(self) -> &'static [f32] {
+        match self {
+            Self::Articulated => &DOORS,
+            Self::Solo => &[DOORS[0], DOORS[1], -7.70],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Bus {
+    pub kind: BusType,
     /// Mittelpunkt der Vorderachse.
     pub pos: Vec2,
     pub heading: f32,
@@ -46,6 +68,7 @@ fn direction(angle: f32) -> Vec2 {
 impl Bus {
     pub fn new(pos: Vec2, heading: f32) -> Self {
         Self {
+            kind: BusType::default(),
             pos,
             heading,
             rear_heading: heading,
@@ -67,6 +90,9 @@ impl Bus {
     }
 
     pub fn rear_axle(&self) -> Vec2 {
+        if self.kind == BusType::Solo {
+            return self.pos - WHEELBASE * self.forward();
+        }
         self.joint() - DRAWBAR * self.rear_forward()
     }
 
@@ -121,6 +147,12 @@ impl Bus {
         let middle_step = distance * direction(self.heading + 0.5 * turn);
         let next_heading = self.heading + turn;
         let rotation = direction(next_heading) - self.forward();
+        if self.kind == BusType::Solo {
+            self.pos += middle_step + WHEELBASE * rotation;
+            self.heading = next_heading;
+            self.rear_heading = next_heading;
+            return;
+        }
         let hitch_step = middle_step - (HITCH - WHEELBASE) * rotation;
 
         // Die Nachläuferachse rollt in Richtung ihres mittleren Winkels. Ihre
@@ -150,13 +182,26 @@ impl Bus {
     }
 
     fn contact(&self, segments: &[[Vec2; 2]], half_width: f32) -> Option<Contact> {
+        let solo = self.kind == BusType::Solo;
         let joint = self.joint();
         // Beide Rechtecke überlappen sich am Faltenbalg. So bleibt die Kontur auch
         // bei maximalem Knickwinkel auf der Kurvenaußenseite geschlossen.
         for (rear, axis, start, end) in [
-            (false, self.forward(), -BELLOWS_HALF, HITCH + FRONT_OVERHANG),
+            (
+                false,
+                self.forward(),
+                if solo {
+                    HITCH - self.kind.tail()
+                } else {
+                    -BELLOWS_HALF
+                },
+                HITCH + FRONT_OVERHANG,
+            ),
             (true, self.rear_forward(), -TRAILER_LENGTH, BELLOWS_HALF),
         ] {
+            if solo && rear {
+                break;
+            }
             let centre = joint + axis * (0.5 * (start + end));
             let bounds = Vec2::new(half_width, 0.5 * (end - start));
             let local = |p: Vec2| Vec2::new((p - centre).dot(axis.perp()), (p - centre).dot(axis));

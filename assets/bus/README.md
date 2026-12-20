@@ -37,3 +37,5 @@ Die beiden eigenen Auflagen `dach-vorn.mesh` und `dach-hinten.mesh` folgen den j
 Die Mitwirkenden von Öffi Arcade haben `solo.json`, `solo-aufbau.mesh`, `solo-zierleisten.mesh` und `solo-kontakt.mesh` aus dem eigenen Gelenkbus für die spielbare 12-Meter-Variante abgeleitet (AGPL-3.0-or-later). Vorderwagen und Heck wurden gekürzt und zu einem starren Aufbau mit eigenem Bodenschatten verbunden. Fahrerplatz, Türflügel, Räder, vordere Klimahaube und Lichtzustände stammen aus demselben Paket. Die Außenansicht ist eine freie Gestaltung.
 
 Beim Solobus entfällt `bellows`. Alle drei Türanschlüsse beziehen sich auf die Vorderachse. Der Anschluss `middle_axle` trägt die zweite und letzte Achse. `hitch` gibt das Ende der starren Karosserie an. Die Maße für Faltenbalg und Nachläufer sind null.
+
+Für beide Wagenformen haben die Mitwirkenden die deckungsgleichen dunklen Flächen der früheren Dachluken entfernt. Die hintere Luke des Solobusses ist mit erhabenem Rahmen und getönter Scheibe neu modelliert (AGPL-3.0-or-later).

@@ -188,6 +188,8 @@ class DonaustadtTest(unittest.TestCase):
             ],
         )
         self.assertEqual(len(platforms["waits"]), 24)
+        for i, name in enumerate(data["names"], 1):
+            self.assertIn(f"98a-{i:02}", platforms["stations"][name][0]["parts"])
         self.assertTrue(any("gable" in h for h in data["buildings"]))
         road = union_all(polygons(data["road"]))
         prepare(road)

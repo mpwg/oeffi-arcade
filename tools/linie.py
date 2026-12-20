@@ -520,10 +520,11 @@ def platforms(data, line, surface):
         f /= np.linalg.norm(f)
         right = np.array([-f[1], f[0]])
 
+        pole = "haltestange-98a" if 5 <= i <= 15 or i >= 19 else "haltestelle-98a"
         result["stations"][name] = [
             {
                 "at": [round(curb(edge, p, f, right, 3) + 0.5, 2), -3],
-                "parts": ["haltestelle-98a"],
+                "parts": [pole, f"98a-{i + 1:02}"],
             }
         ]
         # An Ausfahrten und Querstraßen entlang des Steigs ausweichen.

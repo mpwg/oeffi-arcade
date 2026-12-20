@@ -186,14 +186,89 @@ OFFSETS = [
 ]
 
 
+# Abstand von der GTFS-Achse nach rechts. Die Achse verläuft auf der
+# Erzherzog-Karl-Straße teils im Mittelstreifen. Die Inseln vor der
+# Haberlandtgasse und bei der Hoechlegasse rechts passieren.
+OFFSETS_98A = [
+    (0, 1.35),
+    (39, 1.35),
+    (83, 5.9),
+    (260, 6.1),
+    (338, 8.35),
+    (477, 8.9),
+    (548, 6.8),
+    (570, 5.6),
+    (587, 2.4),
+    (606, 1.35),
+    (950, 1.35),
+    (985, 2.6),
+    (1010, 1.35),
+    (1120, 1.35),
+    (1150, 2.6),
+    (1190, 1.35),
+    (1280, 1.35),
+    (1306, 3.2),
+    (1325, 1.35),
+    (1800, 1.35),
+    (1831, 3.8),
+    (1861, 3.8),
+    (1895, 1.35),
+    (2370, 1.35),
+    (2420, 0.8),
+    (2465, 0.7),
+    (2490, 1.35),
+    (2630, 0.85),
+    (2710, 1.35),
+    (2735, 0.6),
+    (2820, 0.85),
+    (2958, 0.85),
+    (3010, 1.35),
+    (3160, 1.35),
+    (3180, 0.75),
+    (3200, -0.6),
+    (3211, -0.6),
+    (3240, 1.05),
+    (3455, 1.05),
+    (3487, 0.05),
+    (3520, 1.05),
+    (3700, 1.05),
+    (3736, -0.1),
+    (3800, -0.55),
+    (3859, -0.95),
+    (3895, 1.35),
+    (3960, 0.85),
+    (4060, 1.35),
+    (4100, 0.25),
+    (4140, 1.35),
+    (4725, 0.85),
+    (4780, 1.35),
+    (5820, 1.35),
+    (5846, 3.35),
+    (5870, 1.35),
+    (6070, 1.35),
+    (6095, 3.2),
+    (6114, 1.35),
+    (6370, 1.35),
+    (6440, 0.85),
+    (6520, 0.85),
+    (6600, 1.35),
+    (7505, 1.35),
+    (7545, 0.8),
+    (7630, 0.7),
+    (7660, 0.25),
+    (7780, 0.35),
+]
+
+
 def driving_line(track, east=False):
     # Die OSM-Wegstücke treffen sich am Kreuzungsmittelpunkt. Die
     # Vorderachse beschreibt stattdessen einen gleichmäßigen Bogen.
     d = np.arange(0, track.length, 1.0)
     xy = np.array([p.coords[0] for p in track.interpolate(d)])
     tangent = np.gradient(xy, axis=0)
-    xy += np.column_stack((-tangent[:, 1], tangent[:, 0])) * (
-        1.35 if east else np.interp(d, *zip(*OFFSETS))[:, None]
+    xy += (
+        np.column_stack((-tangent[:, 1], tangent[:, 0]))
+        * (np.interp(d, *zip(*(OFFSETS_98A if east else OFFSETS)))[:, None])
     )
     before = xy[0] + np.arange(-25, 0)[:, None] * tangent[0]
     after = xy[-1] + np.arange(1, 26)[:, None] * tangent[-1]
@@ -290,17 +365,22 @@ def aspern():
         track.interpolate(np.interp(float(r["shape_dist_traveled"]), distances, along))
         for r in times
     ]
-    # Größte Richtungsänderung innerhalb von 36 Metern je Kurve.
+    # In der engen S-Kurve bei Simonsgasse heben sich die beiden
+    # Richtungswechsel auf 36 m fast auf. Auch über 20 m messen.
+    from shapely import get_coordinates
+
     samples = np.arange(18, line.length - 18)
-    xy = lambda d: np.array([p.coords[0] for p in line.interpolate(d)])
+    center = get_coordinates(line.interpolate(samples))
 
     def heading(v):
         return np.arctan2(v[:, 1], v[:, 0])
 
-    angle = np.cos(
-        heading(xy(samples + 18) - xy(samples))
-        - heading(xy(samples) - xy(samples - 18))
-    )
+    def turn(radius):
+        incoming = center - get_coordinates(line.interpolate(samples - radius))
+        outgoing = get_coordinates(line.interpolate(samples + radius)) - center
+        return np.cos(heading(outgoing) - heading(incoming))
+
+    angle = np.minimum(turn(18), turn(10))
     bends = []
     for i in np.argsort(angle):
         if angle[i] > 0.8:
@@ -460,7 +540,24 @@ def main():
         else area.union(city.SCENERY).union(Point(data["stops"][-1]).buffer(202))
     )
     tiles = [attrs["MZK1000"] for _, attrs in source("MZKBLATT1000OGD", scenery)]
-    road, curbs = city.roads(scenery, source, lambda road: widen(road, line))
+
+    def clearance(road):
+        if east:
+            from shapely.ops import substring
+
+            service = substring(
+                line,
+                line.project(Point(data["stops"][0])),
+                line.project(Point(data["stops"][-1])),
+            )
+            outside = service.difference(road).length
+            if outside > 0.1:
+                raise ValueError(
+                    f"{outside:.2f} m Fahrlinie außerhalb der Fahrbahn vor Verbreiterung"
+                )
+        return widen(road, line)
+
+    road, curbs = city.roads(scenery, source, clearance)
     print("Straße", len(road), len(curbs), flush=True)
     buildings = city.buildings(scenery, source, tiles)
     print("Gebäude", len(buildings), flush=True)

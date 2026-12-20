@@ -129,6 +129,7 @@ impl Play {
         ) {
             #[cfg(any(target_os = "android", test))]
             self.cancel_touches();
+            self.game.bus.kind = self.menu.settings.bus;
             self.time = 0.;
             self.suspension = Default::default();
             self.traffic = Default::default();
@@ -138,7 +139,14 @@ impl Play {
     }
     fn viewpoint(&self) -> View {
         let bus = &self.game.bus;
-        let look = self.keys.look;
+        let preview = !self.keys.cockpit
+            && self.keys.paused
+            && self.menu.page == menu::Page::Fleet
+            && self.game.travel == 0.;
+        let mut look = self.keys.look;
+        if preview {
+            look = glam::vec2(0.52, -0.28);
+        }
         if self.keys.cockpit {
             let eye = self.suspension.camera(bus);
             View {
@@ -158,8 +166,16 @@ impl Play {
             );
             View {
                 eye,
-                target: xyz(pivot.lerp(bus.pos, 0.42), 1.25),
-                fov: 51_f32.to_radians(),
+                target: xyz(
+                    pivot.lerp(bus.pos, 0.42)
+                        + if preview {
+                            forward(bus.rear_heading + look.x).perp() * 7.3
+                        } else {
+                            glam::Vec2::ZERO
+                        },
+                    1.25,
+                ),
+                fov: if preview { 58_f32 } else { 51_f32 }.to_radians(),
             }
         }
     }
@@ -770,6 +786,7 @@ impl Play {
             .as_nanos() as u64;
         self.stories = Stories::new(&self.route, &self.game, seed);
         self.menu.settings = Settings::load();
+        self.game.bus.kind = self.menu.settings.bus;
         #[cfg(not(target_os = "macos"))]
         if self.menu.settings.quality == Some(Quality::Ultra) {
             self.menu.settings.quality = Some(Quality::Hoch);
@@ -787,6 +804,7 @@ fn main() -> Result<()> {
         target_os = "linux",
         target_arch = "x86_64"
     ));
+    let mut bus = None;
     let mut dlss = false;
     for a in &args {
         match a.as_str() {
@@ -795,6 +813,9 @@ fn main() -> Result<()> {
             #[cfg(target_os = "macos")]
             "--grafik=ultra" => quality = Some(Quality::Ultra),
             "--grafik=hoch" => quality = Some(Quality::Hoch),
+            "--bus=solo" => bus = Some(oeffi_arcade::drive::BusType::Solo),
+            "--bus=gelenk" => bus = Some(oeffi_arcade::drive::BusType::Articulated),
+            s if s.starts_with("--bus=") => anyhow::bail!("Bus unbekannt. Wähle solo oder gelenk."),
             "--dlss" => dlss = true,
             s if let Some(path) = s.strip_prefix("--architektur=") => {
                 architecture::load(std::path::Path::new(path))?;
@@ -810,7 +831,10 @@ fn main() -> Result<()> {
     }
     architecture::validate()?;
     args.retain(|a| {
-        !a.starts_with("--grafik=") && !a.starts_with("--architektur=") && a != "--dlss"
+        !a.starts_with("--bus=")
+            && !a.starts_with("--grafik=")
+            && !a.starts_with("--architektur=")
+            && a != "--dlss"
     });
     if dlss && !available {
         eprintln!("Dieser Build enthält kein DLSS. Starte mit dem Standardrenderer.");
@@ -833,7 +857,11 @@ fn main() -> Result<()> {
             play.game.next = index;
             play
         } else {
-            Play::new(mode == "kurve", true)
+            if mode == "bus" {
+                Play::line(false, true)
+            } else {
+                Play::new(mode == "kurve", true)
+            }
         };
         play.keys.cockpit = matches!(mode.as_str(), "cockpit" | "halt-cockpit");
         if matches!(mode.as_str(), "halt" | "halt-cockpit") {
@@ -843,9 +871,12 @@ fn main() -> Result<()> {
             play.game.bus.speed = 6.;
             play.keys.pad = true;
         }
+        if let Some(kind) = bus {
+            play.activate(menu::Action::SetBus(kind));
+        }
         let preview = matches!(
             mode.as_str(),
-            "optionen" | "details" | "steuerung" | "optionen-pad"
+            "optionen" | "details" | "bus" | "steuerung" | "optionen-pad"
         );
         let mut gfx = Renderer::for_route(
             &Gpu::new(dlss || preview),
@@ -861,10 +892,14 @@ fn main() -> Result<()> {
             play.menu.read_renderer(&gfx);
             play.key(KeyCode::KeyP);
             play.keys.pad = mode == "optionen-pad";
+            if mode == "bus" {
+                play.activate(menu::Action::Show(menu::Page::Fleet));
+            }
             if mode == "details" || mode == "steuerung" {
                 play.key(KeyCode::Tab);
             }
             if mode == "steuerung" {
+                play.key(KeyCode::Tab);
                 play.key(KeyCode::Tab);
             }
         }
@@ -898,6 +933,9 @@ fn main() -> Result<()> {
     }
     if smoke.is_none() && drive.is_none() {
         play.start_session();
+    }
+    if let Some(kind) = bus {
+        play.activate(menu::Action::SetBus(kind));
     }
     let settings = &mut play.menu.settings;
     if quality.is_some() || dlss {
@@ -1025,6 +1063,25 @@ mod support;
 mod sightlines {
     use super::*;
     use glam::Vec3Swizzles;
+    #[test]
+    fn solo_completes_the_full_line_without_a_trailer() {
+        let mut p = Play::line(false, true);
+        p.activate(menu::Action::SetBus(oeffi_arcade::drive::BusType::Solo));
+        for _ in 0..90000 {
+            p.step(support::input_for(&p.game, &p.route), 1. / 60.);
+            assert_eq!(p.game.bus.kind, oeffi_arcade::drive::BusType::Solo);
+            assert_eq!(p.game.bus.rear_heading, p.game.bus.heading);
+            if p.game.finished {
+                break;
+            }
+        }
+        assert!(
+            p.game.finished && p.game.done.iter().all(|served| *served),
+            "{:?}",
+            p.game.done
+        );
+    }
+
     #[test]
     fn chase_view_never_disappears_behind_a_wall_on_the_reference_drive() {
         let mut p = Play::new(false, true);

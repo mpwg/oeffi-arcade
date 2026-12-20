@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use super::super::{
-    menu::{Action, Field, Menu, PROFILES, Page, Row, SCALES},
+    menu::{Action, BUSES, Field, Menu, PROFILES, Page, Row, SCALES},
     render::Quality,
 };
 use super::*;
@@ -45,9 +45,13 @@ impl Layout {
         };
         match action {
             Action::Pause => self.pause,
-            Action::Show(Page::Graphics) => segment(0, 3, 72.),
-            Action::Show(Page::Details) => segment(1, 3, 72.),
-            Action::Show(Page::Help) => segment(2, 3, 72.),
+            Action::Show(Page::Graphics) => segment(0, 4, 72.),
+            Action::Show(Page::Details) => segment(1, 4, 72.),
+            Action::Show(Page::Fleet) => segment(2, 4, 72.),
+            Action::Show(Page::Help) => segment(3, 4, 72.),
+            Action::SetBus(kind) => {
+                segment(BUSES.iter().position(|v| *v == kind).unwrap(), 2, 177.)
+            }
             Action::Detail(c) => segment(
                 c.index(),
                 c.field().choices().len(),
@@ -95,12 +99,16 @@ impl Layout {
         let common = [
             Show(Page::Graphics),
             Show(Page::Details),
+            Show(Page::Fleet),
             Show(Page::Help),
             Continue,
             Show(Page::Quit),
         ];
         if let Some(action) = common.into_iter().find(|&a| over(a)) {
             return Some(action);
+        }
+        if m.page == Page::Fleet {
+            return BUSES.into_iter().map(SetBus).find(|&action| over(action));
         }
         if m.page == Page::Details {
             return Field::ALL
@@ -291,6 +299,57 @@ impl Options<'_> {
                 C::from_gray(145)
             },
         );
+    }
+
+    fn fleet(&self) {
+        use oeffi_arcade::drive::BusType;
+        let m = &self.play.menu;
+        self.label(148., "Fahrzeug wählen", 19., WHITE);
+        for kind in BUSES {
+            let selected = kind == m.settings.bus;
+            let name = match kind {
+                BusType::Articulated => "Gelenkbus",
+                BusType::Solo => "Solobus",
+            };
+            self.choice(
+                Action::SetBus(kind),
+                name,
+                selected,
+                selected && m.row == Row::Bus,
+                true,
+            );
+        }
+        let (size, line1, line2) = match m.settings.bus {
+            BusType::Solo => (
+                "12 m   ·   2 Achsen   ·   3 Türen",
+                "Der kurze Stadtbus hat ein starres Heck.",
+                "Gut für enge Gassen und zum Üben.",
+            ),
+            BusType::Articulated => (
+                "18 m   ·   3 Achsen   ·   4 Türen",
+                "Der Nachläufer schneidet die Kurve.",
+                "Hol beim Abbiegen etwas weiter aus.",
+            ),
+        };
+        self.label(276., size, 21., TURQUOISE);
+        self.label(322., line1, 17., WHITE);
+        self.label(350., line2, 17., WHITE);
+        if self.play.game.bus.kind != m.settings.bus {
+            self.label(434., "Auswahl für die nächste Fahrt", 18., WHITE);
+            self.label(466., "Die laufende Fahrt bleibt unverändert.", 16., SOFT);
+            self.label(
+                494.,
+                if self.play.keys.pad {
+                    "Weiterfahren und mit Ansicht neu starten."
+                } else {
+                    "Weiterfahren und mit R neu starten."
+                },
+                16.,
+                SOFT,
+            );
+        } else {
+            self.label(434., "Dieser Bus ist gerade im Einsatz.", 17., SOFT);
+        }
     }
 
     fn graphics(&self) {
@@ -635,6 +694,7 @@ impl Options<'_> {
             for (page, name) in [
                 (Page::Graphics, "Grafik"),
                 (Page::Details, "Details"),
+                (Page::Fleet, "Bus"),
                 (Page::Help, "Steuerung"),
             ] {
                 let b = self.layout.bounds(Action::Show(page));
@@ -660,6 +720,8 @@ impl Options<'_> {
                 self.graphics();
             } else if m.page == Page::Details {
                 self.details();
+            } else if m.page == Page::Fleet {
+                self.fleet();
             } else {
                 self.help();
             }

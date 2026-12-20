@@ -23,7 +23,7 @@ Die Bank bei der Siebensterngasse ändert sich, die Kamera bleibt gleich. Mit `O
 | Bestandteil | Dateien und Zuständigkeit |
 | --- | --- |
 | [Karte](QUELLEN.md) | `13a.json` und `13a-gruen.json` beschreiben die Vollkarte. `wien.json` und `gruen.json` enthalten die Kurzkarte. `linie.json` enthält weitere Streckendaten. |
-| [Gelenkbus](bus/README.md) | `bus/modell.json` verbindet die Meshes mit Achsen, Gelenk, Türöffnungen und Fahrerplatz. Die Anschlussmaße müssen zum Fahrmodell passen. |
+| [Busse](bus/README.md) | `bus/modell.json` (Gelenkbus) und `bus/solo.json` (Solobus) verbinden die Meshes mit Achsen, Gelenk, Türöffnungen und Fahrerplatz. Die Anschlussmaße müssen zum Fahrmodell passen. |
 | [Gebäude](ARCHITEKTUR.md) | `architektur.json`, `haus/bauteile.json`, `farben.json`, `schrift.json`, `viertel.json`, `lokale.json` und `buchstaben.json` bestimmen Vorlagen, Bauteile, Farbzuordnung, Beschriftung, Quartiere und einzelne Häuser. |
 | [Straße](strasse/README.md) | `strasse/szene.json` ordnet Modelle zu. Standorte, zusätzliche Schutzwege und Straßeneinbauten sind getrennt davon gespeichert. |
 | [Verkehr und Figuren](leben/QUELLEN.md) | `leben/knoten.json` und `leben/verkehr.json` regeln Kreuzungen und Spuren. `leben/alltag.json` legt Begegnungen und Ziele an den Halten fest. Das optionale Feld `encounters` verweist auf zusätzliche [Figuren mit eigenen Wegen und Gesten](leben/begegnungen.json). Fehlt das Feld, entfallen diese Szenen. Die übrigen Dateien beschreiben Gehwege, Modelle, Aussehen und Animation. Die Fahrt lässt sich allein mit den drei Streckendateien und den beiden Verkehrsdaten prüfen. |

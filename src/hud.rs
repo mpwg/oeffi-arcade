@@ -748,7 +748,7 @@ mod tests {
                 None,
                 "DLSS ist nicht verfügbar"
             );
-            let help = hit(&play, 1150., 118. + delta).unwrap();
+            let help = hit(&play, 1180., 118. + delta).unwrap();
             assert_eq!(help, Action::Show(Page::Help));
             play.activate(help);
             assert_eq!(

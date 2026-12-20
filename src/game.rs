@@ -344,17 +344,18 @@ impl Game {
     }
 
     fn check_bends(&mut self, route: &Route, s: f32, hit: bool) {
-        // Erst werten, wenn auch das Heck die Kurve verlassen hat.
+        // Gleicher Auslauf hinter dem Fahrzeug für beide Längen.
+        let clear = self.bus.kind.tail() + 7.7;
         for (i, &bend) in route.bends.iter().enumerate() {
             let d = s - bend;
             if self.bends[i] == Bend::Passed || d < -18. {
                 continue;
             }
-            if hit && d <= 23. {
+            if hit && d <= clear {
                 self.bends[i] = Bend::Touched;
             } else if d <= 0. && self.bends[i] == Bend::Ahead && self.bus.speed > 0. {
                 self.bends[i] = Bend::Clean;
-            } else if d >= 23. && self.bus.speed > 0. {
+            } else if d >= clear && self.bus.speed > 0. {
                 if self.bends[i] == Bend::Clean {
                     self.bend_points += 150;
                     self.award("Saubere Kurve", 150);

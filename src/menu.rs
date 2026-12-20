@@ -6,7 +6,9 @@ use super::{
     Play, Quality,
     settings::{Scale, Settings},
 };
+use oeffi_arcade::drive::BusType;
 use winit::keyboard::KeyCode;
+pub const BUSES: [BusType; 2] = [BusType::Articulated, BusType::Solo];
 
 #[cfg(target_os = "macos")]
 pub const PROFILES: [Quality; 4] = [
@@ -24,6 +26,7 @@ pub enum Page {
     #[default]
     Graphics,
     Details,
+    Fleet,
     Help,
     Quit,
 }
@@ -32,6 +35,7 @@ pub enum Page {
 pub enum Action {
     Pause,
     Show(Page),
+    SetBus(BusType),
     SetQuality(Quality),
     SetScale(Scale),
     Detail(Choice),
@@ -47,6 +51,7 @@ pub enum Action {
 pub enum Row {
     #[default]
     Quality,
+    Bus,
     Detail(Field),
     ResetDetails,
     Scale,
@@ -123,6 +128,7 @@ impl Menu {
         self.page = page;
         self.row = match page {
             Page::Graphics => Row::Quality,
+            Page::Fleet => Row::Bus,
             Page::Details => Row::Detail(Field::Shadow),
             _ => Row::Continue,
         };
@@ -132,6 +138,7 @@ impl Menu {
 
     fn move_row(&mut self, forward: bool) {
         let rows: &[Row] = match self.page {
+            Page::Fleet => &[Row::Bus, Row::Continue, Row::Quit],
             Page::Graphics => &[
                 Row::Quality,
                 Row::Scale,
@@ -175,7 +182,7 @@ impl Menu {
             Escape if self.page == Page::Quit => Some(Action::Cancel),
             Escape | KeyP => Some(Action::Continue),
             Tab if self.page != Page::Quit => Some(Action::Show(cycle(
-                &[Page::Graphics, Page::Details, Page::Help],
+                &[Page::Graphics, Page::Details, Page::Fleet, Page::Help],
                 self.page,
                 true,
             ))),
@@ -187,6 +194,7 @@ impl Menu {
                 let forward = key != ArrowLeft;
                 let select = matches!(key, Enter | Space);
                 match self.row {
+                    Row::Bus => Some(Action::SetBus(cycle(&BUSES, self.settings.bus, forward))),
                     Row::Quality => Some(Action::SetQuality(cycle(
                         &PROFILES,
                         self.quality(),
@@ -282,6 +290,13 @@ impl Play {
             ResetDetails => {
                 m.settings.details = Default::default();
                 m.row = Row::Detail(Field::Shadow);
+            }
+            SetBus(kind) => {
+                m.row = Row::Bus;
+                m.settings.bus = kind;
+                if self.game.travel == 0. {
+                    self.game.bus.kind = kind;
+                }
             }
             SetQuality(q) => {
                 m.row = Row::Quality;
@@ -404,7 +419,7 @@ mod tests {
                 p.pointer([1280, 720], Some(0), glam::vec2(x, y), pressed);
             }
         };
-        tap(1030., 118.);
+        tap(980., 118.);
         tap(944., 210.);
         tap(1200., 295.);
         tap(1150., 380.);
@@ -509,10 +524,48 @@ mod tests {
     }
 
     #[test]
+    fn vehicle_choice_is_immediate_at_spawn_and_deferred_on_the_road() {
+        use super::BusType::*;
+        let mut p = Play::new(false, true);
+        for key in [KeyP, Tab, Tab, ArrowRight] {
+            p.key(key);
+        }
+        assert_eq!(p.game.bus.kind, Solo);
+        p.key(Escape);
+        p.game.travel = 10.;
+        for key in [KeyP, Tab, Tab, ArrowLeft, Escape] {
+            p.key(key);
+        }
+        assert_eq!(p.menu.settings.bus, Articulated);
+        assert_eq!(p.game.bus.kind, Solo);
+        assert_eq!(p.game.travel, 10.);
+        p.key(KeyR);
+        assert_eq!(p.game.bus.kind, Articulated);
+        p.key(KeyP);
+        for x in [1080., 1140.] {
+            for pressed in [true, false] {
+                p.pointer(
+                    [1280, 720],
+                    Some(1),
+                    glam::vec2(x, if x == 1080. { 118. } else { 224. }),
+                    pressed,
+                );
+            }
+        }
+        assert_eq!(p.game.bus.kind, Solo);
+        for key in [Escape, Digit1, Digit2, KeyR] {
+            p.key(key);
+            assert_eq!(p.game.bus.kind, Solo);
+        }
+    }
+
+    #[test]
     fn help_and_quit_require_explicit_navigation() {
         let mut p = Play::new(true, true);
         p.key(Escape);
         p.key(Tab);
+        p.key(Tab);
+        assert_eq!(p.menu.page, super::Page::Fleet);
         p.key(Tab);
         assert_eq!(p.menu.page, super::Page::Help);
         p.key(Tab);

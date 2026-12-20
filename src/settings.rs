@@ -10,6 +10,7 @@ use std::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    pub bus: oeffi_arcade::drive::BusType,
     pub quality: Option<Quality>,
     pub dlss: bool,
     pub scale: Scale,
@@ -170,6 +171,7 @@ mod tests {
         assert_eq!(Settings::load_from(&path), Settings::default());
         assert!(!path.exists());
         let settings = Settings {
+            bus: oeffi_arcade::drive::BusType::Solo,
             quality: Some(Quality::Mittel),
             dlss: true,
             scale: Scale::Balanced,

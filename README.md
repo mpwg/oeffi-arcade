@@ -1,6 +1,6 @@
 # Öffi Arcade
 
-Fahre mit dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
+Fahre mit dem 12-Meter-Solobus oder dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
 
 **Wien im Juni 2026.** An der Skodagasse grüßt dich ein Bauarbeiter mit der Jausenbox in der Hand. Nach dem Halt Laudongasse querst du die Straßenbahngleise. In der Neubaugasse hältst du am Steig B zwischen den Auslagen von Turek und Anker. Hinter der Mariahilfer Straße erkennst du das Café Ritter an den roten Markisen. Am Hauptbahnhof steigen die Reisenden mit ihren Koffern am Steig G vor der verglasten Halle aus. Zum direkten Einstieg in die Einkaufsstraße drückst du **1**.
 
@@ -136,6 +136,15 @@ Bei jeder neuen Fahrt ändert sich, wer zusammen unterwegs ist, eine Auslage ans
 - Standardmäßig öffnen und schließen die Türen automatisch. Im manuellen Betrieb drückst du zum Öffnen A oder die Leertaste. Drücke erst bei der Anzeige „Türen schließen“ erneut.
 - Nach dem Start bringt jeder weitere Halt je nach Genauigkeit 75 bis 200 Punkte. Eine saubere Kurve bringt 150 Punkte, sobald auch das Heck durch ist.
 - Für jede weitere gelungene Aktion in der Kombo steigt der Bonus um 25 Punkte. Ein Kontakt oder ein verpasster Halt unterbricht die Serie. Die Auswertung erscheint nach dem letzten Fahrgastwechsel am Hauptbahnhof oder am Ende der Kurvenprobe.
+
+## Bus wählen
+
+Öffne **Optionen → Bus** vor dem Losfahren. Mit **P** und zweimal **Tab** oder mit der Menütaste und zweimal **RB** kommst du direkt dorthin. Wähle per Klick, Touch oder mit den Pfeiltasten. Die Außenkamera zeigt die Auswahl an der Starthaltestelle.
+
+- **Solobus** mit 12 Metern, zwei Achsen und drei Türen. Das kurze Heck bleibt beim Rangieren in einer Linie mit dem Vorderwagen.
+- **Gelenkbus** mit 18 Metern, drei Achsen und vier Türen. Beim Abbiegen folgt der Nachläufer einer engeren Spur. Dieser Bus ist bei der ersten Fahrt vorausgewählt.
+
+Die Auswahl bleibt gespeichert. Nach dem Losfahren gilt ein Wechsel erst für die nächste Fahrt. Du kannst die aktuelle Fahrt abschließen oder nach **Weiterfahren** mit **R** neu starten. Für den direkten Start gibt es auch `--bus=solo` und `--bus=gelenk`.
 
 ## Grafik und Bildrate
 

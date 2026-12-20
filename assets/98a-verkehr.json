@@ -1,0 +1,17 @@
+[
+  {"start": 794, "end": 649, "offset": -3.54, "wake": 652, "vehicles": [{"s": 762.1, "speed": 5.5, "variant": 0}, {"s": 794.0, "speed": 5.28, "variant": 2}]},
+  {"start": 1127, "end": 1041, "offset": -3.24, "wake": 1044, "vehicles": [{"s": 1127.0, "speed": 5.93, "variant": 5}]},
+  {"start": 1297, "end": 1181, "offset": -3.38, "wake": 1184, "vehicles": [{"s": 1297.0, "speed": 6.36, "variant": 1}]},
+  {"start": 1820, "end": 1442, "offset": -2.8, "wake": 1445, "vehicles": [{"s": 1772, "speed": 6.79, "variant": 6}, {"s": 1820, "speed": 6.57, "variant": 8}]},
+  {"start": 1990, "end": 1880, "offset": -3.15, "wake": 1883, "vehicles": [{"s": 1990.0, "speed": 5.5, "variant": 2}]},
+  {"start": 2330, "end": 2262, "offset": -3, "wake": 2265, "vehicles": [{"s": 2330.0, "speed": 5.93, "variant": 7}]},
+  {"start": 2708, "end": 2615, "offset": -3.42, "wake": 2618, "vehicles": [{"s": 2708.0, "speed": 6.36, "variant": 3}]},
+  {"start": 4238, "end": 4100, "offset": -3.21, "wake": 4103, "vehicles": [{"s": 4207.6, "speed": 6.79, "variant": 8}, {"s": 4238.0, "speed": 6.57, "variant": 1}]},
+  {"start": 4435, "end": 4328, "offset": -3.05, "wake": 4331, "vehicles": [{"s": 4435.0, "speed": 5.5, "variant": 4}]},
+  {"start": 5120, "end": 4735, "offset": -3.05, "wake": 4738, "vehicles": [{"s": 5072, "speed": 5.93, "variant": 0}, {"s": 5120, "speed": 5.71, "variant": 2}]},
+  {"start": 5404, "end": 5220, "offset": -5.6, "wake": 5223, "vehicles": [{"s": 5323.0, "speed": 6.36, "variant": 5}, {"s": 5363.5, "speed": 6.14, "variant": 7}, {"s": 5404.0, "speed": 5.92, "variant": 0}]},
+  {"start": 5653, "end": 5457, "offset": -5.35, "wake": 5460, "vehicles": [{"s": 5566.8, "speed": 6.79, "variant": 1}, {"s": 5609.9, "speed": 6.57, "variant": 3}, {"s": 5653.0, "speed": 6.35, "variant": 5}]},
+  {"start": 5798, "end": 5688, "offset": -4.35, "wake": 5691, "vehicles": [{"s": 5749.6, "speed": 5.5, "variant": 6}, {"s": 5773.8, "speed": 5.28, "variant": 8}, {"s": 5798.0, "speed": 5.06, "variant": 1}]},
+  {"start": 6370, "end": 6100, "offset": -3.03, "wake": 6103, "vehicles": [{"s": 6322, "speed": 6.36, "variant": 7}, {"s": 6370, "speed": 6.14, "variant": 0}]},
+  {"start": 7712, "end": 7205, "offset": -3.16, "wake": 7208, "vehicles": [{"s": 7664, "speed": 6.79, "variant": 3}, {"s": 7712, "speed": 6.57, "variant": 5}]}
+]

@@ -79,7 +79,9 @@ class StreetLifeTest(unittest.TestCase):
                 lines.append(walk)
 
     def test_skodagasse_walk_stays_between_the_fence_and_the_kerb(self):
-        scene = read(read("leben/alltag.json")["encounters"])["Alser Straße, Skodagasse"]
+        scene = read(read("leben/alltag.json")["encounters"])[
+            "Alser Straße, Skodagasse"
+        ]
         walk = sh.LineString(scene["path"])
         self.pavement(walk, 0.55)
         self.assertGreater(walk.length, 3.5)
@@ -87,7 +89,9 @@ class StreetLifeTest(unittest.TestCase):
             ends = np.array(path["ends"])
             self.assertGreater(walk.distance(sh.LineString(ends)), 0.85)
             if "companion" in path:
-                self.assertGreater(walk.distance(sh.LineString(ends + path["companion"])), 0.85)
+                self.assertGreater(
+                    walk.distance(sh.LineString(ends + path["companion"])), 0.85
+                )
         fence = read("strasse/szene.json")["equipment"]["bauzaun"]
         file = Path(__file__).resolve().parents[1] / "assets" / fence
         feet = np.fromfile(file, dtype="<f4").reshape(-1, 9)[:, [0, 2]]
@@ -96,7 +100,9 @@ class StreetLifeTest(unittest.TestCase):
             if "bauzaun" in item["parts"]:
                 angle = np.deg2rad(item["yaw"])
                 c, s = np.cos(angle), np.sin(angle)
-                pieces.append(sh.MultiPoint(feet @ [[c, s], [-s, c]] + item["at"]).convex_hull)
+                pieces.append(
+                    sh.MultiPoint(feet @ [[c, s], [-s, c]] + item["at"]).convex_hull
+                )
         clearance = walk.distance(sh.union_all(pieces))
         self.assertGreater(clearance, 0.7)
         self.assertLess(clearance, 1.3)
@@ -113,7 +119,9 @@ class StreetLifeTest(unittest.TestCase):
                 companions += 1
             if "window" in path:
                 self.assertLess(np.linalg.norm(path["window"] - ends[1]), 4.3)
-                distance = self.walls.query(sh.Point(path["window"]), predicate="dwithin", distance=0.01)
+                distance = self.walls.query(
+                    sh.Point(path["window"]), predicate="dwithin", distance=0.01
+                )
                 self.assertGreater(len(distance), 0)
                 windows += 1
         self.assertGreater(companions, 100)
@@ -146,7 +154,9 @@ class StreetLifeTest(unittest.TestCase):
                 points = vertices @ [[c, s], [-s, c]] + item["at"]
                 shape = sh.MultiPoint(points).convex_hull
                 self.pavement(shape, 0.15)
-                self.assertEqual(len(index.query(shape, predicate="intersects")), 0, item)
+                self.assertEqual(
+                    len(index.query(shape, predicate="intersects")), 0, item
+                )
                 for other, kind in shapes:
                     # Zaunfelder derselben Reihe schließen direkt aneinander an.
                     if part in borders and kind == part:
@@ -181,6 +191,51 @@ class StreetLifeTest(unittest.TestCase):
                 axis = sh.LineString(j["cross"])
                 self.assertTrue(self.road.contains(axis.buffer(0.93)))
                 self.assertGreater(axis.distance(crossing), 3.0)
+
+    def test_oncoming_traffic_in_aspern_and_essling(self):
+        track = sh.LineString(read("98a.json")["route"])
+        pavement = read("98a-gruen.json")["surfaces"]
+        road = sh.union_all(sh.polygons(pavement["asphalt"]))
+        half = np.array(read("leben/verkehr.json")["half_size"])
+        frames, _ = bus_envelope(track)
+        bus = sh.STRtree(sh.polygons(frames.reshape(-1, 4, 2)))
+
+        def footprints(p, f):
+            r = f[:, ::-1] * [-1, 1]
+            return sh.polygons(
+                np.stack(
+                    [
+                        p + i * half[0] * r + j * half[1] * f
+                        for i, j in [(1, 1), (1, -1), (-1, -1), (-1, 1)]
+                    ],
+                    axis=1,
+                )
+            )
+
+        parked = read("98a-parken.json")
+        obstacles = sh.STRtree(
+            footprints(
+                np.array([c["position"] for c in parked]),
+                np.array([c["forward"] for c in parked]),
+            )
+        )
+        sh.prepare(road)
+        pts = np.array(track.coords)
+        ds = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+
+        def xy(s):
+            return np.array([np.interp(s, ds, q) for q in pts.T]).T
+
+        for lane in read("98a-verkehr.json"):
+            s = np.arange(lane["end"], lane["start"] + 0.1, 0.2)
+            f = xy(s + 2) - xy(s - 2)
+            f /= np.linalg.norm(f, axis=1)[:, None]
+            cars = footprints(xy(s) + lane["offset"] * f[:, ::-1] * [-1, 1], f)
+            self.assertTrue(sh.contains(road, cars).all(), lane)
+            for index in (obstacles, bus):
+                self.assertEqual(
+                    index.query(cars, predicate="dwithin", distance=0.25).size, 0, lane
+                )
 
     def test_parked_and_moving_vehicles_leave_room_for_the_articulated_bus(self):
         fleet = read("leben/verkehr.json")

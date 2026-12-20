@@ -46,12 +46,26 @@ struct Plans {
     parked: Vec<Parked>,
     #[serde(skip)]
     east: Vec<Parked>,
+    #[serde(skip)]
+    east_start: usize,
 }
 
 impl Plans {
+    fn range(&self, route: &Route) -> std::ops::Range<usize> {
+        if route.aspern {
+            self.east_start..self.lanes.len()
+        } else {
+            0..self.east_start
+        }
+    }
+
     fn load() -> Result<Self> {
         let mut plans: Plans = assets::load_json("leben/verkehr.json")?;
         plans.east = assets::load_json("98a-parken.json")?;
+        plans.east_start = plans.lanes.len();
+        plans
+            .lanes
+            .extend(assets::load_json::<Vec<Lane>>("98a-verkehr.json")?);
         ensure!(plans.half_size.min_element() > 0., "Ungültige Fahrzeugmaße");
         for car in plans.parked.iter().chain(&plans.east) {
             ensure!(
@@ -190,13 +204,14 @@ impl Traffic {
             return;
         }
         self.position = Some(bus.pos);
-        if route.aspern {
-            return;
-        }
         let plans = plans().expect("Fahrspuren");
         let shift = shift(route);
         let s = route.project(bus.pos).0 + shift;
-        for (lane, states) in plans.lanes.iter().zip(&mut self.lanes) {
+        let range = plans.range(route);
+        for (lane, states) in plans.lanes[range.clone()]
+            .iter()
+            .zip(&mut self.lanes[range])
+        {
             if lane.start < shift || s < lane.wake || s > lane.end.max(lane.start) + 150. {
                 continue;
             }
@@ -239,10 +254,10 @@ impl Traffic {
         let shift = shift(route);
         let plans = plans().expect("Fahrspuren");
         let end = shift + route.at.last().unwrap();
-        let moving = plans
-            .lanes
+        let range = plans.range(route);
+        let moving = plans.lanes[range.clone()]
             .iter()
-            .zip(&self.lanes)
+            .zip(&self.lanes[range])
             .filter(move |(lane, _)| lane.start >= shift && lane.start <= end)
             .flat_map(move |(lane, states)| {
                 lane.vehicles
@@ -262,11 +277,7 @@ impl Traffic {
             variant: p.variant,
             travel: None,
         });
-        (!route.aspern)
-            .then_some(moving)
-            .into_iter()
-            .flatten()
-            .chain(parked)
+        moving.chain(parked)
     }
 
     pub fn obstacles(&self, route: &Route) -> Vec<[Vec2; 2]> {
@@ -285,12 +296,26 @@ mod tests {
     use glam::{Mat4, Vec3};
 
     #[test]
+    fn oncoming_cars_move_toward_the_bus_in_oberdorfstrasse() {
+        let route = Route::aspern().unwrap();
+        let mut traffic = Traffic::default();
+        let position = |traffic: &Traffic| {
+            let car = traffic.cars(&route).find(|c| c.travel.is_some()).unwrap();
+            route.project(car.center).0
+        };
+        let before = position(&traffic);
+        let bus = Bus::new(route.frame(667.).0, 0.);
+        traffic.step(&route, &bus, 1.);
+        assert!(position(&traffic) < before - 4.);
+    }
+
+    #[test]
     fn parking_obstacles_follow_the_bus_in_essling() {
         let route = Route::aspern().unwrap();
         let mut traffic = Traffic::default();
         let car = traffic
             .cars(&route)
-            .find(|c| route.project(c.center).0 > 5200.)
+            .find(|c| c.travel.is_none() && route.project(c.center).0 > 5200.)
             .unwrap();
         let edges = car.edges(0.);
         assert!(!traffic.obstacles(&route).contains(&edges[0]));

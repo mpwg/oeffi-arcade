@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Beläge und Ausstattung auf der Fahrt von Aspern nach Eßling."""
 
+import itertools
+
 import shapely as sh
 from import_wien import pairs
 
@@ -286,3 +288,121 @@ def decorate(data, line, surface, source, stops):
             }
         )
     return sites
+
+
+def gardens(data, line, surface, source, stops):
+    import math
+
+    import numpy as np
+    from donaustadt import span
+
+    items = stops["surroundings"]
+    houses = sh.union_all([sh.Polygon(h["base"]) for h in data["buildings"]])
+    for h in data["buildings"]:
+        g = sh.Polygon(h["base"])
+        if g.contains(sh.Point(14518, -2033)):
+            h.update(gable=1, roof=3.45, floors=2)
+        if g.distance(line) > 22:
+            continue
+        s = line.project(g.centroid)
+        if (110 < s < 600 or 5220 < s < 5810) and h["height"] >= 6.5 and g.area > 85:
+            h.pop("residential", None)
+            h["retail"] = True
+        if (
+            (640 < s < 840 or 1750 < s < 2010 or 5900 < s < 6100)
+            and h["height"] >= 8
+            and g.area > 120
+        ):
+            h["balconies"] = True
+            h["residential"] = True
+
+    waiting = sh.MultiPoint([p for points in stops["waits"].values() for p in points])
+    blocked = sh.union_all(
+        [
+            surface.buffer(0.35),
+            houses.buffer(0.4),
+            waiting.buffer(0.9),
+            sh.MultiPoint([i["at"] for i in items]).buffer(0.65),
+        ]
+    )
+    sh.prepare(blocked)
+    green = sh.union_all(
+        [
+            g
+            for g, a in source("FMZKGRUEN2OGD", line.buffer(14))
+            if a["LAYER"] in ("Grünfläche", "Sonstige Grünfläche")
+        ]
+    )
+    sh.prepare(green)
+    # Nur straßenseitige Gartenränder. Tore und befestigte Zufahrten frei lassen.
+    for patch in sh.get_parts(green):
+        if patch.area < 15 or patch.distance(houses) > 4:
+            continue
+        coords = np.array(patch.simplify(0.22).exterior.coords)
+        for a, b in itertools.pairwise(coords):
+            length = np.linalg.norm(b - a)
+            if not 3.8 < length < 54:
+                continue
+            u = (b - a) / length
+            mid = (a + b) * 0.5
+            s = line.project(sh.Point(mid))
+            f = (
+                np.array(line.interpolate(s + 0.5).coords[0])
+                - line.interpolate(s).coords[0]
+            )
+            if abs(u @ f) < 0.43:
+                continue
+            normal = np.array([-u[1], u[0]])
+            v = np.array(line.interpolate(s).coords[0]) - mid
+            if not 3.5 < np.linalg.norm(v) < 10:
+                continue
+            p = mid - np.sign(normal @ v) * 0.55 * normal
+            segment = sh.LineString(
+                [p - u * (length / 2 - 0.4), p + u * (length / 2 - 0.4)]
+            )
+            if not green.contains(segment) or blocked.intersects(segment.buffer(0.36)):
+                continue
+            span(
+                items,
+                u,
+                length - 0.45,
+                math.ceil(length / 2.5),
+                f"gartenhecke-{int(s) % 3}",
+                p,
+                math.degrees(math.atan2(u[1], u[0])),
+                0.84 + int(s) % 5 * 0.12,
+            )
+    # Einfache Folientunnel in der Gärtnerei gegenüber der U2.
+    start = sh.Point(data["stops"][0])
+    f = np.array(line.interpolate(26).coords[0]) - line.interpolate(25).coords[0]
+    f /= np.linalg.norm(f)
+    right = np.array([-f[1], f[0]])
+    trees = sh.MultiPoint(data["trees"])
+    for offset in (11.8, 23.8):
+        p = np.array(start.coords[0]) - right * offset
+        shape = sh.LineString([p - 16 * f, p + 16 * f]).buffer(2.84, cap_style="flat")
+        if (
+            shape.intersects(houses)
+            or shape.intersects(surface)
+            or shape.distance(trees) < 0.5
+        ):
+            continue
+        items.append(
+            {
+                "parts": ["folientunnel"],
+                "at": pairs([p])[0],
+                "yaw": round(math.degrees(math.atan2(f[1], f[0])), 3),
+                "scale": [32, 0.88, 1],
+            }
+        )
+    for key, offset in [("zaun-2", 7.45), ("gartenhecke-1", 8.0)]:
+        span(
+            items,
+            f,
+            38,
+            16,
+            key,
+            np.array(start.coords[0]) + f * 2 - right * offset,
+            math.degrees(math.atan2(f[1], f[0])),
+            0.84,
+        )

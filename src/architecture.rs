@@ -94,7 +94,7 @@ fn building(
     let mut wall = facade
         .walls
         .color(area.map_or(id, |a| a.walls[id % a.walls.len()]));
-    let modern = (route.aspern && !house.has_period())
+    let modern = (route.aspern && (!house.has_period() || house.balconies))
         || house.modern_style()
         || area.is_some_and(|s| h > s.modern_above);
     let detail = plan.details.iter().find(|d| d.matches(house));
@@ -148,12 +148,23 @@ fn building(
                     id,
                     outward.dot(from_street) > 0.6 * from_street.length(),
                 );
+                if house.balconies && w > 6. && outward.dot(from_street) > 5. {
+                    let step = h / floors;
+                    let count = (w / 6.).floor() as usize;
+                    for k in 1..house.storeys() {
+                        for i in 0..count {
+                            let x = w * ((i as f32 + 0.5) / count as f32 - 0.5);
+                            plan.balcony
+                                .place(m, f.transform(x, step * f32::from(k), 1., 1.));
+                        }
+                    }
+                }
             }
             continue;
         }
         let units = register.find(a, b, winding);
         let detailed = units.is_some()
-            || !route.aspern
+            || (!route.aspern || house.retail)
                 && w > 3.7
                 && from_street.length() < 24.
                 && outward.dot(from_street) > 1.2
@@ -269,6 +280,22 @@ fn building(
         let [a, b, c, d] = [0, 1, 2, 3].map(|i| xyz(l[(start + i) % 4], h));
         let p = ((a + b) * 0.5).with_y(roof);
         let q = ((c + d) * 0.5).with_y(roof);
+        if house.roof > 2. && route.project(mid).1.abs() < 60. {
+            for (a, b) in [(a, b), (c, d)] {
+                let edge = (b - a).normalize();
+                let right = -edge * winding;
+                let f = Front {
+                    style,
+                    mid: (a + b) * 0.5,
+                    right,
+                    out: right.cross(Vec3::Y),
+                    width: a.distance(b),
+                };
+                if f.width > 4. {
+                    plan.attic.place(m, f.transform(0., 0., 1., 1.));
+                }
+            }
+        }
         m.tri(a, b, p, wall);
         m.tri(c, d, q, wall);
         m.quad(b, c, q, p, roof_color);

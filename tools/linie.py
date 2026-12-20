@@ -634,11 +634,12 @@ def main():
         stops = platforms(data, line, surface)
         surroundings(data, line, surface, source, stops, parks)
         houses(data)
-        from strassenraum import decorate, ground, skyline
+        from strassenraum import decorate, gardens, ground, skyline
 
         ground(data, line, surface, source, parks)
         skyline(data, line, source)
         sites = decorate(data, line, surface, source, stops)
+        gardens(data, line, surface, source, stops)
         files.append(("98a-knoten.json", sites))
         files.append(("98a-stationen.json", stops))
         files.append(("98a-parken.json", parking(data, line, surface, source)))

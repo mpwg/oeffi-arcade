@@ -11,6 +11,8 @@ use std::{collections::BTreeMap, sync::OnceLock};
 pub(super) struct Plan {
     pub sections: BTreeMap<String, Section>,
     pub details: Vec<Detail>,
+    pub balcony: Model,
+    pub attic: Model,
     windows: Vec<Model>,
     entrance: Model,
     podium: Model,

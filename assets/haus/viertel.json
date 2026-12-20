@@ -1,4 +1,6 @@
 {
+  "balcony": "haus/balkon.mesh",
+  "attic": "haus/giebel.mesh",
   "windows": ["haus/siedlung-0.mesh", "haus/siedlung-1.mesh", "haus/siedlung-2.mesh", "haus/siedlung-3.mesh"],
   "entrance": "haus/siedlung-tuer.mesh",
   "podium": "haus/sockel.mesh",

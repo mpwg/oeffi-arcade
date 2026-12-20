@@ -13,6 +13,10 @@ pub struct Building {
     #[serde(default)]
     pub residential: bool,
     #[serde(default)]
+    pub balconies: bool,
+    #[serde(default)]
+    pub retail: bool,
+    #[serde(default)]
     year: u16,
     #[serde(default)]
     floors: u8,

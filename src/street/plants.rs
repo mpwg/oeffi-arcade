@@ -68,6 +68,9 @@ impl Plants {
 #[derive(Deserialize)]
 pub(super) struct Greenery {
     grass: Vec<[Vec2; 3]>,
+    #[serde(default)]
+    pub(super) surfaces: std::collections::BTreeMap<String, Vec<[Vec2; 3]>>,
+    pub(super) kerbs: Option<Vec<usize>>,
     pub(super) trees: Vec<Tree>,
 }
 

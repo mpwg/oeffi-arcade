@@ -335,6 +335,16 @@ fn surface(i:Pixel)->vec4f {
             light+=vec3f(.085,.10,.065)*smoothstep(2.,11.,p.y);
         }
     }
+    if mat==18u {
+        let grain=mix(noise(p.xz*4.3),.5,smoothstep(12.,46.,d));
+        let rows=dot(p.xz,vec2f(1.37,.29));
+        let furrow=sin(rows*6.283)*.095*(1.-smoothstep(15.,60.,d));
+        c*=.77+.25*grain+.2*noise(p.xz*.19)+furrow;
+    }
+    if mat==19u {
+        let grit=textureSampleGrad(atlas,tiles,p.xz*.21,0,dpdxGrass,dpdyGrass).rgb;
+        c*=.62+.67*grit+.08*noise(p.xz*.4);
+    }
     if mat==7u {
         let meadow=textureSampleGrad(atlas,tiles,p.xz*.29,10,dpdxGrass,dpdyGrass).rgb;
         let cover=noise(p.xz*.61)*.52+noise(p.xz*2.64)*.29+noise(p.xz*8.92)*.19;

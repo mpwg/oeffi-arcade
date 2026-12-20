@@ -129,15 +129,34 @@ pub fn terrain(mesh: &mut Mesh, route: &Route) {
     models.paving.place(mesh, ground);
     #[cfg(target_os = "macos")]
     let road_start = mesh.vertices.len();
-    for tri in &route.road {
-        paint(mesh, tri, &models.surfaces, models.asphalt);
+    if route.aspern {
+        for (key, triangles) in &scene.east.surfaces {
+            let (color, level) = models.belts[key];
+            for &tri in triangles {
+                let [a, b, c] = tri.map(|p| xyz(p, level));
+                mesh.tri(a, b, c, color);
+            }
+        }
+    } else {
+        for tri in &route.road {
+            paint(mesh, tri, &models.surfaces, models.asphalt);
+        }
     }
     #[cfg(target_os = "macos")]
     for v in &mut mesh.vertices[road_start..] {
         let (s, lateral) = route.project(Vec2::new(v.position[0], v.position[2]));
         v.uv = [s, lateral];
     }
-    for &[a, b] in &route.curbs {
+    for (index, &[a, b]) in route.curbs.iter().enumerate() {
+        if route.aspern
+            && scene
+                .east
+                .kerbs
+                .as_ref()
+                .is_some_and(|edges| edges.binary_search(&index).is_err())
+        {
+            continue;
+        }
         let segment = b - a;
         if let Some(axis) = segment.try_normalize() {
             models.curb.place(

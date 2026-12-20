@@ -110,6 +110,25 @@ class MapTest(unittest.TestCase):
 
 
 class DonaustadtTest(unittest.TestCase):
+    def test_surface_layers(self):
+        assets = Path(__file__).resolve().parents[1] / "assets"
+        data = json.loads((assets / "98a.json").read_text())
+        parks = json.loads((assets / "98a-gruen.json").read_text())
+        layers = parks["surfaces"]
+        road = union_all(polygons(data["road"]))
+        painted = union_all(
+            [
+                union_all(polygons(layers[k]))
+                for k in ("asphalt", "beton", "parkstreifen")
+            ]
+        )
+        # Die neuen Schnittpunkte sind auf ganze Zentimeter gerundet.
+        self.assertLess(road.symmetric_difference(painted).area / road.area, 0.0002)
+        for key in ("acker", "stoppel"):
+            self.assertTrue(road.disjoint(union_all(polygons(layers[key]))))
+        self.assertLess(len(parks["kerbs"]), len(data["curbs"]))
+        self.assertGreater(len(parks["kerbs"]), 1000)
+
     def test_platform_and_parking_clearance(self):
         import numpy as np
 

@@ -28,6 +28,7 @@ struct Models {
     paving: Model,
     curb: Model,
     asphalt: u32,
+    belts: HashMap<String, (u32, f32)>,
     surfaces: Vec<Surface>,
     manhole: Model,
     drain: Model,
@@ -192,7 +193,17 @@ impl Scene {
                 "Ungültige Streckenbegrenzung bei {a}"
             );
         }
+        let edge_count = east.curbs.len();
         let east = Greenery::load("98a-gruen.json", east.trees.len(), &models.plants)?;
+        ensure!(
+            east.surfaces
+                .keys()
+                .all(|key| models.belts.contains_key(key))
+                && east.kerbs.as_ref().is_some_and(
+                    |indices| indices.is_sorted() && indices.iter().all(|&i| i < edge_count)
+                ),
+            "Unbekannter Belag oder falscher Randsteinindex"
+        );
         let long = Greenery::load("13a-gruen.json", full.trees.len(), &models.plants)?;
         let short = Greenery::load("gruen.json", short.trees.len(), &models.plants)?;
         Ok(Self {

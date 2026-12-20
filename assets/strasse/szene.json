@@ -1,6 +1,32 @@
 {
   "paving": "strasse/gehsteig.mesh",
   "curb": "strasse/randstein.mesh",
+  "belts": {
+    "beton": [
+      330937513,
+      0
+    ],
+    "parkstreifen": [
+      60725651,
+      0
+    ],
+    "asphalt": [
+      41186420,
+      0
+    ],
+    "gehweg": [
+      329951136,
+      -0.014
+    ],
+    "acker": [
+      310536529,
+      -0.004
+    ],
+    "stoppel": [
+      311789143,
+      -0.004
+    ]
+  },
   "asphalt": 41186423,
   "surfaces": [
     {

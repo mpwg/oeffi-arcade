@@ -19,11 +19,11 @@
       -0.014
     ],
     "acker": [
-      310536529,
+      344090961,
       -0.004
     ],
     "stoppel": [
-      311789143,
+      345343575,
       -0.004
     ]
   },
@@ -69,6 +69,8 @@
     "schutzwegtafel": "strasse/schutzwegtafel.mesh",
     "holzmast": "strasse/holzmast.mesh",
     "freileitung": "strasse/freileitung.mesh",
+    "thuje": "strasse/thuje.mesh",
+    "fichte": "strasse/fichte.mesh",
     "folientunnel": "strasse/folientunnel.mesh",
     "aspernstrasse": "strasse/aspernstrasse.mesh",
     "mauer-0": "strasse/mauer-0.mesh",

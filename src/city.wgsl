@@ -335,7 +335,14 @@ fn surface(i:Pixel)->vec4f {
             light+=vec3f(.085,.10,.065)*smoothstep(2.,11.,p.y);
         }
     }
-    if mat==18u {
+    if mat==21u {
+        let q=p.xz+vec2f(.57,-.83)*p.y;
+        let grain=mix(noise(q*17.),.5,smoothstep(6.,22.,d));
+        let clusters=noise(q*3.2)*.34+noise(q*.92)*.26;
+        c*=.53+clusters+.38*grain;
+        light+=vec3f(.09,.13,.06)*max(0.,dot(sun,dir))*vis;
+    }
+    if mat==20u {
         let grain=mix(noise(p.xz*4.3),.5,smoothstep(12.,46.,d));
         let rows=dot(p.xz,vec2f(1.37,.29));
         let furrow=sin(rows*6.283)*.095*(1.-smoothstep(15.,60.,d));

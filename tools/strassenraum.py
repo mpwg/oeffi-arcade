@@ -406,3 +406,59 @@ def gardens(data, line, surface, source, stops):
             math.degrees(math.atan2(f[1], f[0])),
             0.84,
         )
+
+
+def evergreens(data, line, surface, source, stops):
+    """Ergänzte Nadelgehölze in Vorgärten, keine Katasterbäume."""
+    import math
+    import random
+
+    import numpy as np
+
+    rng = random.Random(98)
+    garden = sh.union_all(
+        [
+            g
+            for g, a in source("FMZKGRUEN2OGD", line.buffer(22))
+            if a["LAYER"] in ("Grünfläche", "Sonstige Grünfläche")
+        ]
+    )
+    walls = sh.union_all([sh.Polygon(h["base"]) for h in data["buildings"]])
+    items = stops["surroundings"]
+    obstacles = sh.union_all(
+        [
+            walls,
+            surface.buffer(0.9),
+            sh.MultiPoint(data["trees"]).buffer(1.5),
+            sh.MultiPoint([i["at"] for i in items]).buffer(0.55),
+        ]
+    )
+    space = garden.intersection(walls.buffer(12)).difference(obstacles)
+    sh.prepare(space)
+    for s in range(1450, 7750, 5):
+        if 5170 < s < 5920:
+            continue
+        p = np.array(line.interpolate(s).coords[0])
+        f = np.array(line.interpolate(s + 1).coords[0]) - p
+        r = np.array([-f[1], f[0]])
+        for side in (-1, 1):
+            if rng.random() > 0.46:
+                continue
+            for offset in (rng.uniform(5, 9), rng.uniform(9, 15)):
+                q = p + side * r * offset
+                fir = rng.random() < 0.54
+                radius = rng.uniform(1.25, 2.1) if fir else rng.uniform(0.53, 0.98)
+                if not space.contains(sh.Point(q).buffer(radius, quad_segs=4)):
+                    continue
+                height = radius * (
+                    rng.uniform(4.4, 6.3) if fir else rng.uniform(2.7, 4.2)
+                )
+                items.append(
+                    {
+                        "parts": ["fichte" if fir else "thuje"],
+                        "at": pairs([q])[0],
+                        "yaw": round(math.degrees(math.atan2(f[1], f[0])), 2),
+                        "scale": [round(radius, 2), round(height, 2), round(radius, 2)],
+                    }
+                )
+                break

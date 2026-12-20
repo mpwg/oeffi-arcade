@@ -22,11 +22,30 @@ pub const PROFILES: [Quality; 3] = [Quality::Tablet, Quality::Mittel, Quality::H
 pub const SCALES: [Scale; 4] = [Scale::Auto, Scale::Full, Scale::Balanced, Scale::Fast];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Line {
+    #[default]
+    Hauptbahnhof,
+    Essling,
+}
+
+pub const LINES: [Line; 2] = [Line::Hauptbahnhof, Line::Essling];
+
+impl Line {
+    pub fn current(route: &oeffi_arcade::route::Route) -> Self {
+        if route.aspern {
+            Self::Essling
+        } else {
+            Self::Hauptbahnhof
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Page {
     #[default]
+    Fleet,
     Graphics,
     Details,
-    Fleet,
     Help,
     Quit,
 }
@@ -36,7 +55,8 @@ pub enum Action {
     Pause,
     Show(Page),
     SetBus(BusType),
-    SwitchLine,
+    SelectLine(Line),
+    StartTrip,
     SetQuality(Quality),
     SetScale(Scale),
     Detail(Choice),
@@ -53,9 +73,10 @@ pub enum Action {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Row {
     #[default]
-    Quality,
     Bus,
     Line,
+    Start,
+    Quality,
     Detail(Field),
     ResetDetails,
     Scale,
@@ -71,6 +92,7 @@ pub enum Row {
 pub struct Menu {
     pub settings: Settings,
     pub page: Page,
+    pub selected_line: Line,
     pub row: Row,
     pub hover: Option<Action>,
     pressed: Option<(Option<u64>, Action)>,
@@ -146,9 +168,10 @@ impl Menu {
         let rows: &[Row] = match self.page {
             Page::Fleet => &[
                 Row::Bus,
+                Row::Line,
+                Row::Start,
                 Row::SteeringAssist,
                 Row::BrakeAssist,
-                Row::Line,
                 Row::Continue,
                 Row::Quit,
             ],
@@ -195,7 +218,7 @@ impl Menu {
             Escape if self.page == Page::Quit => Some(Action::Cancel),
             Escape | KeyP => Some(Action::Continue),
             Tab if self.page != Page::Quit => Some(Action::Show(cycle(
-                &[Page::Graphics, Page::Details, Page::Fleet, Page::Help],
+                &[Page::Fleet, Page::Graphics, Page::Details, Page::Help],
                 self.page,
                 true,
             ))),
@@ -207,7 +230,12 @@ impl Menu {
                 let forward = key != ArrowLeft;
                 let select = matches!(key, Enter | Space);
                 match self.row {
-                    Row::Line => select.then_some(Action::SwitchLine),
+                    Row::Line => Some(Action::SelectLine(cycle(
+                        &LINES,
+                        self.selected_line,
+                        forward,
+                    ))),
+                    Row::Start => select.then_some(Action::StartTrip),
                     Row::Bus => Some(Action::SetBus(cycle(&BUSES, self.settings.bus, forward))),
                     Row::Quality => Some(Action::SetQuality(cycle(
                         &PROFILES,
@@ -288,14 +316,15 @@ impl Play {
                     return;
                 }
                 self.keys.press(KeyCode::KeyP, &mut self.game, &self.route);
-                m.show(Page::Graphics);
+                m.show(Page::Fleet);
+                m.selected_line = Line::current(&self.route);
                 m.toast = 0.;
                 #[cfg(any(target_os = "android", test))]
                 self.cancel_touches();
             }
             Show(page) => m.show(page),
             Cancel => {
-                m.show(Page::Graphics);
+                m.show(Page::Fleet);
                 m.row = Row::Quit;
             }
             Exit => m.quit = true,
@@ -315,15 +344,21 @@ impl Play {
                 m.row = Row::BrakeAssist;
                 m.settings.brake_assist = !m.settings.brake_assist;
             }
-            SwitchLine => {
-                self.route = if self.route.aspern {
-                    oeffi_arcade::route::Route::full()
-                } else {
-                    oeffi_arcade::route::Route::aspern().expect("98A")
-                };
-                self.route_changed = true;
+            SelectLine(line) => {
+                m.row = Row::Line;
+                m.selected_line = line;
+            }
+            StartTrip => {
+                if m.selected_line != Line::current(&self.route) {
+                    use oeffi_arcade::route::Route;
+                    self.route = match m.selected_line {
+                        Line::Hauptbahnhof => Route::full(),
+                        Line::Essling => Route::aspern().expect("98A"),
+                    };
+                    self.route_changed = true;
+                }
                 self.keys.paused = false;
-                m.show(Page::Graphics);
+                m.show(Page::Fleet);
                 self.key(KeyCode::Digit2);
             }
             SetBus(kind) => {
@@ -362,7 +397,9 @@ impl Play {
 
     pub fn menu_key(&mut self, key: KeyCode) -> bool {
         use KeyCode::*;
-        if key == F3 && matches!(self.menu.page, Page::Graphics | Page::Details) {
+        if key == F3
+            && (!self.keys.paused || matches!(self.menu.page, Page::Graphics | Page::Details))
+        {
             let row = self.menu.row;
             self.activate(Action::SetQuality(cycle(
                 &PROFILES,
@@ -401,7 +438,8 @@ mod tests {
         use crate::render::{Details, Distance, Reflections, Shadows};
         let mut p = Play::new(false, true);
         for key in [
-            KeyP, Tab, ArrowRight, ArrowDown, ArrowLeft, ArrowDown, ArrowLeft, ArrowDown, Enter,
+            KeyP, Tab, Tab, ArrowRight, ArrowDown, ArrowLeft, ArrowDown, ArrowLeft, ArrowDown,
+            Enter,
         ] {
             p.key(key);
         }
@@ -416,7 +454,7 @@ mod tests {
         p.key(Escape);
         #[cfg(target_os = "macos")]
         p.key(F3);
-        for key in [F3, KeyP, Tab, ArrowLeft] {
+        for key in [F3, KeyP, Tab, Tab, ArrowLeft] {
             p.key(key);
         }
         wanted.shadows = None;
@@ -435,7 +473,7 @@ mod tests {
         let mut p = Play::new(false, true);
         p.menu.settings.details.msaa = Some(false);
         p.menu.settings.dlss = true;
-        for key in [KeyP, Tab, ArrowDown, ArrowDown, ArrowRight] {
+        for key in [KeyP, Tab, Tab, ArrowDown, ArrowDown, ArrowRight] {
             p.key(key);
         }
         assert_eq!(
@@ -454,7 +492,7 @@ mod tests {
                 p.pointer([1280, 720], Some(0), glam::vec2(x, y), pressed);
             }
         };
-        tap(980., 118.);
+        tap(1080., 118.);
         tap(944., 210.);
         tap(1200., 295.);
         tap(1150., 380.);
@@ -476,6 +514,7 @@ mod tests {
         tap(&mut p, None, at(1040., 59.), true);
         tap(&mut p, None, at(1040., 59.), false);
         assert!(p.keys.paused);
+        p.key(Tab);
         let tablet = at(866., 210.);
         tap(&mut p, Some(1), tablet, true);
         tap(&mut p, Some(2), tablet, false);
@@ -511,6 +550,7 @@ mod tests {
         p.tick(0.05);
         let stopped = (p.time, p.game.bus.pos, p.game.score);
         p.key(KeyP);
+        p.key(Tab);
         p.key(ArrowLeft);
         assert_eq!(p.menu.quality(), Quality::Mittel);
         p.key(ArrowLeft);
@@ -543,6 +583,7 @@ mod tests {
         assert_eq!(p.menu.quality(), Quality::Tablet);
         assert!(!p.keys.paused);
         p.key(KeyP);
+        p.key(Tab);
         p.key(ArrowDown);
         p.key(ArrowDown);
         p.key(Enter);
@@ -562,13 +603,13 @@ mod tests {
     fn vehicle_choice_is_immediate_at_spawn_and_deferred_on_the_road() {
         use super::BusType::*;
         let mut p = Play::new(false, true);
-        for key in [KeyP, Tab, Tab, ArrowRight] {
+        for key in [KeyP, ArrowRight] {
             p.key(key);
         }
         assert_eq!(p.game.bus.kind, Solo);
         p.key(Escape);
         p.game.travel = 10.;
-        for key in [KeyP, Tab, Tab, ArrowLeft, Escape] {
+        for key in [KeyP, ArrowLeft, Escape] {
             p.key(key);
         }
         assert_eq!(p.menu.settings.bus, Articulated);
@@ -577,15 +618,9 @@ mod tests {
         p.key(KeyR);
         assert_eq!(p.game.bus.kind, Articulated);
         p.key(KeyP);
-        for x in [1080., 1140.] {
-            for pressed in [true, false] {
-                p.pointer(
-                    [1280, 720],
-                    Some(1),
-                    glam::vec2(x, if x == 1080. { 118. } else { 224. }),
-                    pressed,
-                );
-            }
+
+        for pressed in [true, false] {
+            p.pointer([1280, 720], Some(1), glam::vec2(1140., 210.), pressed);
         }
         assert_eq!(p.game.bus.kind, Solo);
         for key in [Escape, Digit1, Digit2, KeyR] {
@@ -595,10 +630,29 @@ mod tests {
     }
 
     #[test]
+    fn resume_preserves_the_trip_and_start_applies_the_bus_on_the_same_line() {
+        let mut p = Play::line(false, true);
+        p.game.travel = 42.;
+        for key in [KeyP, ArrowRight, ArrowDown, ArrowRight, Escape] {
+            p.key(key);
+        }
+        assert_eq!(p.game.travel, 42.);
+        assert_eq!(p.game.bus.kind, super::BusType::Articulated);
+        assert_eq!(p.route.line(), "13A");
+        for key in [KeyP, ArrowDown, ArrowDown, Enter] {
+            p.key(key);
+        }
+        assert!(!p.keys.paused && !p.route_changed);
+        assert_eq!(p.game.travel, 0.);
+        assert_eq!(p.game.bus.kind, super::BusType::Solo);
+        assert_eq!(p.route.line(), "13A");
+    }
+
+    #[test]
     fn switch_lines_from_fleet_and_restart_on_the_selected_map() {
         let mut p = Play::line(false, true);
         for line in ["98A", "13A"] {
-            for key in [Escape, Tab, Tab, ArrowDown, ArrowDown, ArrowDown, Enter] {
+            for key in [Escape, ArrowDown, ArrowRight, ArrowDown, Enter] {
                 p.key(key);
             }
             assert_eq!(p.route.line(), line);
@@ -616,9 +670,9 @@ mod tests {
     fn help_and_quit_require_explicit_navigation() {
         let mut p = Play::new(true, true);
         p.key(Escape);
-        p.key(Tab);
-        p.key(Tab);
         assert_eq!(p.menu.page, super::Page::Fleet);
+        p.key(Tab);
+        p.key(Tab);
         p.key(Tab);
         assert_eq!(p.menu.page, super::Page::Help);
         p.key(Tab);
@@ -641,6 +695,7 @@ fn ultra_controls_preserve_manual_choices_across_profiles() {
     let mut play = Play::new(false, true);
     play.activate(Action::SetQuality(Quality::Ultra));
     play.key(KeyCode::KeyP);
+    play.key(KeyCode::Tab);
     play.key(KeyCode::Tab);
     for _ in 0..4 {
         play.key(KeyCode::ArrowDown);

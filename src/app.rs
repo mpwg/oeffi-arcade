@@ -519,6 +519,7 @@ impl App {
                 8 => self.play.key(KeyCode::KeyC),
                 12 => {
                     self.play.key(KeyCode::KeyP);
+                    self.play.key(KeyCode::Tab);
                     self.play.key(KeyCode::ArrowRight);
                 }
                 13 => {
@@ -551,6 +552,7 @@ impl App {
                     if screen.gfx.dlss_available() {
                         for key in [
                             KeyCode::KeyP,
+                            KeyCode::Tab,
                             KeyCode::ArrowDown,
                             KeyCode::ArrowDown,
                             KeyCode::Enter,
@@ -573,7 +575,7 @@ impl App {
                 19 => {
                     use KeyCode::*;
                     for key in [
-                        KeyP, Tab, ArrowRight, ArrowDown, ArrowLeft, ArrowDown, ArrowRight,
+                        KeyP, Tab, Tab, ArrowRight, ArrowDown, ArrowLeft, ArrowDown, ArrowRight,
                         ArrowDown, ArrowRight,
                     ] {
                         self.play.key(key);
@@ -913,16 +915,12 @@ fn main() -> Result<()> {
             play.menu.read_renderer(&gfx);
             play.key(KeyCode::KeyP);
             play.keys.pad = mode == "optionen-pad";
-            if mode == "bus" {
-                play.activate(menu::Action::Show(menu::Page::Fleet));
-            }
-            if mode == "details" || mode == "steuerung" {
-                play.key(KeyCode::Tab);
-            }
-            if mode == "steuerung" {
-                play.key(KeyCode::Tab);
-                play.key(KeyCode::Tab);
-            }
+            play.activate(menu::Action::Show(match mode.as_str() {
+                "bus" => menu::Page::Fleet,
+                "details" => menu::Page::Details,
+                "steuerung" => menu::Page::Help,
+                _ => menu::Page::Graphics,
+            }));
         }
         if gfx.dlss_active() {
             let image = gfx.canvas();

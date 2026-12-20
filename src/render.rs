@@ -1236,7 +1236,13 @@ mod tests {
         let original = gfx.city.count;
         let image = gfx.canvas();
         for line in ["98A", "13A"] {
-            play.activate(crate::menu::Action::SwitchLine);
+            use crate::menu::{Action, Line};
+            play.activate(Action::SelectLine(if line == "98A" {
+                Line::Essling
+            } else {
+                Line::Hauptbahnhof
+            }));
+            play.activate(Action::StartTrip);
             gfx.replace_city(&play.route);
             assert!(gfx.alternate_city.is_none());
             assert_eq!(gfx.city.count == original, line == "13A");

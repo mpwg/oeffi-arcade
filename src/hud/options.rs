@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use super::super::{
-    menu::{Action, BUSES, Field, Menu, PROFILES, Page, Row, SCALES},
+    menu::{Action, BUSES, Field, LINES, Line, Menu, PROFILES, Page, Row, SCALES},
     render::Quality,
 };
 use super::*;
@@ -45,15 +45,16 @@ impl Layout {
         };
         match action {
             Action::Pause => self.pause,
-            Action::Show(Page::Graphics) => segment(0, 4, 72.),
-            Action::Show(Page::Details) => segment(1, 4, 72.),
-            Action::Show(Page::Fleet) => segment(2, 4, 72.),
+            Action::Show(Page::Graphics) => segment(1, 4, 72.),
+            Action::Show(Page::Details) => segment(2, 4, 72.),
+            Action::Show(Page::Fleet) => segment(0, 4, 72.),
             Action::Show(Page::Help) => segment(3, 4, 72.),
-            Action::SteeringAssist => self.rect(24., 338., INNER, 61.),
-            Action::BrakeAssist => self.rect(24., 408., INNER, 61.),
-            Action::SwitchLine => self.rect(24., 492., INNER, 50.),
+            Action::SteeringAssist => self.rect(24., 414., INNER, 61.),
+            Action::BrakeAssist => self.rect(24., 481., INNER, 61.),
+            Action::StartTrip => self.rect(24., 348., INNER, 50.),
+            Action::SelectLine(line) => segment(line as usize, LINES.len(), 255.),
             Action::SetBus(kind) => {
-                segment(BUSES.iter().position(|v| *v == kind).unwrap(), 2, 177.)
+                segment(BUSES.iter().position(|v| *v == kind).unwrap(), 2, 160.)
             }
             Action::Detail(c) => segment(
                 c.index(),
@@ -114,7 +115,8 @@ impl Layout {
             return BUSES
                 .into_iter()
                 .map(SetBus)
-                .chain([SteeringAssist, BrakeAssist, SwitchLine])
+                .chain(LINES.into_iter().map(SelectLine))
+                .chain([StartTrip, SteeringAssist, BrakeAssist])
                 .find(|&action| over(action));
         }
         if m.page == Page::Details {
@@ -224,6 +226,14 @@ struct Options<'a> {
     layout: Layout,
 }
 
+fn bus_name(kind: oeffi_arcade::drive::BusType) -> &'static str {
+    use oeffi_arcade::drive::BusType;
+    match kind {
+        BusType::Solo => "Solobus",
+        BusType::Articulated => "Gelenkbus",
+    }
+}
+
 impl Options<'_> {
     fn label(&self, y: f32, msg: &str, size: f32, color: C) {
         let pt = self.layout.card.min + vec2(24., y);
@@ -311,12 +321,12 @@ impl Options<'_> {
     fn fleet(&self) {
         use oeffi_arcade::drive::BusType;
         let m = &self.play.menu;
-        self.label(148., "Fahrzeug wählen", 19., WHITE);
+        self.label(140., "Bus", 19., WHITE);
         for kind in BUSES {
             let selected = kind == m.settings.bus;
             let name = match kind {
-                BusType::Articulated => "Gelenkbus",
-                BusType::Solo => "Solobus",
+                BusType::Articulated => "Gelenkbus · 18 m",
+                BusType::Solo => "Solobus · 12 m",
             };
             self.choice(
                 Action::SetBus(kind),
@@ -326,29 +336,34 @@ impl Options<'_> {
                 true,
             );
         }
-        let (size, line1, line2) = match m.settings.bus {
-            BusType::Solo => (
-                "12 m   ·   2 Achsen   ·   3 Türen",
-                "Der kurze Stadtbus hat ein starres Heck.",
-                "Gut für enge Gassen und zum Üben.",
-            ),
-            BusType::Articulated => (
-                "18 m   ·   3 Achsen   ·   4 Türen",
-                "Der Nachläufer schneidet die Kurve.",
-                "Hol beim Abbiegen etwas weiter aus.",
-            ),
+        self.label(235., "Strecke", 19., WHITE);
+        for line in LINES {
+            let selected = line == m.selected_line;
+            self.choice(
+                Action::SelectLine(line),
+                match line {
+                    Line::Hauptbahnhof => "13A · Hauptbahnhof",
+                    Line::Essling => "98A · Eßling",
+                },
+                selected,
+                selected && m.row == Row::Line,
+                true,
+            );
+        }
+        let (info, number) = match m.selected_line {
+            Line::Hauptbahnhof => ("Ab Skodagasse · 5,17 km · 18 Haltestellen", "13A"),
+            Line::Essling => ("Ab Aspernstraße · 7,73 km · 24 Haltestellen", "98A"),
         };
-        self.label(250., size, 19., TURQUOISE);
-        self.label(282., line1, 16., WHITE);
-        self.label(
-            306.,
-            if self.play.game.bus.kind != m.settings.bus {
-                "Buswechsel bei der nächsten Fahrt"
-            } else {
-                line2
-            },
-            16.,
-            WHITE,
+        self.label(324., info, 16., SOFT);
+        let changed = m.selected_line != Line::current(&self.play.route)
+            || m.settings.bus != self.play.game.bus.kind;
+        let start = format!("{number} mit {} neu starten", bus_name(m.settings.bus));
+        self.choice(
+            Action::StartTrip,
+            &start,
+            changed,
+            m.row == Row::Start,
+            true,
         );
         self.toggle(
             Action::SteeringAssist,
@@ -366,12 +381,6 @@ impl Options<'_> {
             Row::BrakeAssist,
             true,
         );
-        let target = if self.play.route.aspern {
-            "13A zum Hauptbahnhof starten"
-        } else {
-            "98A nach Eßling starten"
-        };
-        self.choice(Action::SwitchLine, target, false, m.row == Row::Line, true);
     }
 
     fn graphics(&self) {
@@ -701,7 +710,16 @@ impl Options<'_> {
             (1., C::from_white_alpha(55)),
             egui::StrokeKind::Inside,
         );
-        self.label(36., "Optionen", 28., WHITE);
+        self.label(
+            36.,
+            if m.page == Page::Fleet {
+                "Bus und Strecke"
+            } else {
+                "Optionen"
+            },
+            28.,
+            WHITE,
+        );
         let cross = self.layout.close().center();
         for sy in [-1., 1.] {
             let v = vec2(8., 8. * sy);
@@ -714,9 +732,9 @@ impl Options<'_> {
             self.label(336., "Deine Grafikoptionen bleiben erhalten.", 17., SOFT);
         } else {
             for (page, name) in [
+                (Page::Fleet, "Fahrt"),
                 (Page::Graphics, "Grafik"),
                 (Page::Details, "Details"),
-                (Page::Fleet, "Bus/Linie"),
                 (Page::Help, "Steuerung"),
             ] {
                 let b = self.layout.bounds(Action::Show(page));
@@ -750,6 +768,12 @@ impl Options<'_> {
         }
         let resume = if self.play.game.finished {
             "Zur Auswertung"
+        } else if m.page == Page::Fleet {
+            &format!(
+                "Weiter · {} · {}",
+                self.play.route.line(),
+                bus_name(self.play.game.bus.kind)
+            )
         } else {
             "Weiterfahren"
         };

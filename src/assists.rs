@@ -100,8 +100,8 @@ mod tests {
         assert_eq!((raw.steer, raw.brake, raw.throttle), (0., 0., 1.));
         for key in [
             KeyCode::KeyP,
-            KeyCode::Tab,
-            KeyCode::Tab,
+            KeyCode::ArrowDown,
+            KeyCode::ArrowDown,
             KeyCode::ArrowDown,
             KeyCode::Enter,
         ] {
@@ -110,7 +110,7 @@ mod tests {
         let guided = p.assisted(gas);
         assert!(guided.steer < 0. && guided.brake == 0. && guided.throttle == 1.);
         for pressed in [true, false] {
-            p.pointer([1280, 720], None, glam::vec2(1170., 462.), pressed);
+            p.pointer([1280, 720], None, glam::vec2(1170., 530.), pressed);
         }
         let both = p.assisted(gas);
         assert!(both.steer < 0. && both.brake > 0. && both.throttle == 0.);

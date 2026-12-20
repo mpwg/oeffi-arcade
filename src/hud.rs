@@ -739,6 +739,12 @@ mod tests {
             play.activate(Action::Pause);
             assert_eq!(hit(&play, 640., 360.), None);
             assert_eq!(
+                hit(&play, 1140., 300. + delta),
+                Some(Action::SelectLine(crate::menu::Line::Essling))
+            );
+            assert_eq!(hit(&play, 1030., 398. + delta), Some(Action::StartTrip));
+            play.activate(hit(&play, 980., 118. + delta).unwrap());
+            assert_eq!(
                 hit(&play, 875., 211. + delta),
                 Some(Action::SetQuality(Quality::Tablet))
             );

@@ -226,8 +226,10 @@ mod tests {
         let mut play = Play::line(false, true);
         for line in ["98A", "13A"] {
             tap(&mut play, 1040., 59.);
-            tap(&mut play, 1080., 118.);
-            tap(&mut play, 1030., 540.);
+            tap(&mut play, if line == "98A" { 1140. } else { 920. }, 300.);
+            assert!(play.keys.paused);
+            assert_ne!(play.route.line(), line);
+            tap(&mut play, 1030., 398.);
             assert_eq!(play.route.line(), line);
             assert!(!play.keys.paused);
             assert_eq!(play.keys.touch.throttle, 0.);
@@ -288,6 +290,7 @@ mod tests {
         tap(&mut play, 1040., 59.);
         assert!(play.keys.paused);
         assert_eq!(play.keys.touch.throttle, 0.);
+        tap(&mut play, 980., 118.);
         tap(&mut play, 1190., 210.);
         assert_eq!(
             play.menu.settings.quality,

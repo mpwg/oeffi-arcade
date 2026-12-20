@@ -2,7 +2,7 @@
 
 Fahre mit dem 12-Meter-Solobus oder dem 18-Meter-Gelenkbus auf der Wiener Linie **13A Richtung Hauptbahnhof**. Vom Start **Alser Straße, Skodagasse** bis zum **Hauptbahnhof** fährst du rund 5,17 km mit **18 Haltestellen und 20 gewerteten Kurven**. Du hast keinen Zeitdruck.
 
-Unter **Optionen → Bus/Linie → 98A nach Eßling starten** wechselst du zur zweiten Strecke. Mit **P** und zweimal **Tab** öffnest du die Auswahl. Der Linienwechsel beginnt eine neue Fahrt mit dem gewählten Bus. Auf demselben Weg kommst du zum 13A zurück.
+Drücke **P**, **Esc** oder die Menütaste am Controller oder tippe auf das Pause-Symbol. Unter **Fahrt** wählst du direkt den Bus und die Strecke. **Neu starten** beginnt die gewählte Linie an der ersten Haltestelle. **Weiter** setzt deine bisherige Fahrt fort.
 
 Der **98A** fährt von **Aspernstraße** nach **Eßling, Schippanisiedlung**. Auf rund **7,73 km** bedienst du **24 Haltestellen** und fährst durch **14 gewertete Kurven**. Mit **1** übst du von Aspern, Oberdorfstraße bis Heustadelgasse/Schule. Mit **2** startest du die ganze Linie. Am Desktop kannst du mit `--98a` direkt einsteigen. Die Fahrgäste wechseln an den Halten. Auf kartierten Parkflächen stehen Autos. Vier Ampeln regeln die Fahrt und die Fußgängerquerungen. Auf 15 Abschnitten kommt dir Autoverkehr entgegen.
 
@@ -113,7 +113,7 @@ Für die erste Kurvenprobe drückst du **Steuerkreuz links** oder **1**. Du star
 | Hupen | B | H |
 | Optionen und Weiterfahren | Menü | P oder Esc, Pause-Symbol rechts oben |
 | Grafikprofil während der Fahrt wechseln | LB | F3 |
-| Im Menü zwischen Grafik, Details und Steuerung wechseln | RB | Tab |
+| Im Menü zwischen Fahrt, Grafik, Details und Steuerung wechseln | RB | Tab |
 | Menü bedienen | Steuerkreuz und A | Pfeiltasten und Eingabe, Maus oder Touch |
 | Zurück | B | Esc |
 | Aktuelle Fahrt neu starten | Ansicht | R oder Eingabe |
@@ -143,16 +143,16 @@ Bei jeder neuen Fahrt ändert sich, wer zusammen unterwegs ist, eine Auslage ans
 
 ## Bus wählen
 
-Öffne **Optionen → Bus/Linie** vor dem Losfahren. Mit **P** und zweimal **Tab** oder mit der Menütaste und zweimal **RB** kommst du direkt dorthin. Wähle per Klick, Touch oder mit den Pfeiltasten. Die Außenkamera zeigt die Auswahl an der Starthaltestelle.
+Über **Fahrt** wählst du den Bus per Klick, Touch oder mit den Pfeiltasten. Die Außenkamera zeigt die Auswahl an der Starthaltestelle.
 
 - **Solobus** mit 12 Metern, zwei Achsen und drei Türen. Das kurze Heck bleibt beim Rangieren in einer Linie mit dem Vorderwagen.
 - **Gelenkbus** mit 18 Metern, drei Achsen und vier Türen. Beim Abbiegen folgt der Nachläufer einer engeren Spur. Dieser Bus ist bei der ersten Fahrt vorausgewählt.
 
-Die Auswahl bleibt gespeichert. Nach dem Losfahren gilt ein Wechsel erst für die nächste Fahrt. Du kannst die aktuelle Fahrt abschließen oder nach **Weiterfahren** mit **R** neu starten. Für den direkten Start gibt es auch `--bus=solo` und `--bus=gelenk`.
+Die Auswahl bleibt gespeichert. Nach dem Losfahren gilt ein Wechsel erst für die nächste Fahrt. Du kannst direkt im Menü mit dem gewählten Bus neu starten oder mit dem bisherigen Bus weiterfahren. Für den direkten Start gibt es auch `--bus=solo` und `--bus=gelenk`.
 
 ### Fahrhilfen
 
-Unter **Optionen → Bus/Linie** kannst du beide Hilfen einzeln einschalten. Sie sind anfangs aus, werden gespeichert und wirken schon beim Weiterfahren.
+Unter **Fahrt** kannst du beide Hilfen einzeln einschalten. Sie sind anfangs aus, werden gespeichert und wirken schon beim Weiterfahren.
 
 - Die **Lenkhilfe** folgt der Fahrlinie, solange du selbst nicht lenkst. Lass die Lenktaste oder den Stick los, damit sie wieder übernimmt.
 - Die **Bremshilfe** nimmt vor Kurven Gas weg und bremst an Haltestellen bis zum Stillstand. Du kannst stärker bremsen. Für die Abfahrt musst du selbst Gas geben oder es gedrückt halten. Im manuellen Türmodus bedienst du die Türen weiterhin selbst.
@@ -161,7 +161,7 @@ Beim Rückwärtsfahren sind beide Hilfen inaktiv. Der Bremsassistent an roten Am
 
 ## Grafik und Bildrate
 
-Öffne **Optionen → Grafik** mit der Menütaste des Xbox-Controllers, mit **P** oder über das Pause-Symbol rechts oben. Während die Fahrt pausiert, bleibt die Straße als Live-Vorschau sichtbar. Mit **Y** oder **C** kannst du auch im Menü die Kamera wechseln. Jede Änderung wirkt sofort.
+Öffne das Pausenmenü und wähle **Grafik** mit **RB**, **Tab** oder per Tipp. Während die Fahrt pausiert, bleibt die Straße als Live-Vorschau sichtbar. Mit **Y** oder **C** kannst du auch im Menü die Kamera wechseln. Jede Änderung wirkt sofort.
 
 - **Steuerkreuz hoch und runter** wählt die Zeile, links und rechts ändern den Wert. **A** schaltet weiter oder bestätigt eine Schaltfläche. **B** fährt weiter. Am PC funktionieren dafür auch Pfeiltasten, Eingabe und Esc.
 - **LB** oder **F3** wechselt direkt beim Fahren zwischen Tablet, Mittel, Hoch und auf dem Mac auch Ultra. Das Spiel blendet das neue Profil und die 3D-Auflösung kurz ein. Beim ersten Wechsel zur anderen Stadtgeometrie kann es kurz ruckeln.
@@ -170,7 +170,7 @@ Beim Rückwärtsfahren sind beide Hilfen inaktiv. Der Bremsassistent an roten Am
 
 ### Einzelne Grafikdetails ändern
 
-Drücke im Optionsmenü einmal **RB** oder **Tab**, um **Details** zu öffnen. Pro Zeile zeigt die rechte Seite den wirksamen Wert oder den Bereich der Automatik. Mit **Profil** folgt die Einstellung wieder dem gewählten Grafikprofil. Eine eigene Auswahl bleibt auch bei einem Profilwechsel mit LB oder F3 erhalten.
+Drücke im Pausenmenü zweimal **RB** oder **Tab**, um **Details** zu öffnen. Pro Zeile zeigt die rechte Seite den wirksamen Wert oder den Bereich der Automatik. Mit **Profil** folgt die Einstellung wieder dem gewählten Grafikprofil. Eine eigene Auswahl bleibt auch bei einem Profilwechsel mit LB oder F3 erhalten.
 
 | Einstellung | Eigene Werte | Wirkung |
 | --- | --- | --- |

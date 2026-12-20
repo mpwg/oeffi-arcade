@@ -189,9 +189,8 @@ def roads(area=SCENERY, source=layer, clearance=None):
     return [pairs(face.exterior.coords[:-1]) for face in get_parts(triangular)], curbs
 
 
-def roof_vertices(tiles):
+def roof_meshes(tiles):
     """Im Wiener LOD2-DXF trägt das Dachnetz die Farbe 24, der Layer die Bezugsnummer."""
-    roofs = defaultdict(list)
     for tile in tiles:
         name = f"{tile}_lod2_dxf.zip"
         url = (
@@ -204,12 +203,20 @@ def roof_vertices(tiles):
             if not header:
                 continue
             key = header[1].decode()
+            vertices = []
             for x, y, z in re.findall(
                 rb"\n 10\n([^\n]+)\n 20\n([^\n]+)\n 30\n([^\n]+)\n 70\n *192\n", mesh
             ):
-                roofs[key].append(
+                vertices.append(
                     (float(x) - ORIGIN[0], ORIGIN[1] - float(y), float(z))
                 )
+            yield key, vertices, mesh
+
+
+def roof_vertices(tiles):
+    roofs = defaultdict(list)
+    for key, vertices, _ in roof_meshes(tiles):
+        roofs[key].extend(vertices)
     return roofs
 
 

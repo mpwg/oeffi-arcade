@@ -5,11 +5,20 @@ use glam::Vec2;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
+pub struct RoofSurvey {
+    /// Kartenkoordinaten X/Z und Höhe über der Traufe.
+    pub vertices: Vec<glam::Vec3>,
+    pub panels: Vec<[usize; 3]>,
+    pub sides: Vec<[usize; 2]>,
+}
+
+#[derive(Deserialize)]
 pub struct Building {
     pub base: Vec<Vec2>,
     pub height: f32,
     pub roof: f32,
     pub gable: Option<usize>,
+    pub survey: Option<RoofSurvey>,
     #[serde(default)]
     pub residential: bool,
     #[serde(default)]
@@ -115,6 +124,19 @@ impl Route {
             v.route.len() > 1 && v.route.windows(2).all(|p| p[0].distance_squared(p[1]) > 0.),
             "Fehlerhafte Fahrlinie in {path}"
         );
+        for roof in v.buildings.iter().filter_map(|h| h.survey.as_ref()) {
+            ensure!(
+                !roof.panels.is_empty()
+                    && roof
+                        .panels
+                        .iter()
+                        .flatten()
+                        .chain(roof.sides.iter().flatten())
+                        .all(|&i| i < roof.vertices.len())
+                    && roof.vertices.iter().all(|v| v.is_finite() && v.y >= 0.),
+                "Ungültiges Dachnetz in {path}"
+            );
+        }
         v.distances.push(0.);
         for points in v.route.windows(2) {
             v.distances

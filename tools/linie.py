@@ -629,6 +629,7 @@ def main():
     }
     files = [(f"{name}.json", data), (f"{name}-gruen.json", parks)]
     if east:
+        import dachmodell
         from donaustadt import houses, parking, surroundings
 
         stops = platforms(data, line, surface)
@@ -640,6 +641,7 @@ def main():
         skyline(data, line, source)
         sites = decorate(data, line, surface, source, stops)
         gardens(data, line, surface, source, stops)
+        dachmodell.apply(data, area, source, tiles)
         files.append(("98a-knoten.json", sites))
         files.append(("98a-stationen.json", stops))
         files.append(("98a-parken.json", parking(data, line, surface, source)))

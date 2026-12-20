@@ -132,6 +132,24 @@ class DonaustadtTest(unittest.TestCase):
             elif key != "freileitung":
                 self.assertFalse(road.contains(Point(item["at"])), item)
 
+    def test_surveyed_roofs_match_their_walls(self):
+        assets = Path(__file__).resolve().parents[1] / "assets"
+        data = json.loads((assets / "98a.json").read_text())
+        surveyed = [h for h in data["buildings"] if "survey" in h]
+        self.assertGreater(len(surveyed), 500)
+        for h in surveyed:
+            base = Polygon(h["base"])
+            roof = h["survey"]
+            vertices = roof["vertices"]
+            self.assertAlmostEqual(max(v[1] for v in vertices), h["roof"])
+            faces = [
+                Polygon([(vertices[i][0], vertices[i][2]) for i in panel])
+                for panel in roof["panels"]
+            ]
+            self.assertLess(
+                base.symmetric_difference(union_all(faces)).area, base.length * 0.006
+            )
+
     def test_surface_layers(self):
         assets = Path(__file__).resolve().parents[1] / "assets"
         data = json.loads((assets / "98a.json").read_text())

@@ -262,6 +262,23 @@ fn building(
         }
     }
     let roof_color = facade.roofs.color(id);
+    if let Some(survey) = &house.survey {
+        let point = |i: usize| survey.vertices[i] + h * Vec3::Y;
+        for face in &survey.panels {
+            let [a, b, c] = face.map(point);
+            m.tri(a, b, c, roof_color);
+        }
+        for edge in &survey.sides {
+            let [a, b] = edge.map(point);
+            if a.y > h {
+                m.tri(a.with_y(h), a, b, wall);
+            }
+            if b.y > h {
+                m.tri(b, a.with_y(h), b.with_y(h), wall);
+            }
+        }
+        return;
+    }
     // Triangulate concave outlines before raising their ridges. A fan from
     // the building's centroid could otherwise close over courtyards or streets.
     let Ok(indices) = earcutr::earcut(&coords, &[], 2) else {

@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy>=2", "shapely>=2.1", "pyproj>=3.6"]
 # ///
-"""Gesamte Linie 13A, in der Projektion der Wiener Mehrzweckkarte."""
+"""Linien 13A und 98A, in der Projektion der Wiener Mehrzweckkarte."""
 
 import json
 
@@ -20,14 +20,25 @@ BBOXES = [
 ]
 
 
-def records(name):
+BOXES_98A = [
+    "16.471,48.211,16.484,48.226",
+    "16.483,48.206,16.497,48.218",
+    "16.496,48.203,16.512,48.213",
+    "16.511,48.203,16.524,48.217",
+    "16.523,48.211,16.537,48.219",
+    "16.536,48.211,16.548,48.222",
+]
+
+
+def records(name, east=False):
     seen = set()
-    for i, box in enumerate(BBOXES):
+    for i, box in enumerate(BOXES_98A if east else BBOXES):
         url = (
             "https://data.wien.gv.at/daten/geo?service=WFS&request=GetFeature&version=1.0.0"
             f"&typeName=ogdwien:{name}&outputFormat=application/json&srsName=EPSG:31256&bbox={box},EPSG:4326"
         )
-        data = json.loads(city.download(f"linie-{i}-{name}.json", url).read_bytes())
+        prefix = "98a" if east else "linie"
+        data = json.loads(city.download(f"{prefix}-{i}-{name}.json", url).read_bytes())
         if data["totalFeatures"] != len(data["features"]):
             raise ValueError(f"{name} unvollständig")
         for record in data["features"]:
@@ -68,8 +79,8 @@ def osm():
     return LineString([xy(ref) for ref in ids]), stops
 
 
-def layer(name, area):
-    for record in records(name):
+def layer(name, area, east=False):
+    for record in records(name, east):
         geom = city.transform(
             city.shape(record["geometry"]), lambda xy: (xy - city.ORIGIN) * [1, -1]
         )
@@ -175,15 +186,14 @@ OFFSETS = [
 ]
 
 
-def driving_line(track):
+def driving_line(track, east=False):
     # Die OSM-Wegstücke treffen sich am Kreuzungsmittelpunkt. Die
     # Vorderachse beschreibt stattdessen einen gleichmäßigen Bogen.
     d = np.arange(0, track.length, 1.0)
     xy = np.array([p.coords[0] for p in track.interpolate(d)])
     tangent = np.gradient(xy, axis=0)
-    xy += (
-        np.column_stack((-tangent[:, 1], tangent[:, 0]))
-        * np.interp(d, *zip(*OFFSETS))[:, None]
+    xy += np.column_stack((-tangent[:, 1], tangent[:, 0])) * (
+        1.35 if east else np.interp(d, *zip(*OFFSETS))[:, None]
     )
     before = xy[0] + np.arange(-25, 0)[:, None] * tangent[0]
     after = xy[-1] + np.arange(1, 26)[:, None] * tangent[-1]
@@ -192,6 +202,12 @@ def driving_line(track):
     smooth = np.column_stack(
         [np.convolve(v, weights / weights.sum(), mode="valid") for v in xy.T]
     )
+    if east:
+        return LineString(
+            city.pairs(
+                LineString([before[0], *smooth, after[-1]]).simplify(0.08).coords
+            )
+        )
     # Den handvermessenen Mittelabschnitt unverändert einfügen.
     north = LineString([before[0], *smooth[:1505]]).simplify(0.12)
     south = LineString([*smooth[2300:], after[-1]]).simplify(0.12)
@@ -232,6 +248,73 @@ def itinerary():
     }
 
 
+def aspern():
+    import csv
+    from io import TextIOWrapper
+    from zipfile import ZipFile
+
+    feed = city.download(
+        "98.zip", "https://www.wienerlinien.at/ogd_realtime/doku/ogd/gtfs/gtfs.zip"
+    )
+    with ZipFile(feed) as archive:
+
+        def rows(table):
+            with TextIOWrapper(
+                archive.open(table + ".txt"), encoding="utf-8-sig"
+            ) as file:
+                yield from csv.DictReader(file)
+
+        shapes = {}
+        for row in rows("shapes"):
+            if "-98A-" in row["shape_id"] and row["shape_id"].endswith(".H"):
+                shapes.setdefault(row["shape_id"], []).append(row)
+        shape = max(shapes, key=lambda k: float(shapes[k][-1]["shape_dist_traveled"]))
+        trip = next(r["trip_id"] for r in rows("trips") if r["shape_id"] == shape)
+        names = {r["stop_id"]: r["stop_name"] for r in rows("stops")}
+        times = [r for r in rows("stop_times") if r["trip_id"] == trip]
+
+    projection = Transformer.from_crs(4326, 31256, always_xy=True)
+    points = [
+        (
+            projection.transform(float(r["shape_pt_lon"]), float(r["shape_pt_lat"]))
+            - city.ORIGIN
+        )
+        * [1, -1]
+        for r in shapes[shape]
+    ]
+    track = LineString(points)
+    line = driving_line(track, east=True)
+    distances = [float(r["shape_dist_traveled"]) for r in shapes[shape]]
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+    stops = [
+        track.interpolate(np.interp(float(r["shape_dist_traveled"]), distances, along))
+        for r in times
+    ]
+    # Größte Richtungsänderung innerhalb von 36 Metern je Kurve.
+    samples = np.arange(18, line.length - 18)
+    xy = lambda d: np.array([p.coords[0] for p in line.interpolate(d)])
+
+    def heading(v):
+        return np.arctan2(v[:, 1], v[:, 0])
+
+    angle = np.cos(
+        heading(xy(samples + 18) - xy(samples))
+        - heading(xy(samples) - xy(samples - 18))
+    )
+    bends = []
+    for i in np.argsort(angle):
+        if angle[i] > 0.8:
+            break
+        if all(abs(samples[i] - b) > 40 for b in bends):
+            bends.append(int(samples[i]))
+    return dict(
+        route=list(line.coords),
+        names=[names[r["stop_id"]] for r in times],
+        stops=city.pairs(line.interpolate(line.project(p)).coords[0] for p in stops),
+        bends=sorted(bends),
+    )
+
+
 def widen(road, line):
     """An Engstellen nur die vom Wagenkasten benötigte Fläche ergänzen."""
     import shapely as sh
@@ -246,14 +329,14 @@ def widen(road, line):
     ).simplify(0.04)
 
 
-def streets(data, line, surface):
+def streets(data, line, surface, source, east):
     """Sperren an Ausfahrten, vermessene Schutzwege und Leuchten am Straßenrand."""
     import shapely as sh
 
     start, end = [line.project(Point(data["stops"][i])) for i in (5, 7)]
 
     def extension(point):
-        return not start - 34 < line.project(point) < end + 10
+        return east or not start - 34 < line.project(point) < end + 10
 
     gates = []
     # Die Querstraßen am Rand des Linienkorridors schneiden. Breite
@@ -275,7 +358,7 @@ def streets(data, line, surface):
     # Den Mittelstreifen der längeren Achse auf die tatsächliche
     # Schutzwegfläche begrenzen, etwa bei schrägen Kreuzungen.
     crossings = []
-    for g, a in layer("FMZKVERKEHR1OGD", line.buffer(18)):
+    for g, a in source("FMZKVERKEHR1OGD", line.buffer(18)):
         if a["LAYER"] != "Zebrastreifen" or not extension(g.centroid):
             continue
         corners = np.array(g.minimum_rotated_rectangle.exterior.coords)
@@ -318,31 +401,90 @@ def streets(data, line, surface):
     data["lamps"] = city.pairs(lamps)
 
 
+def platforms(data, line, surface):
+    """Wartepositionen rechts neben der Fahrbahn, relativ zur Vorderachse."""
+    result = dict(stations={}, waits={}, platforms={})
+    edge = surface.boundary
+    for i, (name, stop) in enumerate(zip(data["names"], data["stops"])):
+        s = line.project(Point(stop))
+        p = np.array(stop)
+        f = np.array(line.interpolate(s + 0.1).coords[0]) - np.array(
+            line.interpolate(s).coords[0]
+        )
+        f /= np.linalg.norm(f)
+        right = np.array([-f[1], f[0]])
+
+        def curb(d):
+            a = p + d * f
+            hit = edge.intersection(LineString([a, a + 12 * right]))
+            return max(2, Point(a).distance(hit)) if not hit.is_empty else 4
+
+        result["stations"][name] = [
+            dict(at=[round(curb(3) + 0.5, 2), -3], parts=["haltestelle-98a"])
+        ]
+        waits = [p + d * f + (curb(d) + 0.8) * right for d in (1, -3, -9, -13)]
+        result["waits"][name] = city.pairs(waits)
+        result["platforms"][name] = dict(
+            id=100 + i,
+            paths=city.pairs(w + 1.6 * f for w in waits),
+            activities=["phone", "watch", "wave"],
+            meet=[None, 1, None, 3],
+        )
+    return result
+
+
 def main():
     import import_gruen as green
     import shapely as sh
 
-    data = itinerary()
+    import argparse
+    from functools import partial
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("line", choices=["13a", "98a"], nargs="?", default="13a")
+    name = parser.parse_args().line
+    east = name == "98a"
+    source = partial(layer, east=east)
+    data = aspern() if east else itinerary()
+    print(data["names"], data["bends"], flush=True)
     line = LineString(data["route"])
     area = line.buffer(80)
+    if east:
+        area = area.union(Point(data["stops"][0]).buffer(245)).union(
+            Point(data["stops"][-1]).buffer(185)
+        )
     # Durchblick über den Busbahnhof und den Gürtel hinaus.
-    scenery = area.union(city.SCENERY).union(Point(data["stops"][-1]).buffer(202))
-    tiles = [attrs["MZK1000"] for _, attrs in layer("MZKBLATT1000OGD", scenery)]
-    road, curbs = city.roads(scenery, layer, lambda road: widen(road, line))
+    scenery = (
+        area
+        if east
+        else area.union(city.SCENERY).union(Point(data["stops"][-1]).buffer(202))
+    )
+    tiles = [attrs["MZK1000"] for _, attrs in source("MZKBLATT1000OGD", scenery)]
+    road, curbs = city.roads(scenery, source, lambda road: widen(road, line))
     print("Straße", len(road), len(curbs), flush=True)
-    buildings = city.buildings(scenery, layer, tiles)
+    buildings = city.buildings(scenery, source, tiles)
     print("Gebäude", len(buildings), flush=True)
     trees = city.pairs(
-        g.coords[0] for g, a in layer("BAUMKATOGD", area) if a["BAUMHOEHE"]
+        g.coords[0] for g, a in source("BAUMKATOGD", area) if a["BAUMHOEHE"]
     )
     surface = sh.union_all(sh.polygons(road))
     data.update(road=road, curbs=curbs, buildings=buildings, trees=trees)
-    streets(data, line, surface)
+    streets(data, line, surface, source, east)
+    fields = None
+    if east:
+        # Große Freiflächen am Stadtrand als Wiesen darstellen. Breite
+        # Gehsteige und Innenhöfe bleiben gepflastert.
+        houses = sh.union_all([sh.Polygon(h["base"]) for h in buildings])
+        free = area.difference(surface.union(houses))
+        fields = free.buffer(-16, quad_segs=2).buffer(12, quad_segs=2)
     parks = {
-        "grass": green.park_triangles(surface, area, layer),
-        "trees": green.inventory(data, surface, area, layer),
+        "grass": green.park_triangles(surface, area, source, fields),
+        "trees": green.inventory(data, surface, area, source),
     }
-    for name, value in [("13a.json", data), ("13a-gruen.json", parks)]:
+    files = [(f"{name}.json", data), (f"{name}-gruen.json", parks)]
+    if east:
+        files.append(("98a-stationen.json", platforms(data, line, surface)))
+    for name, value in files:
         city.OUTPUT.with_name(name).write_text(
             json.dumps(
                 value, separators=(",", ":"), allow_nan=False, ensure_ascii=False

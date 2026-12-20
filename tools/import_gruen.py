@@ -23,12 +23,17 @@ from shapely import (
 from shapely.ops import nearest_points
 
 
-def park_triangles(road, area=CORRIDOR, source=layer):
+def park_triangles(road, area=CORRIDOR, source=layer, fields=None):
     beds = [
         g
         for g, attrs in source("FMZKGRUEN2OGD", area)
         if attrs["LAYER"] in {"Grünfläche", "Sonstige Grünfläche"}
     ]
+    if fields is not None:
+        beds.extend(
+            g for g, attrs in source("FMZKGRUEN2OGD", area) if attrs["LAYER"] == "Wiese"
+        )
+        beds.append(fields)
     turf = union_all(beds).intersection(area).simplify(0.12)
     turf = set_precision(turf.difference(road.buffer(0.18)), 0.01)
     faces = constrained_delaunay_triangles(turf)

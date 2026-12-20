@@ -1,3 +1,11 @@
+# Linie 98A nach Eßling, Schippanisiedlung
+
+Die Karte führt von der Aspernstraße über die Heustadelgasse und Eßling Schule bis zur Schippanisiedlung. Die 24 Halte und die Streckenachse stammen aus den [GTFS-Fahrplandaten der Wiener Linien](https://www.data.gv.at/datasets/ab4a73b6-1c2d-42e1-b4d9-049e04889cf0) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de). Datenquelle: Wiener Linien – data.wien.gv.at. Der verwendete Fahrweg `23-98A-j27-1.11.H` ist im Fahrplan 7.762 m lang. Die geglättete Fahrlinie im Spiel misst zwischen erstem und letztem Halt rund 7.722 m.
+
+Mit `uv run tools/linie.py 98a` entsteht die Karte aus dem längsten Hinfahrtprofil des [GTFS-Archivs](https://www.wienerlinien.at/ogd_realtime/doku/ogd/gtfs/gtfs.zip) und sechs Ausschnitten der unten beschriebenen Wiener Geodaten. Der Import projiziert die Fahrplanentfernungen auf die Strecke, versetzt die Vorderachse um etwa 1,35 m nach rechts, glättet die Kurven und verbreitert Engstellen für den Gelenkbus. 14 Richtungswechsel zählen für die Wertung. Die Positionen der Haltestellenschilder, Wartebereiche und kurzen Gehwege in `98a-stationen.json` sind aus Fahrweg und Straßenrand abgeleitet. Sie sind nicht vor Ort vermessen.
+
+Für `98a-gruen.json` kommen Wiesen aus der Mehrzweckkarte hinzu. Das Spiel stellt auch größere freie Flächen abseits von Häusern und Fahrbahnen vereinfacht als Wiesen dar. Häuser und Auslagen verwenden die allgemeinen Fassadenvorlagen. Die ortsgebundenen Ampeln, Autos und Fußwege des 13A entfallen auf dieser Karte.
+
 # Karte der Linie 13A in Richtung Hauptbahnhof
 
 Die Vollkarte `13a.json` führt von Alser Straße, Skodagasse zum Hauptbahnhof. Zwischen den 18 Haltepositionen liegen rund 5.173 m. Die Reihenfolge folgt der Richtung Hauptbahnhof im [Fahrplan der Wiener Linien](https://www.wienerlinien.at/documents/11594409/11594672/fahrplan-citybus-13a-alser-stra-e-skodagasse-hauptbahnhof.pdf). Die Kurzkarte `wien.json` enthält den 728 m langen Abschnitt Siebensterngasse – Neubaugasse – Haus des Meeres. Beide Karten reichen über Start und Ziel hinaus, damit der Gelenkbus rangieren kann.

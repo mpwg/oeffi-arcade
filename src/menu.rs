@@ -630,11 +630,16 @@ mod tests {
     #[test]
     fn switch_lines_from_fleet_and_restart_on_the_selected_map() {
         let mut p = Play::line(false, true);
-        for line in ["98A", "88B", "13A"] {
+        for line in [
+            super::Line::Essling,
+            super::Line::Wegmayersiedlung,
+            super::Line::Seestadt,
+            super::Line::Hauptbahnhof,
+        ] {
             for key in [Escape, ArrowRight, ArrowDown, ArrowRight, ArrowDown, Enter] {
                 p.key(key);
             }
-            assert_eq!(p.route.line(), line);
+            assert_eq!(p.route.service, line);
             assert_eq!(p.game.bus.kind, p.menu.settings.bus);
             assert!(p.route_changed && !p.keys.paused && !p.game.practice);
             assert_eq!(p.game.next, 0);
@@ -642,7 +647,7 @@ mod tests {
             p.key(Digit1);
             assert_eq!(p.game.next, p.route.practice_start() + 1);
             p.key(Digit2);
-            assert_eq!(p.route.line(), line);
+            assert_eq!(p.route.service, line);
         }
     }
 

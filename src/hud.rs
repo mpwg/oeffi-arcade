@@ -739,11 +739,15 @@ mod tests {
             play.activate(Action::Pause);
             assert_eq!(hit(&play, 640., 360.), None);
             assert_eq!(
-                hit(&play, 1160., 300. + delta),
+                hit(&play, 1185., 300. + delta),
+                Some(Action::SelectLine(crate::menu::Line::Seestadt))
+            );
+            assert_eq!(
+                hit(&play, 1080., 300. + delta),
                 Some(Action::SelectLine(crate::menu::Line::Wegmayersiedlung))
             );
             assert_eq!(
-                hit(&play, 1030., 300. + delta),
+                hit(&play, 980., 300. + delta),
                 Some(Action::SelectLine(crate::menu::Line::Essling))
             );
             assert_eq!(hit(&play, 1030., 398. + delta), Some(Action::StartTrip));

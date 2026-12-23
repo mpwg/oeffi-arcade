@@ -190,7 +190,7 @@ impl Play {
             &mut objects,
             &self.game.bus,
             vehicle::Appearance {
-                line: self.route.line(),
+                line: self.route.service.service_id(),
                 door: self.game.door,
                 cockpit: self.keys.cockpit,
                 brake: self.brake,
@@ -846,6 +846,7 @@ fn main() -> Result<()> {
     let selected = args.iter().find_map(|arg| match arg.as_str() {
         "--98a" => Some(menu::Line::Essling),
         "--88b" => Some(menu::Line::Wegmayersiedlung),
+        "--88b-r" => Some(menu::Line::Seestadt),
         _ => None,
     });
     let full = |practice, auto| {
@@ -859,6 +860,7 @@ fn main() -> Result<()> {
     args.retain(|a| {
         a != "--98a"
             && a != "--88b"
+            && a != "--88b-r"
             && !a.starts_with("--bus=")
             && !a.starts_with("--grafik=")
             && !a.starts_with("--architektur=")
@@ -1096,6 +1098,8 @@ mod sightlines {
             (menu::Line::Essling, false),
             (menu::Line::Wegmayersiedlung, false),
             (menu::Line::Wegmayersiedlung, true),
+            (menu::Line::Seestadt, false),
+            (menu::Line::Seestadt, true),
         ] {
             for kind in menu::BUSES {
                 let mut p = Play::on_route(line.load().unwrap(), practice, true);

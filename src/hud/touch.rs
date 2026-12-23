@@ -224,13 +224,19 @@ mod tests {
     #[test]
     fn line_button_starts_a_new_trip_without_pressing_a_pedal() {
         let mut play = Play::line(false, true);
-        for (line, x) in [("98A", 1030.), ("88B", 1160.), ("13A", 900.)] {
+        use crate::menu::Line;
+        for (line, x) in [
+            (Line::Essling, 980.),
+            (Line::Wegmayersiedlung, 1080.),
+            (Line::Seestadt, 1185.),
+            (Line::Hauptbahnhof, 880.),
+        ] {
             tap(&mut play, 1040., 59.);
             tap(&mut play, x, 300.);
             assert!(play.keys.paused);
-            assert_ne!(play.route.line(), line);
+            assert_ne!(play.route.service, line);
             tap(&mut play, 1030., 398.);
-            assert_eq!(play.route.line(), line);
+            assert_eq!(play.route.service, line);
             assert!(!play.keys.paused);
             assert_eq!(play.keys.touch.throttle, 0.);
         }

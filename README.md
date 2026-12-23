@@ -8,6 +8,8 @@ Der **98A** fährt von **Aspernstraße** nach **Eßling, Schippanisiedlung**. Au
 
 Der **88B** fährt von **Seestadt** über die Kirschenallee und Eßling Schule nach **Eßling, Wegmayersiedlung**. Die Strecke hat **12 Haltestellen und 7 gewertete Kurven** auf **4,38 km**. Mit **1** übst du von Lannesstraße bis Kirschenallee, mit **2** fährst du die ganze Linie. Am Desktop startest du direkt mit `--88b`. [Straßenbilder und Kartendaten](assets/QUELLEN.md) zeigen, woran sich die Gestaltung orientiert.
 
+Für die **Rückfahrt** wählst du unter **Fahrt** den **88B mit Ziel Seestadt** und startest neu. Von **Eßling, Wegmayersiedlung** geht es über Bambergergasse, Mühlhäufelgasse und Seefeldergasse zur U2. Auf **4,82 km** gibt es **13 Haltestellen und 6 gewertete Kurven**. Mit **1** übst du von Kirschenallee bis Lannesstraße, mit **2** startest du wieder in der Wegmayersiedlung. Am Desktop startet `--88b-r` direkt die [Rückfahrt](assets/QUELLEN.md#linie-88b-nach-seestadt).
+
 **Wien im Juni 2026.** An der Skodagasse grüßt dich ein Bauarbeiter mit der Jausenbox in der Hand. Nach dem Halt Laudongasse querst du die Straßenbahngleise. In der Neubaugasse hältst du am Steig B zwischen den Auslagen von Turek und Anker. Hinter der Mariahilfer Straße erkennst du das Café Ritter an den roten Markisen. Am Hauptbahnhof steigen die Reisenden mit ihren Koffern am Steig G vor der verglasten Halle aus. Zum direkten Einstieg in die Einkaufsstraße drückst du **1**.
 
 ## Bauen auf macOS

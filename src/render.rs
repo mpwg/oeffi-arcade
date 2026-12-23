@@ -1236,7 +1236,12 @@ mod tests {
         let original = gfx.city.count;
         let image = gfx.canvas();
         use crate::menu::{Action, Line};
-        for line in [Line::Essling, Line::Wegmayersiedlung, Line::Hauptbahnhof] {
+        for line in [
+            Line::Essling,
+            Line::Wegmayersiedlung,
+            Line::Seestadt,
+            Line::Hauptbahnhof,
+        ] {
             play.activate(Action::SelectLine(line));
             play.activate(Action::StartTrip);
             gfx.replace_city(&play.route);

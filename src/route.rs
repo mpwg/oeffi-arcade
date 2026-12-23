@@ -39,16 +39,30 @@ pub enum Line {
     Hauptbahnhof,
     Essling,
     Wegmayersiedlung,
+    Seestadt,
 }
 
-pub const LINES: [Line; 3] = [Line::Hauptbahnhof, Line::Essling, Line::Wegmayersiedlung];
+pub const LINES: [Line; 4] = [
+    Line::Hauptbahnhof,
+    Line::Essling,
+    Line::Wegmayersiedlung,
+    Line::Seestadt,
+];
 
 impl Line {
     pub fn number(self) -> &'static str {
         match self {
             Self::Hauptbahnhof => "13A",
             Self::Essling => "98A",
-            Self::Wegmayersiedlung => "88B",
+            Self::Wegmayersiedlung | Self::Seestadt => "88B",
+        }
+    }
+
+    /// Karten, Steige und Zielanzeigen unterscheiden die Fahrtrichtung.
+    pub fn service_id(self) -> &'static str {
+        match self {
+            Self::Seestadt => "88B-R",
+            _ => self.number(),
         }
     }
 
@@ -57,6 +71,7 @@ impl Line {
             Self::Hauptbahnhof => 18,
             Self::Essling => 24,
             Self::Wegmayersiedlung => 12,
+            Self::Seestadt => 13,
         }
     }
 
@@ -65,7 +80,7 @@ impl Line {
     }
 
     pub(crate) fn file(self, suffix: &str) -> String {
-        format!("{}{suffix}", self.number().to_ascii_lowercase())
+        format!("{}{suffix}", self.service_id().to_ascii_lowercase())
     }
 
     // Gleichnamige Halte wie Eßling Schule haben je Linie eigene Steige.
@@ -73,7 +88,7 @@ impl Line {
         if self == Self::Hauptbahnhof {
             name.to_owned()
         } else {
-            format!("{} {name}", self.number())
+            format!("{} {name}", self.service_id())
         }
     }
 
@@ -160,6 +175,9 @@ impl Route {
     }
 
     pub fn practice_start(&self) -> usize {
+        if self.service == Line::Seestadt {
+            return 9; // Kirschenallee – Lannesstraße
+        }
         if self.donaustadt() {
             return 2;
         }
@@ -216,11 +234,14 @@ impl Route {
         }
         v.at = v.stops.iter().map(|&p| v.project(p).0).collect();
         if v.donaustadt() {
+            let start = v.practice_start();
             v.keys = v.names.iter().map(|name| line.key(name)).collect();
             ensure!(
                 v.names.len() == v.at.len()
                     && v.at.len() == line.stop_count()
-                    && v.bends.iter().any(|&b| b > v.at[2] && b < v.at[3])
+                    && v.bends
+                        .iter()
+                        .any(|&b| b > v.at[start] && b < v.at[start + 1])
                     && v.bends.windows(2).all(|p| p[0] < p[1])
                     && v.at.windows(2).all(|p| p[0] < p[1]),
                 "Fehlerhafte Halte oder Kurven in {path}"
@@ -415,6 +436,36 @@ fn seestadt_to_wegmayersiedlung_has_its_own_platforms() {
         assert_eq!(line.names[a], aspern.names[b]);
         assert_ne!(line.keys[a], aspern.keys[b]);
     }
+}
+
+#[test]
+fn return_trip_serves_the_eastern_loop_and_uses_separate_platforms() {
+    let outbound = Line::Wegmayersiedlung.load().unwrap();
+    let route = Line::Seestadt.load().unwrap();
+    assert_eq!(route.line(), "88B");
+    assert_eq!(
+        route.names,
+        [
+            "Eßling, Wegmayersiedlung",
+            "Bambergergasse",
+            "Ultzmanngasse",
+            "Raphael-Donner-Allee",
+            "Wiethestraße",
+            "Mühlhäufelgasse",
+            "Rosalia-Chladek-Gasse",
+            "Seefeldergasse",
+            "Eßling Schule",
+            "Kirschenallee",
+            "Lannesstraße",
+            "Christine-Touaillon-Straße",
+            "Seestadt"
+        ]
+    );
+    assert!((4815.0..4820.0).contains(&(route.at[12] - route.at[0])));
+    assert_eq!(route.bends.len(), 6);
+    assert_eq!(route.names[route.practice_start()], "Kirschenallee");
+    assert!(route.keys.iter().all(|key| !outbound.keys.contains(key)));
+    assert!(route.stops[9].distance(outbound.stops[3]) > 8.);
 }
 
 #[test]

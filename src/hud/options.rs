@@ -259,6 +259,24 @@ impl Options<'_> {
         };
         self.p.rect_filled(r, 9, bg);
         self.border(r, focused || hover);
+        if let Action::SelectLine(line) = action {
+            let destination = match line {
+                Line::Hauptbahnhof => "Hauptbahnhof",
+                Line::Essling => "Schippanisiedl.",
+                Line::Wegmayersiedlung => "Wegmayersiedl.",
+                Line::Seestadt => "Seestadt",
+            };
+            center(self.p, r.center().x, r.center().y - 8., label, 18., fg);
+            center(
+                self.p,
+                r.center().x,
+                r.center().y + 11.,
+                destination,
+                12.,
+                fg,
+            );
+            return;
+        }
         center(
             self.p,
             r.center().x,
@@ -352,6 +370,7 @@ impl Options<'_> {
             Line::Hauptbahnhof => "Skodagasse – Hauptbahnhof · 5,17 km",
             Line::Essling => "Aspernstraße – Schippanisiedlung · 7,73 km",
             Line::Wegmayersiedlung => "Seestadt – Wegmayersiedlung · 4,38 km",
+            Line::Seestadt => "Wegmayersiedlung – Seestadt · 4,82 km",
         };
         self.label(
             324.,

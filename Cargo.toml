@@ -19,7 +19,7 @@ pollster = "1"
 winit = "0.30"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl"] }
+wgpu = { version = "31", default-features = false, features = ["std", "parking_lot", "wgsl"] }
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -31,10 +31,10 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-gpu = { path = "crates/apple-gpu" }
-wgpu = { version = "30", default-features = false, features = ["metal"] }
+wgpu = { version = "31", default-features = false, features = ["metal"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-wgpu = { version = "30", default-features = false, features = ["vulkan"] }
+wgpu = { version = "31", default-features = false, features = ["vulkan"] }
 
 [profile.dev]
 opt-level = 1

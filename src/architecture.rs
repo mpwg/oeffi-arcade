@@ -94,7 +94,7 @@ fn building(
     let mut wall = facade
         .walls
         .color(area.map_or(id, |a| a.walls[id % a.walls.len()]));
-    let modern = (route.aspern && (!house.has_period() || house.balconies))
+    let modern = (route.donaustadt() && (!house.has_period() || house.balconies))
         || house.modern_style()
         || area.is_some_and(|s| h > s.modern_above);
     let detail = plan.details.iter().find(|d| d.matches(house));
@@ -164,7 +164,7 @@ fn building(
         }
         let units = register.find(a, b, winding);
         let detailed = units.is_some()
-            || (!route.aspern || house.retail)
+            || (!route.donaustadt() || house.retail)
                 && w > 3.7
                 && from_street.length() < 24.
                 && outward.dot(from_street) > 1.2

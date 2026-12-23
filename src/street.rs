@@ -11,7 +11,7 @@ use crate::{
     assets,
     mesh::{Mesh, xyz},
     model::Model,
-    route::Route,
+    route::{Line, Route},
 };
 
 mod crossings;
@@ -91,13 +91,17 @@ impl Placement {
     }
 }
 
+struct District {
+    greenery: Greenery,
+    surroundings: Vec<Placement>,
+}
+
 struct Scene {
     models: Models,
     locations: Locations,
     crossings: crossings::Survey,
     fittings: Fittings,
-    east: Greenery,
-    surroundings: Vec<Placement>,
+    districts: HashMap<Line, District>,
     long: Greenery,
     short: Greenery,
 }
@@ -125,18 +129,49 @@ impl Scene {
             surface.validate()?;
         }
         models.plants.validate()?;
-        let east = Route::aspern()?;
+        let mut districts = HashMap::new();
         #[derive(Deserialize)]
         struct Stations {
             surroundings: Vec<Placement>,
             stations: HashMap<String, Vec<Placement>>,
         }
         let mut locations: Locations = assets::load_json("strasse/standorte.json")?;
-        let Stations {
-            stations,
-            surroundings,
-        } = assets::load_json("98a-stationen.json")?;
-        locations.stations.extend(stations);
+        let mut east = Vec::new();
+        for line in Line::donaustadt() {
+            let route = line.load()?;
+            let Stations {
+                stations,
+                surroundings,
+            } = assets::load_json(&line.file("-stationen.json"))?;
+            locations.stations.extend(
+                stations
+                    .into_iter()
+                    .map(|(name, items)| (line.key(&name), items)),
+            );
+            let greenery =
+                Greenery::load(&line.file("-gruen.json"), route.trees.len(), &models.plants)?;
+            ensure!(
+                greenery
+                    .surfaces
+                    .keys()
+                    .all(|key| models.belts.contains_key(key))
+                    && greenery
+                        .kerbs
+                        .as_ref()
+                        .is_some_and(|indices| indices.is_sorted()
+                            && indices.iter().all(|&i| i < route.curbs.len())),
+                "Unbekannter Belag oder falscher Randsteinindex"
+            );
+            districts.insert(
+                line,
+                District {
+                    greenery,
+                    surroundings,
+                },
+            );
+            east.push(route);
+        }
+        let routes = || [&full, &short].into_iter().chain(&east);
         for item in locations
             .stations
             .values()
@@ -144,7 +179,7 @@ impl Scene {
             .chain(&locations.common)
             .chain(&locations.extra)
             .chain(&locations.spans)
-            .chain(&surroundings)
+            .chain(districts.values().flat_map(|d| &d.surroundings))
         {
             ensure!(
                 item.at.is_finite()
@@ -164,7 +199,7 @@ impl Scene {
                 );
             }
         }
-        for name in full.names.iter().chain(&short.names).chain(&east.names) {
+        for name in routes().flat_map(|r| &r.keys) {
             ensure!(
                 locations
                     .stations
@@ -178,32 +213,19 @@ impl Scene {
             .extra
             .iter()
             .chain(&locations.crossings)
-            .chain(&full.crossings)
-            .chain(&short.crossings)
-            .chain(&east.crossings)
+            .chain(routes().flat_map(|r| &r.crossings))
         {
             ensure!(
                 a != b && width > 0. && a.distance(b) / models.stripe_spacing < 4096.,
                 "Ungültiger Schutzweg bei {a}"
             );
         }
-        for &[a, b] in full.gates.iter().chain(&short.gates).chain(&east.gates) {
+        for &[a, b] in routes().flat_map(|r| &r.gates) {
             ensure!(
                 a != b && a.distance(b) / models.arrow_spacing.min(models.flag_spacing) < 4096.,
                 "Ungültige Streckenbegrenzung bei {a}"
             );
         }
-        let edge_count = east.curbs.len();
-        let east = Greenery::load("98a-gruen.json", east.trees.len(), &models.plants)?;
-        ensure!(
-            east.surfaces
-                .keys()
-                .all(|key| models.belts.contains_key(key))
-                && east.kerbs.as_ref().is_some_and(
-                    |indices| indices.is_sorted() && indices.iter().all(|&i| i < edge_count)
-                ),
-            "Unbekannter Belag oder falscher Randsteinindex"
-        );
         let long = Greenery::load("13a-gruen.json", full.trees.len(), &models.plants)?;
         let short = Greenery::load("gruen.json", short.trees.len(), &models.plants)?;
         Ok(Self {
@@ -211,8 +233,7 @@ impl Scene {
             locations,
             crossings,
             fittings: assets::load_json("strasse/einbauten.json")?,
-            east,
-            surroundings,
+            districts,
             long,
             short,
         })
@@ -253,7 +274,7 @@ fn scale(x: f32, y: f32, z: f32) -> Mat4 {
 /// Simulation und Fahrbahnmarkierung verwenden dieselben Schutzwegachsen.
 pub fn crossings(route: &Route) -> impl Iterator<Item = Crossing> {
     let scene = scene();
-    let extra: &[Crossing] = if route.is_full() && !route.aspern {
+    let extra: &[Crossing] = if route.is_full() && !route.donaustadt() {
         &scene.crossings.extra
     } else {
         &[]
@@ -262,7 +283,13 @@ pub fn crossings(route: &Route) -> impl Iterator<Item = Crossing> {
         .crossings
         .iter()
         .filter(|&&c| scene.crossings.keep(c))
-        .chain(scene.locations.crossings.iter().filter(|_| !route.aspern))
+        .chain(
+            scene
+                .locations
+                .crossings
+                .iter()
+                .filter(|_| !route.donaustadt()),
+        )
         .chain(extra)
         .copied()
 }
@@ -300,8 +327,8 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
     let scene = scene();
     let models = &scene.models;
     let locations = &scene.locations;
-    let survey = if route.aspern {
-        &scene.east
+    let survey = if route.donaustadt() {
+        &scene.districts[&route.service].greenery
     } else if route.is_full() {
         &scene.long
     } else {
@@ -314,13 +341,13 @@ fn dress_scene(mesh: &mut Mesh, route: &Route, detail: Detail) {
     for &foot in route
         .lamps
         .iter()
-        .chain(locations.lamps.iter().filter(|_| !route.aspern))
+        .chain(locations.lamps.iter().filter(|_| !route.donaustadt()))
     {
         let (s, _) = route.project(foot);
         lamp(mesh, foot, (route.frame(s).0 - foot).normalize());
     }
-    if route.aspern {
-        for item in &scene.surroundings {
+    if route.donaustadt() {
+        for item in &scene.districts[&route.service].surroundings {
             item.place(mesh, models, Mat4::IDENTITY);
         }
         return;
@@ -358,7 +385,7 @@ pub fn station(mesh: &mut Mesh, route: &Route, index: usize) {
     let scene = scene();
     let (point, along) = route.frame(route.at[index]);
     let frame = pose(point, along.perp());
-    for item in &scene.locations.stations[&route.names[index]] {
+    for item in &scene.locations.stations[&route.keys[index]] {
         item.place(mesh, &scene.models, frame);
     }
 }

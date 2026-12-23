@@ -5,7 +5,7 @@ use crate::{
     drive::{Bus, FRONT_OVERHANG, HALF_WIDTH},
     mesh::{Mesh, xyz},
     model::Model,
-    route::Route,
+    route::{Line, Route},
 };
 use anyhow::{Result, ensure};
 use glam::Vec2;
@@ -49,12 +49,13 @@ struct Crossing {
     offset: f32,
 }
 
-fn load(aspern: bool) -> Result<Vec<Crossing>> {
-    let list: Vec<Crossing> = assets::load_json(if aspern {
-        "98a-knoten.json"
+fn load(line: Line) -> Result<Vec<Crossing>> {
+    let path = if line == Line::Hauptbahnhof {
+        "leben/knoten.json".to_owned()
     } else {
-        "leben/knoten.json"
-    })?;
+        line.file("-knoten.json")
+    };
+    let list: Vec<Crossing> = assets::load_json(&path)?;
     let mut previous = 0.;
     for c in &list {
         ensure!(
@@ -73,8 +74,10 @@ fn load(aspern: bool) -> Result<Vec<Crossing>> {
 
 pub(super) fn validate() -> Result<()> {
     models()?;
-    load(false)?;
-    load(true).map(drop)
+    for line in crate::route::LINES {
+        load(line)?;
+    }
+    Ok(())
 }
 
 pub(super) struct Junction {
@@ -205,7 +208,7 @@ impl Signals {
     }
 
     pub(crate) fn new(route: &Route) -> Self {
-        let sites = load(route.aspern).expect("Ampelstandorte");
+        let sites = load(route.service).expect("Ampelstandorte");
         // Die Kurzkarte des 13A hat einen anderen Ursprung für die Streckenmeter.
         let shift = super::traffic::shift(route);
         let mut junctions = Vec::new();

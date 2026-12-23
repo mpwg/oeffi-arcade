@@ -32,10 +32,75 @@ pub struct Building {
     #[serde(default)]
     modern: Option<bool>,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Line {
+    #[default]
+    Hauptbahnhof,
+    Essling,
+    Wegmayersiedlung,
+}
+
+pub const LINES: [Line; 3] = [Line::Hauptbahnhof, Line::Essling, Line::Wegmayersiedlung];
+
+impl Line {
+    pub fn number(self) -> &'static str {
+        match self {
+            Self::Hauptbahnhof => "13A",
+            Self::Essling => "98A",
+            Self::Wegmayersiedlung => "88B",
+        }
+    }
+
+    pub fn stop_count(self) -> usize {
+        match self {
+            Self::Hauptbahnhof => 18,
+            Self::Essling => 24,
+            Self::Wegmayersiedlung => 12,
+        }
+    }
+
+    pub fn load(self) -> Result<Route> {
+        Route::from_map(self, &self.file(".json"))
+    }
+
+    pub(crate) fn file(self, suffix: &str) -> String {
+        format!("{}{suffix}", self.number().to_ascii_lowercase())
+    }
+
+    // Gleichnamige Halte wie Eßling Schule haben je Linie eigene Steige.
+    pub(crate) fn key(self, name: &str) -> String {
+        if self == Self::Hauptbahnhof {
+            name.to_owned()
+        } else {
+            format!("{} {name}", self.number())
+        }
+    }
+
+    pub(crate) fn donaustadt() -> impl Iterator<Item = Self> {
+        LINES.into_iter().filter(|&line| line != Self::Hauptbahnhof)
+    }
+}
+
+pub(crate) fn platform_keys() -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Stops {
+        names: Vec<String>,
+    }
+    let mut keys = Vec::new();
+    for line in LINES {
+        let stops: Stops = assets::load_json(&line.file(".json"))?;
+        keys.extend(stops.names.iter().map(|name| line.key(name)));
+    }
+    Ok(keys)
+}
+
 #[derive(Deserialize)]
 pub struct Route {
     #[serde(skip)]
-    pub aspern: bool,
+    pub service: Line,
+    #[serde(skip)]
+    pub(crate) keys: Vec<String>,
     pub stops: Vec<Vec2>,
     #[serde(default)]
     pub names: Vec<String>,
@@ -95,7 +160,7 @@ impl Route {
     }
 
     pub fn practice_start(&self) -> usize {
-        if self.aspern {
+        if self.donaustadt() {
             return 2;
         }
         self.names
@@ -105,21 +170,28 @@ impl Route {
     }
 
     pub(crate) fn load(full: bool) -> Result<Self> {
-        Self::from_map(if full { "13a.json" } else { "wien.json" })
+        Self::from_map(
+            Line::Hauptbahnhof,
+            if full { "13a.json" } else { "wien.json" },
+        )
     }
 
     pub fn aspern() -> Result<Self> {
-        Self::from_map("98a.json")
+        Line::Essling.load()
     }
 
     pub fn line(&self) -> &'static str {
-        if self.aspern { "98A" } else { "13A" }
+        self.service.number()
     }
 
-    fn from_map(path: &str) -> Result<Self> {
+    pub fn donaustadt(&self) -> bool {
+        self.service != Line::Hauptbahnhof
+    }
+
+    fn from_map(line: Line, path: &str) -> Result<Self> {
         let full = path != "wien.json";
         let mut v: Self = assets::load_json(path)?;
-        v.aspern = path == "98a.json";
+        v.service = line;
         ensure!(
             v.route.len() > 1 && v.route.windows(2).all(|p| p[0].distance_squared(p[1]) > 0.),
             "Fehlerhafte Fahrlinie in {path}"
@@ -143,10 +215,11 @@ impl Route {
                 .push(v.distances.last().unwrap() + points[0].distance(points[1]));
         }
         v.at = v.stops.iter().map(|&p| v.project(p).0).collect();
-        if v.aspern {
+        if v.donaustadt() {
+            v.keys = v.names.iter().map(|name| line.key(name)).collect();
             ensure!(
-                v.names.len() == 24
-                    && v.at.len() == 24
+                v.names.len() == v.at.len()
+                    && v.at.len() == line.stop_count()
                     && v.bends.iter().any(|&b| b > v.at[2] && b < v.at[3])
                     && v.bends.windows(2).all(|p| p[0] < p[1])
                     && v.at.windows(2).all(|p| p[0] < p[1]),
@@ -161,9 +234,10 @@ impl Route {
             v.bends = section.bends.into_iter().map(|p| v.project(p).0).collect();
             v.gates.push(section.finish);
         }
+        v.keys.clone_from(&v.names);
         ensure!(
             v.names.len() == v.at.len()
-                && v.at.len() == if full { 18 } else { 3 }
+                && v.at.len() == if full { line.stop_count() } else { 3 }
                 && v.bends.len() == if full { 20 } else { 2 }
                 && v.names.iter().any(|name| name == "Neubaugasse")
                 && v.at.windows(2).all(|pair| pair[0] < pair[1]),
@@ -327,6 +401,20 @@ fn aspern_to_essling_has_24_ordered_platforms() {
     assert!((7700.0..7750.0).contains(&(line.at[23] - line.at[0])));
     assert!(line.at.windows(2).all(|s| s[1] > s[0] + 100.));
     assert_eq!(line.bends.len(), 14);
+}
+
+#[test]
+fn seestadt_to_wegmayersiedlung_has_its_own_platforms() {
+    let line = Line::Wegmayersiedlung.load().unwrap();
+    assert_eq!(line.names[0], "Seestadt");
+    assert_eq!(line.names[11], "Eßling, Wegmayersiedlung");
+    assert!((4380.0..4385.0).contains(&(line.at[11] - line.at[0])));
+    assert_eq!(&line.names[2..4], ["Lannesstraße", "Kirschenallee"]);
+    let aspern = Route::aspern().unwrap();
+    for (a, b) in [(3, 16), (4, 17)] {
+        assert_eq!(line.names[a], aspern.names[b]);
+        assert_ne!(line.keys[a], aspern.keys[b]);
+    }
 }
 
 #[test]

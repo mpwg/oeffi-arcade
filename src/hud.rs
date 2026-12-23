@@ -361,7 +361,7 @@ fn paint(p: &Painter, play: &Play, w: f32, h: f32) {
             x,
             y + 55.,
             format!("{} erreicht", route.names[g.terminus(route)]),
-            if route.aspern { 25. } else { 32. },
+            if route.donaustadt() { 25. } else { 32. },
             WHITE,
         );
         left(p, x, y + 110., format!("{} Punkte", g.score), 38., GOLD);
@@ -518,7 +518,7 @@ fn turn_guidance(route: &Route, s: f32) -> Option<(String, f32)> {
     let sign = before.perp_dot(after).signum();
     let name = match i
         .checked_sub(first_practice_bend(route))
-        .filter(|_| !route.aspern)
+        .filter(|_| !route.donaustadt())
     {
         Some(0) => "Schadekgasse",
         Some(1) if (14.0..52.0).contains(&d) => "Links ausholen",
@@ -532,7 +532,7 @@ fn turn_guidance(route: &Route, s: f32) -> Option<(String, f32)> {
 fn next_target(play: &Play, s: f32) -> (&str, f32) {
     let g = &play.game;
     let route = &play.route;
-    if g.practice && !route.aspern {
+    if g.practice && !route.donaustadt() {
         let first = route.bends[first_practice_bend(route)];
         if s < first {
             return ("Schadekgasse", first - s);
@@ -739,7 +739,11 @@ mod tests {
             play.activate(Action::Pause);
             assert_eq!(hit(&play, 640., 360.), None);
             assert_eq!(
-                hit(&play, 1140., 300. + delta),
+                hit(&play, 1160., 300. + delta),
+                Some(Action::SelectLine(crate::menu::Line::Wegmayersiedlung))
+            );
+            assert_eq!(
+                hit(&play, 1030., 300. + delta),
                 Some(Action::SelectLine(crate::menu::Line::Essling))
             );
             assert_eq!(hit(&play, 1030., 398. + delta), Some(Action::StartTrip));

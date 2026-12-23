@@ -341,22 +341,26 @@ impl Options<'_> {
             let selected = line == m.selected_line;
             self.choice(
                 Action::SelectLine(line),
-                match line {
-                    Line::Hauptbahnhof => "13A · Hauptbahnhof",
-                    Line::Essling => "98A · Eßling",
-                },
+                line.number(),
                 selected,
                 selected && m.row == Row::Line,
                 true,
             );
         }
-        let (info, number) = match m.selected_line {
-            Line::Hauptbahnhof => ("Ab Skodagasse · 5,17 km · 18 Haltestellen", "13A"),
-            Line::Essling => ("Ab Aspernstraße · 7,73 km · 24 Haltestellen", "98A"),
+        let number = m.selected_line.number();
+        let segment = match m.selected_line {
+            Line::Hauptbahnhof => "Skodagasse – Hauptbahnhof · 5,17 km",
+            Line::Essling => "Aspernstraße – Schippanisiedlung · 7,73 km",
+            Line::Wegmayersiedlung => "Seestadt – Wegmayersiedlung · 4,38 km",
         };
-        self.label(324., info, 16., SOFT);
-        let changed = m.selected_line != Line::current(&self.play.route)
-            || m.settings.bus != self.play.game.bus.kind;
+        self.label(
+            324.,
+            &format!("{segment} · {} Halte", m.selected_line.stop_count()),
+            15.,
+            SOFT,
+        );
+        let changed =
+            m.selected_line != self.play.route.service || m.settings.bus != self.play.game.bus.kind;
         let start = format!("{number} mit {} neu starten", bus_name(m.settings.bus));
         self.choice(
             Action::StartTrip,

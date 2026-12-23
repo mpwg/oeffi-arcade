@@ -125,11 +125,16 @@ fn script() -> Result<&'static Script> {
         }
         let mut script: Script =
             assets::load_json("leben/alltag.json").map_err(|e| format!("{e:#}"))?;
-        script.platforms.extend(
-            assets::load_json::<Stops>("98a-stationen.json")
-                .map_err(|e| format!("{e:#}"))?
-                .platforms,
-        );
+        for line in crate::route::Line::donaustadt() {
+            let stops: Stops =
+                assets::load_json(&line.file("-stationen.json")).map_err(|e| format!("{e:#}"))?;
+            script.platforms.extend(
+                stops
+                    .platforms
+                    .into_iter()
+                    .map(|(name, platform)| (line.key(&name), platform)),
+            );
+        }
         Ok(script)
     })
     .as_ref()
@@ -137,10 +142,6 @@ fn script() -> Result<&'static Script> {
 }
 
 pub(super) fn validate() -> Result<()> {
-    #[derive(Deserialize)]
-    struct Stops {
-        names: Vec<String>,
-    }
     let script = script()?;
     for (name, scene) in &script.encounters {
         ensure!(
@@ -153,11 +154,7 @@ pub(super) fn validate() -> Result<()> {
         );
     }
     let mut ids = std::collections::HashSet::new();
-    for name in assets::load_json::<Stops>("13a.json")?
-        .names
-        .into_iter()
-        .chain(assets::load_json::<Stops>("98a.json")?.names)
-    {
+    for name in crate::route::platform_keys()? {
         let p = script
             .platforms
             .get(&name)
@@ -229,7 +226,7 @@ impl Stories {
         let end = game.terminus(route);
         let mut visits = Vec::with_capacity(end + 1);
         let mut aboard = [Person::default(); 4];
-        for (i, name) in route.names[..=end].iter().enumerate() {
+        for (i, name) in route.keys[..=end].iter().enumerate() {
             let station = &script.platforms[name];
             let pick = |key| sample(seed, station.id.wrapping_mul(16) + key);
             let first = pick(1) % station.activities.len();
@@ -246,7 +243,7 @@ impl Stories {
                 },
             });
             // Die letzten Zusteigenden fahren mit Gepäck zum Bahnhof.
-            if i + 1 == end && script.platforms[&route.names[end]].rail {
+            if i + 1 == end && script.platforms[&route.keys[end]].rail {
                 actors[0].carry = Carry::Case;
                 actors[2].carry = Carry::Case;
             }
@@ -343,7 +340,7 @@ impl Stories {
             if route.stops[stop].distance_squared(game.bus.pos) > 125. * 125. {
                 continue;
             }
-            let name = &route.names[stop];
+            let name = &route.keys[stop];
             if let Some(scene) = script.encounters.get(name) {
                 scene.draw(
                     mesh,

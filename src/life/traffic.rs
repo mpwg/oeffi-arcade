@@ -8,7 +8,7 @@ use crate::{
     assets,
     drive::Bus,
     mesh::{Mesh, xyz},
-    route::Route,
+    route::{Line, Route},
 };
 use anyhow::{Result, ensure};
 use glam::Vec2;
@@ -45,29 +45,43 @@ struct Plans {
     lanes: Vec<Lane>,
     parked: Vec<Parked>,
     #[serde(skip)]
-    east: Vec<Parked>,
-    #[serde(skip)]
-    east_start: usize,
+    districts: std::collections::HashMap<Line, District>,
+}
+
+struct District {
+    parked: Vec<Parked>,
+    lanes: std::ops::Range<usize>,
 }
 
 impl Plans {
     fn range(&self, route: &Route) -> std::ops::Range<usize> {
-        if route.aspern {
-            self.east_start..self.lanes.len()
-        } else {
-            0..self.east_start
-        }
+        self.districts[&route.service].lanes.clone()
     }
 
     fn load() -> Result<Self> {
         let mut plans: Plans = assets::load_json("leben/verkehr.json")?;
-        plans.east = assets::load_json("98a-parken.json")?;
-        plans.east_start = plans.lanes.len();
-        plans
-            .lanes
-            .extend(assets::load_json::<Vec<Lane>>("98a-verkehr.json")?);
+        plans.districts.insert(
+            Line::Hauptbahnhof,
+            District {
+                parked: std::mem::take(&mut plans.parked),
+                lanes: 0..plans.lanes.len(),
+            },
+        );
+        for line in Line::donaustadt() {
+            let start = plans.lanes.len();
+            plans
+                .lanes
+                .extend(assets::load_json::<Vec<Lane>>(&line.file("-verkehr.json"))?);
+            plans.districts.insert(
+                line,
+                District {
+                    parked: assets::load_json(&line.file("-parken.json"))?,
+                    lanes: start..plans.lanes.len(),
+                },
+            );
+        }
         ensure!(plans.half_size.min_element() > 0., "Ungültige Fahrzeugmaße");
-        for car in plans.parked.iter().chain(&plans.east) {
+        for car in plans.districts.values().flat_map(|d| &d.parked) {
             ensure!(
                 (car.forward.length() - 1.).abs() < 0.001,
                 "Ungültige Parkrichtung"
@@ -265,13 +279,7 @@ impl Traffic {
                     .zip(states)
                     .map(move |(v, state)| Car::at(route, lane, v, state, shift))
             });
-        let parked = if route.aspern {
-            &plans.east
-        } else {
-            &plans.parked
-        }
-        .iter()
-        .map(|p| Car {
+        let parked = plans.districts[&route.service].parked.iter().map(|p| Car {
             center: p.position,
             forward: p.forward,
             variant: p.variant,

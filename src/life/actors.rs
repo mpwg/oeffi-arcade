@@ -48,9 +48,15 @@ impl Actors {
             waits: HashMap<String, [Vec2; 4]>,
         }
         let mut paths: Paths = assets::load_json("leben/wege.json")?;
-        paths
-            .platforms
-            .extend(assets::load_json::<Stops>("98a-stationen.json")?.waits);
+        for line in crate::route::Line::donaustadt() {
+            let stops: Stops = assets::load_json(&line.file("-stationen.json"))?;
+            paths.platforms.extend(
+                stops
+                    .waits
+                    .into_iter()
+                    .map(|(name, wait)| (line.key(&name), wait)),
+            );
+        }
         for p in &paths.paths {
             anyhow::ensure!(p.ends[0].distance(p.ends[1]) > 3., "Fußweg zu kurz");
             anyhow::ensure!(
@@ -79,17 +85,9 @@ fn actors() -> Result<&'static Actors> {
 }
 
 pub(super) fn validate() -> Result<()> {
-    #[derive(Deserialize)]
-    struct Stops {
-        names: Vec<String>,
-    }
     let a = actors()?;
     anyhow::ensure!(a.people.styles() > 0, "Farbvarianten fehlen");
-    for name in assets::load_json::<Stops>("13a.json")?
-        .names
-        .into_iter()
-        .chain(assets::load_json::<Stops>("98a.json")?.names)
-    {
+    for name in crate::route::platform_keys()? {
         anyhow::ensure!(
             a.paths.platforms.contains_key(&name),
             "Wartebereich fehlt bei {name}"

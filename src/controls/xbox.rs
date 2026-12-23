@@ -239,6 +239,7 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
         Button::DPadRight,
         Button::DPadDown,
         Button::DPadRight,
+        Button::DPadRight,
         Button::RightShoulder,
         Button::DPadLeft,
         Button::DPadDown,
@@ -258,7 +259,7 @@ fn xbox_drives_all_stops_then_restarts_and_disconnects() -> anyhow::Result<()> {
         play.frame(Some(&mut pad), dt);
     }
     assert_eq!((play.game.travel, play.game.bus.pos, play.time), before);
-    assert_eq!(play.menu.selected_line, crate::menu::Line::Essling);
+    assert_eq!(play.menu.selected_line, crate::menu::Line::Wegmayersiedlung);
     assert_eq!(play.menu.settings.bus, oeffi_arcade::drive::BusType::Solo);
     assert_eq!(play.menu.quality(), render::Quality::Mittel);
     assert_eq!(play.menu.settings.scale, crate::settings::Scale::Full);

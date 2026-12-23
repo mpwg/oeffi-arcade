@@ -121,7 +121,8 @@ fn paint(mesh: &mut Mesh, polygon: &[Vec2], patches: &[Surface], base: u32) {
 pub fn terrain(mesh: &mut Mesh, route: &Route) {
     let scene = scene();
     let models = &scene.models;
-    let ground = if route.aspern {
+    let district = scene.districts.get(&route.service);
+    let ground = if district.is_some() {
         Mat4::from_translation(glam::vec3(9900., 0., -1600.)) * scale(2., 1., 1.)
     } else {
         Mat4::IDENTITY
@@ -129,8 +130,8 @@ pub fn terrain(mesh: &mut Mesh, route: &Route) {
     models.paving.place(mesh, ground);
     #[cfg(target_os = "macos")]
     let road_start = mesh.vertices.len();
-    if route.aspern {
-        for (key, triangles) in &scene.east.surfaces {
+    if let Some(area) = district {
+        for (key, triangles) in &area.greenery.surfaces {
             let (color, level) = models.belts[key];
             for &tri in triangles {
                 let [a, b, c] = tri.map(|p| xyz(p, level));
@@ -147,14 +148,9 @@ pub fn terrain(mesh: &mut Mesh, route: &Route) {
         let (s, lateral) = route.project(Vec2::new(v.position[0], v.position[2]));
         v.uv = [s, lateral];
     }
+    let kerbs = district.and_then(|area| area.greenery.kerbs.as_ref());
     for (index, &[a, b]) in route.curbs.iter().enumerate() {
-        if route.aspern
-            && scene
-                .east
-                .kerbs
-                .as_ref()
-                .is_some_and(|edges| edges.binary_search(&index).is_err())
-        {
+        if kerbs.is_some_and(|edges| edges.binary_search(&index).is_err()) {
             continue;
         }
         let segment = b - a;
@@ -165,7 +161,7 @@ pub fn terrain(mesh: &mut Mesh, route: &Route) {
             );
         }
     }
-    if route.aspern {
+    if district.is_some() {
         return;
     }
     scene.fittings.common.place(mesh);

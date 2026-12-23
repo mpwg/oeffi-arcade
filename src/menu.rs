@@ -21,24 +21,7 @@ pub const PROFILES: [Quality; 4] = [
 pub const PROFILES: [Quality; 3] = [Quality::Tablet, Quality::Mittel, Quality::Hoch];
 pub const SCALES: [Scale; 4] = [Scale::Auto, Scale::Full, Scale::Balanced, Scale::Fast];
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Line {
-    #[default]
-    Hauptbahnhof,
-    Essling,
-}
-
-pub const LINES: [Line; 2] = [Line::Hauptbahnhof, Line::Essling];
-
-impl Line {
-    pub fn current(route: &oeffi_arcade::route::Route) -> Self {
-        if route.aspern {
-            Self::Essling
-        } else {
-            Self::Hauptbahnhof
-        }
-    }
-}
+pub use oeffi_arcade::route::{LINES, Line};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Page {
@@ -317,7 +300,7 @@ impl Play {
                 }
                 self.keys.press(KeyCode::KeyP, &mut self.game, &self.route);
                 m.show(Page::Fleet);
-                m.selected_line = Line::current(&self.route);
+                m.selected_line = self.route.service;
                 m.toast = 0.;
                 #[cfg(any(target_os = "android", test))]
                 self.cancel_touches();
@@ -349,12 +332,8 @@ impl Play {
                 m.selected_line = line;
             }
             StartTrip => {
-                if m.selected_line != Line::current(&self.route) {
-                    use oeffi_arcade::route::Route;
-                    self.route = match m.selected_line {
-                        Line::Hauptbahnhof => Route::full(),
-                        Line::Essling => Route::aspern().expect("98A"),
-                    };
+                if m.selected_line != self.route.service {
+                    self.route = m.selected_line.load().expect("Strecke");
                     self.route_changed = true;
                 }
                 self.keys.paused = false;
@@ -651,11 +630,12 @@ mod tests {
     #[test]
     fn switch_lines_from_fleet_and_restart_on_the_selected_map() {
         let mut p = Play::line(false, true);
-        for line in ["98A", "13A"] {
-            for key in [Escape, ArrowDown, ArrowRight, ArrowDown, Enter] {
+        for line in ["98A", "88B", "13A"] {
+            for key in [Escape, ArrowRight, ArrowDown, ArrowRight, ArrowDown, Enter] {
                 p.key(key);
             }
             assert_eq!(p.route.line(), line);
+            assert_eq!(p.game.bus.kind, p.menu.settings.bus);
             assert!(p.route_changed && !p.keys.paused && !p.game.practice);
             assert_eq!(p.game.next, 0);
             assert_eq!(p.game.done.len(), p.route.names.len());

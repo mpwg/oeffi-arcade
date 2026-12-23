@@ -224,9 +224,9 @@ mod tests {
     #[test]
     fn line_button_starts_a_new_trip_without_pressing_a_pedal() {
         let mut play = Play::line(false, true);
-        for line in ["98A", "13A"] {
+        for (line, x) in [("98A", 1030.), ("88B", 1160.), ("13A", 900.)] {
             tap(&mut play, 1040., 59.);
-            tap(&mut play, if line == "98A" { 1140. } else { 920. }, 300.);
+            tap(&mut play, x, 300.);
             assert!(play.keys.paused);
             assert_ne!(play.route.line(), line);
             tap(&mut play, 1030., 398.);

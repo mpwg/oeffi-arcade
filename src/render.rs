@@ -1235,17 +1235,13 @@ mod tests {
         .unwrap();
         let original = gfx.city.count;
         let image = gfx.canvas();
-        for line in ["98A", "13A"] {
-            use crate::menu::{Action, Line};
-            play.activate(Action::SelectLine(if line == "98A" {
-                Line::Essling
-            } else {
-                Line::Hauptbahnhof
-            }));
+        use crate::menu::{Action, Line};
+        for line in [Line::Essling, Line::Wegmayersiedlung, Line::Hauptbahnhof] {
+            play.activate(Action::SelectLine(line));
             play.activate(Action::StartTrip);
             gfx.replace_city(&play.route);
             assert!(gfx.alternate_city.is_none());
-            assert_eq!(gfx.city.count == original, line == "13A");
+            assert_eq!(gfx.city.count == original, line == Line::Hauptbahnhof);
             let encoder = play.draw(&mut gfx, &image.create_view(&Default::default()));
             read_frame(&gfx, encoder, &image, "linienwechsel");
         }

@@ -843,10 +843,14 @@ fn main() -> Result<()> {
             _ => {}
         }
     }
-    let aspern = args.iter().any(|a| a == "--98a");
+    let selected = args.iter().find_map(|arg| match arg.as_str() {
+        "--98a" => Some(menu::Line::Essling),
+        "--88b" => Some(menu::Line::Wegmayersiedlung),
+        _ => None,
+    });
     let full = |practice, auto| {
-        if aspern {
-            Play::on_route(Route::aspern().expect("98A"), practice, auto)
+        if let Some(line) = selected {
+            Play::on_route(line.load().expect("Strecke"), practice, auto)
         } else {
             Play::line(practice, auto)
         }
@@ -854,6 +858,7 @@ fn main() -> Result<()> {
     architecture::validate()?;
     args.retain(|a| {
         a != "--98a"
+            && a != "--88b"
             && !a.starts_with("--bus=")
             && !a.starts_with("--grafik=")
             && !a.starts_with("--architektur=")
@@ -880,7 +885,7 @@ fn main() -> Result<()> {
             play.game.next = index;
             play
         } else {
-            if mode == "bus" || aspern {
+            if mode == "bus" || selected.is_some() {
                 full(mode == "kurve", true)
             } else {
                 Play::new(mode == "kurve", true)
@@ -1086,23 +1091,32 @@ mod sightlines {
     use super::*;
     use glam::Vec3Swizzles;
     #[test]
-    fn aspern_serves_all_stops() {
-        for kind in menu::BUSES {
-            let mut p = Play::on_route(Route::aspern().unwrap(), false, true);
-            p.activate(menu::Action::SetBus(kind));
-            for _ in 0..120000 {
-                p.step(support::input_for(&p.game, &p.route), 1. / 60.);
-                if p.game.finished {
-                    break;
+    fn donaustadt_serves_all_stops() {
+        for (line, practice) in [
+            (menu::Line::Essling, false),
+            (menu::Line::Wegmayersiedlung, false),
+            (menu::Line::Wegmayersiedlung, true),
+        ] {
+            for kind in menu::BUSES {
+                let mut p = Play::on_route(line.load().unwrap(), practice, true);
+                p.activate(menu::Action::SetBus(kind));
+                for _ in 0..120000 {
+                    p.step(support::input_for(&p.game, &p.route), 1. / 60.);
+                    if p.game.finished {
+                        break;
+                    }
                 }
+                assert!(
+                    p.game.finished
+                        && p.game.done[..=p.game.terminus(&p.route)]
+                            .iter()
+                            .all(|served| *served),
+                    "{line:?} {practice} {kind:?} {:?} {:?} {}",
+                    p.game.done,
+                    p.route.project(p.game.bus.pos),
+                    p.game.notice
+                );
             }
-            assert!(
-                p.game.finished && p.game.done.iter().all(|served| *served),
-                "{kind:?} {:?} {:?} {}",
-                p.game.done,
-                p.route.project(p.game.bus.pos),
-                p.game.notice
-            );
         }
     }
 

@@ -50,6 +50,8 @@
     {"mesh": "bus/anzeige-13a-nachlaeufer.mesh", "line": "13A", "view": "outside", "mount": "rear"},
     {"mesh": "bus/anzeige-88b-vorderwagen.mesh", "line": "88B", "view": "outside", "mount": "front"},
     {"mesh": "bus/anzeige-88b-nachlaeufer.mesh", "line": "88B", "view": "outside", "mount": "rear"},
+    {"mesh": "bus/anzeige-88b-r-vorderwagen.mesh", "line": "88B-R", "view": "outside", "mount": "front"},
+    {"mesh": "bus/anzeige-88b-nachlaeufer.mesh", "line": "88B-R", "view": "outside", "mount": "rear"},
     {"mesh": "bus/anzeige-98a-vorderwagen.mesh", "line": "98A", "view": "outside", "mount": "front"},
     {"mesh": "bus/anzeige-98a-nachlaeufer.mesh", "line": "98A", "view": "outside", "mount": "rear"},
     {"mesh": "bus/linie-vorn.mesh", "view": "outside", "mount": "front"},

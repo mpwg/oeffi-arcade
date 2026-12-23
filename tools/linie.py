@@ -39,8 +39,13 @@ BOXES_88B = [
 
 
 def records(name, route="13a"):
-    boxes = {"13a": BBOXES, "98a": BOXES_98A, "88b": BOXES_88B}[route]
-    prefix = "linie" if route == "13a" else route
+    boxes = {
+        "13a": BBOXES,
+        "98a": BOXES_98A,
+        "88b": BOXES_88B,
+        "88b-r": [*BOXES_88B, "16.528,48.207,16.533,48.216"],
+    }[route]
+    prefix = "linie" if route == "13a" else route.removesuffix("-r")
     seen = set()
     for i, box in enumerate(boxes):
         url = (
@@ -367,8 +372,84 @@ OFFSETS_88B = [
 ]
 
 
+# Von der Bambergergasse durch die schmalen Wohnstraßen, danach
+# in die Buchten der B3 und rechts an den Inseln in der Seestadt vorbei.
+OFFSETS_88B_R = [
+    (0, 1.05),
+    (185, 1.15),
+    (257, 0.96),
+    (404, 1.2),
+    (425, -0.5),
+    (443, 0.3),
+    (480, 0.8),
+    (560, 1.3),
+    (640, 1.25),
+    (685, 1.85),
+    (995, 1.8),
+    (1020, 1.15),
+    (1045, 1.05),
+    (1220, 1.05),
+    (1250, 0.55),
+    (1275, -0.65),
+    (1305, 1.05),
+    (1344, 0.25),
+    (1370, 0.28),
+    (1410, 1.2),
+    (1480, 1.15),
+    (1500, 1.4),
+    (1545, 1.6),
+    (1590, 2.1),
+    (1740, 2.1),
+    (1870, 1.65),
+    (2010, 1.75),
+    (2040, 2.0),
+    (2067, 5.75),
+    (2080, 5.8),
+    (2114, 2.05),
+    (2280, 2.15),
+    (2305, 4.6),
+    (2323, 4.7),
+    (2347, 1.65),
+    (2375, 1.65),
+    (2530, 2.15),
+    (2640, 2.9),
+    (2750, 2.7),
+    (2810, 3.8),
+    (2850, 5.25),
+    (2890, 5.1),
+    (2960, 3.1),
+    (3400, 3.1),
+    (3460, 4.35),
+    (3520, 4.35),
+    (3540, 2.5),
+    (3560, 2.15),
+    (3600, 1.95),
+    (3680, 1.65),
+    (4280, 1.5),
+    (4360, 1.65),
+    (4400, 3.35),
+    (4415, 3.35),
+    (4450, 1.7),
+    (4495, 1.7),
+    (4530, 3.6),
+    (4560, 3.65),
+    (4600, 2.85),
+    (4640, 2.6),
+    (4700, 2.5),
+    (4740, 1.5),
+    (4790, 1.5),
+    (4820, 3.85),
+    (4838, 4.05),
+]
+
+
 def driving_line(track, route="13a"):
-    offsets = {"13a": OFFSETS, "98a": OFFSETS_98A, "88b": OFFSETS_88B}[route]
+    offsets = {
+        "13a": OFFSETS,
+        "98a": OFFSETS_98A,
+        "88b": OFFSETS_88B,
+        "88b-r": OFFSETS_88B_R,
+    }[route]
     # Die OSM-Wegstücke treffen sich am Kreuzungsmittelpunkt. Die
     # Vorderachse beschreibt stattdessen einen gleichmäßigen Bogen.
     d = np.arange(0, track.length, 1.0)
@@ -447,11 +528,11 @@ def gtfs(name):
             ) as file:
                 yield from csv.DictReader(file)
 
+        number = name.removesuffix("-r").upper()
+        direction = ".R" if name.endswith("-r") else ".H"
         shapes = {}
         for row in rows("shapes"):
-            if f"-{name.upper()}-" in row["shape_id"] and row["shape_id"].endswith(
-                ".H"
-            ):
+            if f"-{number}-" in row["shape_id"] and row["shape_id"].endswith(direction):
                 shapes.setdefault(row["shape_id"], []).append(row)
         shape = max(shapes, key=lambda k: float(shapes[k][-1]["shape_dist_traveled"]))
         trip = next(r["trip_id"] for r in rows("trips") if r["shape_id"] == shape)
@@ -616,12 +697,32 @@ def platforms(data, line, surface, route):
         f /= np.linalg.norm(f)
         right = np.array([-f[1], f[0]])
 
-        slim = i >= 4 if route == "88b" else 5 <= i <= 15 or i >= 19
+        if route == "88b-r":
+            slim = i < 8
+            # Gemeinsame Halte verwenden dieselben Namenstafeln wie die Hinfahrt.
+            sign = {
+                "Eßling, Wegmayersiedlung": "88b-12",
+                "Bambergergasse": "88b-bambergergasse",
+                "Ultzmanngasse": "88b-ultzmanngasse",
+                "Raphael-Donner-Allee": "88b-08",
+                "Wiethestraße": "88b-07",
+                "Mühlhäufelgasse": "88b-muehlhaeufelgasse",
+                "Rosalia-Chladek-Gasse": "88b-rosalia-chladek-gasse",
+                "Seefeldergasse": "88b-seefeldergasse",
+                "Eßling Schule": "88b-05",
+                "Kirschenallee": "88b-04",
+                "Lannesstraße": "88b-03",
+                "Christine-Touaillon-Straße": "88b-02",
+                "Seestadt": "88b-01",
+            }[name]
+        else:
+            slim = i >= 4 if route == "88b" else 5 <= i <= 15 or i >= 19
+            sign = f"{route}-{i + 1:02}"
         pole = "haltestange" if slim else "haltestelle"
         result["stations"][name] = [
             {
                 "at": [round(curb(edge, p, f, right, 3) + 0.5, 2), -3],
-                "parts": [f"{pole}-{route}", f"{route}-{i + 1:02}"],
+                "parts": [f"{pole}-{route.removesuffix('-r')}", sign],
             }
         ]
         # An Ausfahrten und Querstraßen entlang des Steigs ausweichen.
@@ -652,7 +753,7 @@ def platforms(data, line, surface, route):
             paths.append(end)
         result["waits"][name] = city.pairs(waits)
         result["platforms"][name] = {
-            "id": (200 if route == "88b" else 100) + i,
+            "id": {"98a": 100, "88b": 200, "88b-r": 300}[route] + i,
             "paths": city.pairs(paths),
             "activities": ["phone", "watch", "wave"],
             "meet": [None, 1, None, 3],
@@ -668,10 +769,12 @@ def main():
     import shapely as sh
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("line", choices=["13a", "98a", "88b"], nargs="?", default="13a")
+    parser.add_argument(
+        "line", choices=["13a", "98a", "88b", "88b-r"], nargs="?", default="13a"
+    )
     name = parser.parse_args().line
     east = name != "13a"
-    seestadt = name == "88b"
+    seestadt = name.startswith("88b")
     source = partial(layer, route=name)
     data = gtfs(name) if east else itinerary()
     print(data["names"], data["bends"], flush=True)
@@ -736,7 +839,7 @@ def main():
         from donaustadt import houses, parking, parking_rows, station, surroundings
 
         stops = platforms(data, line, surface, name)
-        if seestadt:
+        if name == "88b":
             stops["stations"]["Seestadt"].extend(
                 [
                     {"at": [0, 0], "parts": ["seestadt"]},
@@ -766,23 +869,51 @@ def main():
                     for z in (-19, -15, -11, 0, 4)
                 ]
             )
-        else:
+        elif name == "88b-r":
+            # Bezugspunkt ist jeweils der Steig in Richtung Seestadt.
+            # U2, Paneele und Ballfang stehen an denselben Weltpositionen
+            # wie auf der Hinfahrt, jenseits der Gegenfahrbahn.
+            fixtures = stops["stations"]
+            fixtures["Seestadt"].extend(
+                [
+                    {"at": [-7.65, 4.71], "yaw": 178.93, "parts": ["seestadt"]},
+                    {"at": [-14.42, 6.83], "yaw": 178.93, "parts": ["ubahn"]},
+                    {"at": [-13.67, -1.18], "yaw": 178.93, "parts": ["wartehaus"]},
+                    {"at": [5.1, 6], "parts": ["wartehaus"]},
+                ]
+            )
+            fixtures["Christine-Touaillon-Straße"].extend(
+                [
+                    {"at": [-15.52, -65.98], "yaw": -180.49, "parts": ["sonnenschutz"]},
+                    {"at": [-12.14, -59.97], "yaw": -179.79, "parts": ["wartehaus"]},
+                ]
+            )
+            fixtures["Kirschenallee"].extend(
+                [
+                    {"at": [-17.16, -5.15], "yaw": 179.63, "parts": ["ballfang"]},
+                    {"at": [4.35, -11], "parts": ["sitzbank"]},
+                ]
+            )
+            fixtures["Eßling, Wegmayersiedlung"].append(
+                {"at": [2.8, -2.4], "parts": ["papierkorb"]}
+            )
+        elif name == "98a":
             station(data, line, stops)
-        surroundings(data, line, surface, source, stops, parks, seestadt)
+        surroundings(data, line, surface, source, stops, parks, name == "88b")
         houses(data)
         from strassenraum import decorate, evergreens, gardens, ground, skyline
 
-        rows = parking_rows(line) if seestadt else []
-        ground(data, line, surface, source, parks, rows, seestadt)
+        rows = parking_rows(line) if name == "88b" else []
+        ground(data, line, surface, source, parks, rows, name)
         skyline(data, line, source)
-        sites = decorate(data, line, surface, source, stops, seestadt)
-        gardens(data, line, surface, source, stops, seestadt)
-        evergreens(data, line, surface, source, stops, seestadt)
+        sites = decorate(data, line, surface, source, stops, name)
+        gardens(data, line, surface, source, stops, name)
+        evergreens(data, line, surface, source, stops, name)
         dachmodell.apply(data, area, source, tiles)
         files.append((f"{name}-knoten.json", sites))
         files.append((f"{name}-stationen.json", stops))
         files.append(
-            (f"{name}-parken.json", parking(data, line, surface, source, rows))
+            (f"{name}-parken.json", parking(data, line, surface, source, rows, name))
         )
     for name, value in files:
         city.OUTPUT.with_name(name).write_text(

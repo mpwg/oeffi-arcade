@@ -112,17 +112,23 @@ class MapTest(unittest.TestCase):
 
 class DonaustadtTest(unittest.TestCase):
     def test_88b_to_wegmayersiedlung(self):
+        self.check_88b("88b", 12, "Seestadt", "Eßling, Wegmayersiedlung", 7)
+
+    def test_88b_to_seestadt(self):
+        self.check_88b("88b-r", 13, "Eßling, Wegmayersiedlung", "Seestadt", 6)
+
+    def check_88b(self, route, count, start, end, bends):
         import shapely as sh
 
         assets = Path(__file__).resolve().parents[1] / "assets"
-        data = json.loads((assets / "88b.json").read_text())
-        fixtures = json.loads((assets / "88b-stationen.json").read_text())
-        parks = json.loads((assets / "88b-gruen.json").read_text())
+        data = json.loads((assets / f"{route}.json").read_text())
+        fixtures = json.loads((assets / f"{route}-stationen.json").read_text())
+        parks = json.loads((assets / f"{route}-gruen.json").read_text())
         line = LineString(data["route"])
-        self.assertEqual(len(data["names"]), 12)
-        self.assertEqual(data["names"][0], "Seestadt")
-        self.assertEqual(data["names"][-1], "Eßling, Wegmayersiedlung")
-        self.assertEqual(len(data["bends"]), 7)
+        self.assertEqual(len(data["names"]), count)
+        self.assertEqual(data["names"][0], start)
+        self.assertEqual(data["names"][-1], end)
+        self.assertEqual(len(data["bends"]), bends)
         self.assertGreater(sum("survey" in b for b in data["buildings"]), 250)
         road = union_all(polygons(data["road"]))
         prepare(road)
@@ -133,8 +139,13 @@ class DonaustadtTest(unittest.TestCase):
         self.assertTrue(
             line.disjoint(union_all(polygons(parks["surfaces"]["parkstreifen"])))
         )
-        for i, name in enumerate(data["names"], 1):
-            self.assertIn(f"88b-{i:02}", fixtures["stations"][name][0]["parts"])
+        outbound = json.loads((assets / "88b.json").read_text())["names"]
+        models = json.loads((assets / "strasse/szene.json").read_text())
+        for name in data["names"]:
+            sign = fixtures["stations"][name][0]["parts"][1]
+            if name in outbound:
+                self.assertEqual(sign, f"88b-{outbound.index(name) + 1:02}")
+            self.assertTrue((assets / models["equipment"][sign]).is_file())
             for p, q in zip(
                 fixtures["waits"][name],
                 fixtures["platforms"][name]["paths"],
@@ -143,7 +154,7 @@ class DonaustadtTest(unittest.TestCase):
                 self.assertFalse(road.intersects(LineString([p, q])), name)
 
     def test_street_furniture_and_signals(self):
-        for route in ("98a", "88b"):
+        for route in ("98a", "88b", "88b-r"):
             with self.subTest(route=route):
                 self.check_street_furniture_and_signals(route)
 
@@ -155,7 +166,7 @@ class DonaustadtTest(unittest.TestCase):
         line = LineString(data["route"])
         road = union_all(polygons(data["road"]))
         prepare(road)
-        self.assertEqual(len(signals), 4)
+        self.assertEqual(len(signals), 6 if route == "88b-r" else 4)
         for signal in signals:
             self.assertFalse(road.intersects(Point(signal["pole"])))
             cut = LineString(signal["walk"]).intersection(line)

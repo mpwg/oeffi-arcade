@@ -14,7 +14,7 @@ def triangles(shape):
     ]
 
 
-def ground(data, line, surface, source, parks, rows, seestadt):
+def ground(data, line, surface, source, parks, rows, route):
     # Die befahrbare Fläche bleibt vollständig erhalten. Nur die sichtbare
     # Deckschicht wird an den Grenzen der Parkbuchten und Bussteige geteilt.
     area = (
@@ -30,9 +30,8 @@ def ground(data, line, surface, source, parks, rows, seestadt):
         ]
         + rows
     )
-    concrete = sh.LineString([line.interpolate(0), line.interpolate(62)]).buffer(
-        5, cap_style="flat"
-    )
+    station = (line.length - 62, line.length) if route == "88b-r" else (0, 62)
+    concrete = sh.LineString(line.interpolate(station)).buffer(5, cap_style="flat")
     remaining = surface
     layers = {}
     for key, mask in [("beton", concrete), ("parkstreifen", lots)]:
@@ -49,13 +48,14 @@ def ground(data, line, surface, source, parks, rows, seestadt):
             if a["LAYER"] in ("Gehsteig", "Gehweg, Radweg", "Befestigte Fläche")
         ]
     )
-    if seestadt:
-        # Schmale Steige zwischen Fahrbahn und Grünstreifen.
-        for start, end, side in [
-            (2612, 2632, 2.55),
-            (3119, 3139, 3.2),
-            (3994, 4014, 3.25),
-        ]:
+    # Schmale Steige zwischen Fahrbahn und Grünstreifen.
+    platforms = {
+        "88b": [(2612, 2632, 2.55), (3119, 3139, 3.2), (3994, 4014, 3.25)],
+        "88b-r": [(9, 30, 2.65), (417, 439, 2.85), (1480, 1501, 2.75)],
+        "98a": [],
+    }[route]
+    if platforms:
+        for start, end, side in platforms:
             strip = sh.LineString([line.interpolate(start), line.interpolate(end)])
             platform = strip.offset_curve(side).buffer(1.16, cap_style="flat")
             paths = paths.union(platform)
@@ -138,7 +138,7 @@ def skyline(data, line, source):
                 )
 
 
-def decorate(data, line, surface, source, stops, seestadt):
+def decorate(data, line, surface, source, stops, route):
     """Setze Ausstattung in den lokalen Achsen der Straßenabschnitte."""
     import math
 
@@ -182,10 +182,36 @@ def decorate(data, line, surface, source, stops, seestadt):
             item["scale"] = [round(length, 3), 1, 1]
         items.append(item)
 
-    # Freileitungen folgen jeweils einer Straßenseite. Keine Sehne
-    # über eine Abzweigung oder durch ein Gebäude ziehen.
-    spans = (
-        [
+    # Abstände entlang der geglätteten Fahrlinie. Die Rückfahrt erreicht
+    # die Hauptstraße erst an der Seefeldergasse.
+    if route == "88b-r":
+        spans = [
+            (23, 432, -1),
+            (463, 1005, 1),
+            (1075, 1260, 1),
+            (1310, 1500, -1),
+            (1535, 1750, 1),
+        ]
+        markings = [
+            (580, 1010, -1.7, 6),
+            (1085, 1240, -1.42, 6),
+            (1590, 1850, -1.56, 6),
+            (2095, 2290, -1.9, 6),
+            (2390, 2795, -2.5, 6),
+            (2810, 2950, -2.1, 5),
+            (2990, 3450, -2.95, 6),
+            (3630, 4270, -1.55, 6),
+            (4445, 4510, -1.8, 5),
+            (4630, 4700, -2.65, 5),
+        ]
+        speed = (65, 510, 1320)
+        signs = (2050, 2850, 4553)
+        bollards = range(2365, 2381, 2)
+        racks = (2095, 2096, 2097, 2906, 2907, 2908)
+        bins = (150, 345, 708, 1130, 1854, 2910)
+        lights = (2060, 2361, 2623, 2856, 3541, 4711)
+    elif route == "88b":
+        spans = [
             (2430, 2940, 1),
             (3000, 3330, -1),
             (3670, 4000, -1),
@@ -193,8 +219,26 @@ def decorate(data, line, surface, source, stops, seestadt):
             (4145, 4350, 1),
             (4380, 4430, -1),
         ]
-        if seestadt
-        else [
+        markings = [
+            (145, 224, -2.35, 5),
+            (318, 410, -1.7, 5),
+            (552, 1185, -1.52, 6),
+            (1395, 1840, -2.65, 6),
+            (2030, 2320, -2.5, 6),
+            (2480, 2925, -1.68, 6),
+            (3360, 3635, -1.97, 5),
+            (3690, 3745, -2.35, 5),
+            (3780, 3960, -0.55, 5),
+            (4145, 4330, -1.48, 5),
+        ]
+        speed = (2520, 3680)
+        signs = (278, 450, 2360)
+        bollards = (*range(2380, 2396, 2), 4014, 4016, 4018)
+        racks = (225, 226, 227, 2600, 2601, 2602)
+        bins = (2750, 3240, 3770, 3950, 4225)
+        lights = (126, 1307, 2017, 2249)
+    else:
+        spans = [
             (1510, 2440, 1),
             (2550, 2735, 1),
             (2760, 3745, -1),
@@ -204,7 +248,25 @@ def decorate(data, line, surface, source, stops, seestadt):
             (6420, 7130, -1),
             (7180, 7760, 1),
         ]
-    )
+        markings = [
+            (10, 61, -1.62, 5),
+            (123, 595, -1.67, 6),
+            (655, 838, -1.55, 5),
+            (1834, 1975, -1.55, 5),
+            (2780, 3140, -1.47, 5),
+            (4210, 4277, -1.53, 5),
+            (5210, 5795, -1.72, 6),
+            (6100, 6210, -1.6, 5),
+        ]
+        speed = (4035, 4780, 6160)
+        signs = (879, 1137, 1331, 1421, 5939, 6068)
+        bollards = range(1428, 1446, 2)
+        racks = (844, 845, 846, 5920, 5921, 5922, 5923)
+        bins = (3480, 4090, 4520, 4885, 6530, 6950, 7470)
+        lights = (68, 606, 5439, 5671)
+
+    # Freileitungen folgen jeweils einer Straßenseite. Keine Sehne
+    # über eine Abzweigung oder durch ein Gebäude ziehen.
     data["lamps"] = [
         pt
         for pt in data["lamps"]
@@ -226,31 +288,6 @@ def decorate(data, line, surface, source, stops, seestadt):
                 break
     # Markierungen nur auf durchgehender Fahrbahn zwischen Querungen.
     crossings = sh.MultiLineString([c[:2] for c in data["crossings"]])
-    markings = (
-        [
-            (145, 224, -2.35, 5),
-            (318, 410, -1.7, 5),
-            (552, 1185, -1.52, 6),
-            (1395, 1840, -2.65, 6),
-            (2030, 2320, -2.5, 6),
-            (2480, 2925, -1.68, 6),
-            (3360, 3635, -1.97, 5),
-            (3690, 3745, -2.35, 5),
-            (3780, 3960, -0.55, 5),
-            (4145, 4330, -1.48, 5),
-        ]
-        if seestadt
-        else [
-            (10, 61, -1.62, 5),
-            (123, 595, -1.67, 6),
-            (655, 838, -1.55, 5),
-            (1834, 1975, -1.55, 5),
-            (2780, 3140, -1.47, 5),
-            (4210, 4277, -1.53, 5),
-            (5210, 5795, -1.72, 6),
-            (6100, 6210, -1.6, 5),
-        ]
-    )
     for start, end, offset, step in markings:
         for s in range(start, end, step):
             p, f, r = frame(s)
@@ -258,39 +295,31 @@ def decorate(data, line, surface, source, stops, seestadt):
             run = sh.LineString([q - f, q + f])
             if surface.contains(run.buffer(0.25)) and run.distance(crossings) > 2:
                 add("leitlinie", q, f, step * 0.39)
-    for s in (2520, 3680) if seestadt else (4035, 4780, 6160):
+    for s in speed:
         p, f, r = frame(s)
         if surface.contains(sh.Point(p).buffer(1.95)):
             add("tempo30", p, r)
     for s in (
-        range(117, int(line.length) - 30, 59) if seestadt else range(117, 7740, 59)
+        range(117, int(line.length) - 30, 59)
+        if route != "98a"
+        else range(117, 7740, 59)
     ):
         p, f, r = frame(s)
         if sh.Point(p).distance(crossings) > 6:
             add("kanal", p + 0.65 * r, f)
-    for s in (278, 450, 2360) if seestadt else (879, 1137, 1331, 1421, 5939, 6068):
+    for s in signs:
         q = rim(s)
         if q is not None:
             add("schutzwegtafel", q, frame(s)[2])
-    for s in (
-        (*range(2380, 2396, 2), 4014, 4016, 4018) if seestadt else range(1428, 1446, 2)
-    ):
+    for s in bollards:
         q = rim(s, gap=0.36)
         if q is not None:
             add("schulpoller", q, frame(s)[2])
-    for s in (
-        (225, 226, 227, 2600, 2601, 2602)
-        if seestadt
-        else (844, 845, 846, 5920, 5921, 5922, 5923)
-    ):
+    for s in racks:
         q = rim(s, -1, 0.98)
         if q is not None:
             add("radbuegel", q, frame(s)[2])
-    for s in (
-        (2750, 3240, 3770, 3950, 4225)
-        if seestadt
-        else (3480, 4090, 4520, 4885, 6530, 6950, 7470)
-    ):
+    for s in bins:
         for i in range(6 if s == 6530 else 2):
             q = rim(s + 0.72 * i, 1, 0.65)
             if q is not None:
@@ -313,7 +342,7 @@ def decorate(data, line, surface, source, stops, seestadt):
     # Die Querungen werden aus den Schutzwegachsen der Wiener Karte
     # bestimmt. Phasen und Rufabstände sind Spielparameter.
     sites = []
-    for target in (126, 1307, 2017, 2249) if seestadt else (68, 606, 5439, 5671):
+    for target in lights:
         a, b, width = min(
             data["crossings"],
             key=lambda c: (
@@ -343,7 +372,7 @@ def decorate(data, line, surface, source, stops, seestadt):
     return sites
 
 
-def gardens(data, line, surface, source, stops, seestadt):
+def gardens(data, line, surface, source, stops, route):
     import math
 
     import numpy as np
@@ -351,6 +380,16 @@ def gardens(data, line, surface, source, stops, seestadt):
 
     items = stops["surroundings"]
     houses = sh.union_all([sh.Polygon(h["base"]) for h in data["buildings"]])
+    shops = {
+        "88b": [(1750, 2400)],
+        "88b-r": [(2110, 3050)],
+        "98a": [(110, 600), (5220, 5810)],
+    }[route]
+    balconies = {
+        "88b": [(2440, 2860)],
+        "88b-r": [(1750, 2020), (2800, 2990)],
+        "98a": [(640, 840), (1750, 2010), (5900, 6100)],
+    }[route]
     for h in data["buildings"]:
         g = sh.Polygon(h["base"])
         if g.contains(sh.Point(14518, -2033)):
@@ -358,22 +397,10 @@ def gardens(data, line, surface, source, stops, seestadt):
         if g.distance(line) > 22:
             continue
         s = line.project(g.centroid)
-        if (
-            (1750 < s < 2400 if seestadt else 110 < s < 600 or 5220 < s < 5810)
-            and h["height"] >= 6.5
-            and g.area > 85
-        ):
+        if any(a < s < b for a, b in shops) and h["height"] >= 6.5 and g.area > 85:
             h.pop("residential", None)
             h["retail"] = True
-        if (
-            (
-                2440 < s < 2860
-                if seestadt
-                else 640 < s < 840 or 1750 < s < 2010 or 5900 < s < 6100
-            )
-            and h["height"] >= 8
-            and g.area > 120
-        ):
+        if any(a < s < b for a, b in balconies) and h["height"] >= 8 and g.area > 120:
             h["balconies"] = True
             h["residential"] = True
 
@@ -433,7 +460,7 @@ def gardens(data, line, surface, source, stops, seestadt):
                 math.degrees(math.atan2(u[1], u[0])),
                 0.84 + int(s) % 5 * 0.12,
             )
-    if seestadt:
+    if route != "98a":
         return
     # Einfache Folientunnel in der Gärtnerei gegenüber der U2.
     start = sh.Point(data["stops"][0])
@@ -471,7 +498,7 @@ def gardens(data, line, surface, source, stops, seestadt):
         )
 
 
-def evergreens(data, line, surface, source, stops, seestadt):
+def evergreens(data, line, surface, source, stops, route):
     """Ergänzte Nadelgehölze in Vorgärten, keine Katasterbäume."""
     import math
     import random
@@ -498,7 +525,12 @@ def evergreens(data, line, surface, source, stops, seestadt):
     )
     space = garden.intersection(walls.buffer(12)).difference(obstacles)
     sh.prepare(space)
-    for s in range(2450, int(line.length), 5) if seestadt else range(1450, 7750, 5):
+    start, end = {
+        "88b-r": (25, 2180),
+        "88b": (2450, int(line.length)),
+        "98a": (1450, 7750),
+    }[route]
+    for s in range(start, end, 5):
         if 5170 < s < 5920:
             continue
         p = np.array(line.interpolate(s).coords[0])

@@ -193,7 +193,7 @@ class StreetLifeTest(unittest.TestCase):
                 self.assertGreater(axis.distance(crossing), 3.0)
 
     def test_oncoming_traffic_in_donaustadt(self):
-        for route in ("98a", "88b"):
+        for route in ("98a", "88b", "88b-r"):
             with self.subTest(route=route):
                 self.check_oncoming_traffic(route)
 

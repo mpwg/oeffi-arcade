@@ -218,7 +218,7 @@ def parking_rows(line):
     ]
 
 
-def parking(data, line, surface, source, rows):
+def parking(data, line, surface, source, rows, route):
     import json
 
     from import_wien import OUTPUT
@@ -237,7 +237,7 @@ def parking(data, line, surface, source, rows):
     sweep = sh.STRtree(sh.polygons(frames.reshape(-1, 4, 2)))
     narrow = (
         sh.union_all(rows).buffer(0.5)
-        if rows
+        if route != "98a"
         else sh.union_all(
             [substring(line, a, b).buffer(6) for a, b in [(2760, 3160), (3515, 3710)]]
         )

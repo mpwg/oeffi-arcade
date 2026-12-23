@@ -2,7 +2,7 @@
 
 Das [App-Symbol](oeffi-arcade.svg) ist eine eigene Vektorzeichnung der Mitwirkenden an Öffi Arcade unter AGPL-3.0-or-later. Busfront, Reflexe und die Ziffern und Buchstaben der Zielanzeige sind von Hand gezeichnet. Der macOS-Paketbau erzeugt daraus die Größen des Finder-Symbols.
 
-Die Teile mit dem optionalen Feld `line` erscheinen nur auf der angegebenen Linie. Die Mitwirkenden an Öffi Arcade haben die vorhandenen 13A-Anzeigen aus Vorderwagen, Nachläufer und Soloaufbau herausgelöst und für den 98A eigene Rasterzeichen gestaltet. Beide Bustypen verwenden dieselben vier Dateien `anzeige-13a-*.mesh` und `anzeige-98a-*.mesh` für Front, Seite und Heck (AGPL-3.0-or-later).
+Die Teile mit dem optionalen Feld `line` erscheinen nur auf der angegebenen Linie. Die Mitwirkenden an Öffi Arcade haben die vorhandenen 13A-Anzeigen aus Vorderwagen, Nachläufer und Soloaufbau herausgelöst und für den 98A und 88B eigene Rasterzeichen gestaltet. Beide Bustypen verwenden dieselben sechs Dateien `anzeige-13a-*.mesh`, `anzeige-98a-*.mesh` und `anzeige-88b-*.mesh` für Front, Seite und Heck (AGPL-3.0-or-later).
 
 Die Meshes stammen aus dem bisherigen 13A-Modell von Öffi Arcade. Alle Teile einschließlich der Anzeigeschriften, Materialien und Lichtzustände liegen im Paket. Die Normalen der Rundungen an Karosserie, Rädern und Lenkrad sind geglättet. Zum Austausch genügt ein kompatibles Paket mit einer neuen Datei `bus/modell.json` und den darin referenzierten Meshes. Alle Pfade sind relativ zum Stamm des Asset-Pakets.
 

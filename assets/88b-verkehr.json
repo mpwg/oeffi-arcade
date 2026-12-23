@@ -1,0 +1,12 @@
+[
+  {"start": 245, "end": 162, "offset": -3.6, "wake": 165, "vehicles": [{"s": 245, "speed": 6.7, "variant": 0}]},
+  {"start": 443, "end": 340, "offset": -3.6, "wake": 343, "vehicles": [{"s": 443, "speed": 6.7, "variant": 3}]},
+  {"start": 970, "end": 577, "offset": -3.1, "wake": 580, "vehicles": [{"s": 859, "speed": 5.95, "variant": 1}, {"s": 896, "speed": 6.2, "variant": 0}, {"s": 933, "speed": 6.45, "variant": 8}, {"s": 970, "speed": 6.7, "variant": 7}]},
+  {"start": 1240, "end": 1040, "offset": -3.1, "wake": 1043, "vehicles": [{"s": 1203, "speed": 6.45, "variant": 2}, {"s": 1240, "speed": 6.7, "variant": 1}]},
+  {"start": 1540, "end": 1410, "offset": -4.8, "wake": 1413, "vehicles": [{"s": 1503, "speed": 6.45, "variant": 6}, {"s": 1540, "speed": 6.7, "variant": 5}]},
+  {"start": 1830, "end": 1560, "offset": -4.8, "wake": 1563, "vehicles": [{"s": 1756, "speed": 6.2, "variant": 1}, {"s": 1793, "speed": 6.45, "variant": 0}, {"s": 1830, "speed": 6.7, "variant": 8}]},
+  {"start": 2230, "end": 2065, "offset": -4.8, "wake": 2068, "vehicles": [{"s": 2193, "speed": 6.45, "variant": 4}, {"s": 2230, "speed": 6.7, "variant": 3}]},
+  {"start": 2310, "end": 2260, "offset": -3.6, "wake": 2263, "vehicles": [{"s": 2310, "speed": 6.7, "variant": 6}]},
+  {"start": 2580, "end": 2520, "offset": -3.1, "wake": 2523, "vehicles": [{"s": 2580, "speed": 6.7, "variant": 1}]},
+  {"start": 3320, "end": 3140, "offset": -3.1, "wake": 3143, "vehicles": [{"s": 3283, "speed": 6.45, "variant": 5}, {"s": 3320, "speed": 6.7, "variant": 4}]}
+]

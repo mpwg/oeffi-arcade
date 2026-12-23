@@ -192,9 +192,14 @@ class StreetLifeTest(unittest.TestCase):
                 self.assertTrue(self.road.contains(axis.buffer(0.93)))
                 self.assertGreater(axis.distance(crossing), 3.0)
 
-    def test_oncoming_traffic_in_aspern_and_essling(self):
-        track = sh.LineString(read("98a.json")["route"])
-        pavement = read("98a-gruen.json")["surfaces"]
+    def test_oncoming_traffic_in_donaustadt(self):
+        for route in ("98a", "88b"):
+            with self.subTest(route=route):
+                self.check_oncoming_traffic(route)
+
+    def check_oncoming_traffic(self, route):
+        track = sh.LineString(read(f"{route}.json")["route"])
+        pavement = read(f"{route}-gruen.json")["surfaces"]
         road = sh.union_all(sh.polygons(pavement["asphalt"]))
         half = np.array(read("leben/verkehr.json")["half_size"])
         frames, _ = bus_envelope(track)
@@ -212,12 +217,15 @@ class StreetLifeTest(unittest.TestCase):
                 )
             )
 
-        parked = read("98a-parken.json")
+        parked = read(f"{route}-parken.json")
         obstacles = sh.STRtree(
             footprints(
                 np.array([c["position"] for c in parked]),
                 np.array([c["forward"] for c in parked]),
             )
+        )
+        self.assertEqual(
+            bus.query(obstacles.geometries, predicate="dwithin", distance=0.25).size, 0
         )
         sh.prepare(road)
         pts = np.array(track.coords)
@@ -226,7 +234,7 @@ class StreetLifeTest(unittest.TestCase):
         def xy(s):
             return np.array([np.interp(s, ds, q) for q in pts.T]).T
 
-        for lane in read("98a-verkehr.json"):
+        for lane in read(f"{route}-verkehr.json"):
             s = np.arange(lane["end"], lane["start"] + 0.1, 0.2)
             f = xy(s + 2) - xy(s - 2)
             f /= np.linalg.norm(f, axis=1)[:, None]

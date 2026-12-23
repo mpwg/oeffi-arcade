@@ -111,11 +111,47 @@ class MapTest(unittest.TestCase):
 
 
 class DonaustadtTest(unittest.TestCase):
-    def test_street_furniture_and_signals(self):
+    def test_88b_to_wegmayersiedlung(self):
+        import shapely as sh
+
         assets = Path(__file__).resolve().parents[1] / "assets"
-        data = json.loads((assets / "98a.json").read_text())
-        fixtures = json.loads((assets / "98a-stationen.json").read_text())
-        signals = json.loads((assets / "98a-knoten.json").read_text())
+        data = json.loads((assets / "88b.json").read_text())
+        fixtures = json.loads((assets / "88b-stationen.json").read_text())
+        parks = json.loads((assets / "88b-gruen.json").read_text())
+        line = LineString(data["route"])
+        self.assertEqual(len(data["names"]), 12)
+        self.assertEqual(data["names"][0], "Seestadt")
+        self.assertEqual(data["names"][-1], "Eßling, Wegmayersiedlung")
+        self.assertEqual(len(data["bends"]), 7)
+        self.assertGreater(sum("survey" in b for b in data["buildings"]), 250)
+        road = union_all(polygons(data["road"]))
+        prepare(road)
+        frames, distances = bus_envelope(line)
+        bodies = polygons(frames.reshape(-1, 2, 4, 2))
+        outside = ~sh.contains(road, bodies).all(axis=1)
+        self.assertFalse(outside.any(), distances[outside][:6])
+        self.assertTrue(
+            line.disjoint(union_all(polygons(parks["surfaces"]["parkstreifen"])))
+        )
+        for i, name in enumerate(data["names"], 1):
+            self.assertIn(f"88b-{i:02}", fixtures["stations"][name][0]["parts"])
+            for p, q in zip(
+                fixtures["waits"][name],
+                fixtures["platforms"][name]["paths"],
+                strict=True,
+            ):
+                self.assertFalse(road.intersects(LineString([p, q])), name)
+
+    def test_street_furniture_and_signals(self):
+        for route in ("98a", "88b"):
+            with self.subTest(route=route):
+                self.check_street_furniture_and_signals(route)
+
+    def check_street_furniture_and_signals(self, route):
+        assets = Path(__file__).resolve().parents[1] / "assets"
+        data = json.loads((assets / f"{route}.json").read_text())
+        fixtures = json.loads((assets / f"{route}-stationen.json").read_text())
+        signals = json.loads((assets / f"{route}-knoten.json").read_text())
         line = LineString(data["route"])
         road = union_all(polygons(data["road"]))
         prepare(road)

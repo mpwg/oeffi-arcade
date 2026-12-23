@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Straßenraum aus der Flächen-Mehrzweckkarte für den 98A."""
+"""Straßenraum aus der Flächen-Mehrzweckkarte für 98A und 88B."""
 
 import math
 import random
@@ -48,8 +48,7 @@ def span(items, direction, length, count, name, pos, yaw, height):
         )
 
 
-def surroundings(data, line, surface, source, stops, parks):
-    station(data, line, stops)
+def surroundings(data, line, surface, source, stops, parks, seestadt):
     rng = random.Random(98)
     garden = sh.union_all(
         [
@@ -136,10 +135,24 @@ def surroundings(data, line, surface, source, stops, parks):
             )
         )
     )
+    # Am Ende der Auernheimergasse und links der Reinholdgasse
+    # begrenzt ein dichter Gehölzsaum die Sicht über die Wiesen.
+    if seestadt:
+        from shapely.ops import substring
+
+        belt = (
+            substring(line, 4020, 4130)
+            .buffer(34)
+            .union(substring(line, 4130, 4320).buffer(-34, single_sided=True))
+        )
+        wood = wood.union(available.intersection(belt))
     sh.prepare(available)
     sh.prepare(wood)
     roots = {}
-    for s in np.arange(0, line.length - 1, 4):
+    samples = np.arange(0, line.length - 1, 4)
+    if seestadt:
+        samples = np.union1d(samples, np.arange(4010, 4320))
+    for s in samples:
         p = np.array(line.interpolate(s).coords[0])
         f = np.array(line.interpolate(s + 1).coords[0]) - p
         for offset in (-1, 1):
@@ -195,7 +208,17 @@ def houses(data):
         house["gable"] = start
 
 
-def parking(data, line, surface, source):
+def parking_rows(line):
+    """Geschätzte Parkreihe rechts in der Auernheimergasse, mit freien Einfahrten."""
+    return [
+        sh.LineString([line.interpolate(a), line.interpolate(b)])
+        .offset_curve(2.72)
+        .buffer(1, cap_style="flat")
+        for a, b in [(3782, 3818), (3827, 3869), (3883, 3917), (3934, 3964)]
+    ]
+
+
+def parking(data, line, surface, source, rows):
     import json
 
     from import_wien import OUTPUT
@@ -208,12 +231,16 @@ def parking(data, line, surface, source):
     rng = random.Random(1998)
     occupied = []
     cars = []
-    # In den geraden Abschnitten der Dumreichergasse teilt sich der
+    # In der Dumreichergasse und in der Auernheimergasse teilt sich der
     # Bus den Straßenraum mit einer einseitigen Reihe geparkter Autos.
     frames, _ = bus_envelope(line)
     sweep = sh.STRtree(sh.polygons(frames.reshape(-1, 4, 2)))
-    narrow = sh.union_all(
-        [substring(line, a, b).buffer(6) for a, b in [(2760, 3160), (3515, 3710)]]
+    narrow = (
+        sh.union_all(rows).buffer(0.5)
+        if rows
+        else sh.union_all(
+            [substring(line, a, b).buffer(6) for a, b in [(2760, 3160), (3515, 3710)]]
+        )
     )
     clear = sh.union_all(
         [
@@ -226,9 +253,12 @@ def parking(data, line, surface, source):
     )
     sh.prepare(clear)
     sh.prepare(surface)
-    for polygon, attrs in source("FMZKVERKEHR1OGD", line.buffer(25)):
-        if attrs["LAYER"] != "Ruhender Verkehr":
-            continue
+    lots = [
+        polygon
+        for polygon, attrs in source("FMZKVERKEHR1OGD", line.buffer(25))
+        if attrs["LAYER"] == "Ruhender Verkehr"
+    ]
+    for polygon in lots + rows:
         rect = polygon.minimum_rotated_rectangle
         edges = np.diff(np.array(rect.exterior.coords[:3]), axis=0)
         lengths = np.linalg.norm(edges, axis=1)

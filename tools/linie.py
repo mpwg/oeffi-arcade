@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy>=2", "shapely>=2.1", "pyproj>=3.6"]
 # ///
-"""Linien 13A und 98A, in der Projektion der Wiener Mehrzweckkarte."""
+"""Linien 13A, 98A und 88B, in der Projektion der Wiener Mehrzweckkarte."""
 
 import json
 
@@ -30,14 +30,23 @@ BOXES_98A = [
 ]
 
 
-def records(name, east=False):
+BOXES_88B = [
+    "16.504,48.213,16.516,48.228",
+    "16.515,48.208,16.529,48.218",
+    "16.510,48.199,16.528,48.209",
+    "16.506,48.209,16.515,48.214",
+]
+
+
+def records(name, route="13a"):
+    boxes = {"13a": BBOXES, "98a": BOXES_98A, "88b": BOXES_88B}[route]
+    prefix = "linie" if route == "13a" else route
     seen = set()
-    for i, box in enumerate(BOXES_98A if east else BBOXES):
+    for i, box in enumerate(boxes):
         url = (
             "https://data.wien.gv.at/daten/geo?service=WFS&request=GetFeature&version=1.0.0"
             f"&typeName=ogdwien:{name}&outputFormat=application/json&srsName=EPSG:31256&bbox={box},EPSG:4326"
         )
-        prefix = "98a" if east else "linie"
         data = json.loads(city.download(f"{prefix}-{i}-{name}.json", url).read_bytes())
         if data["totalFeatures"] != len(data["features"]):
             raise ValueError(f"{name} unvollständig")
@@ -79,8 +88,8 @@ def osm():
     return LineString([xy(ref) for ref in ids]), stops
 
 
-def layer(name, area, east=False):
-    for record in records(name, east):
+def layer(name, area, route="13a"):
+    for record in records(name, route):
         geom = city.transform(
             city.shape(record["geometry"]), lambda xy: (xy - city.ORIGIN) * [1, -1]
         )
@@ -284,7 +293,82 @@ OFFSETS_98A = [
 ]
 
 
-def driving_line(track, east=False):
+# 88B: Rechts an den Inseln auf der Seestadtstraße vorbeifahren.
+# Vor dem Abbiegen in die Raphael-Donner-Allee ausholen, dann
+# zwischen Parkbuchten und Fahrbahnverschwenkungen einfädeln.
+OFFSETS_88B = [
+    (0, 3.8),
+    (14, 3.6),
+    (38, 1.4),
+    (104, 1.4),
+    (154, 2.3),
+    (204, 2.4),
+    (232, 3.15),
+    (257, 3.15),
+    (290, 2.35),
+    (309, 2.35),
+    (350, 1.75),
+    (400, 1.75),
+    (429, 3.15),
+    (438, 3.1),
+    (462, 1.5),
+    (1180, 1.5),
+    (1255, 1.65),
+    (1280, 1.9),
+    (1306, 3.5),
+    (1357, 3.5),
+    (1440, 2.5),
+    (1520, 2.5),
+    (1575, 3.15),
+    (1830, 3.15),
+    (1880, 5.5),
+    (1910, 7.1),
+    (1944, 7.6),
+    (1965, 6.1),
+    (2000, 4.1),
+    (2040, 3.1),
+    (2180, 2.5),
+    (2290, 2.3),
+    (2337, 0.1),
+    (2351, 0.1),
+    (2372, 1.05),
+    (2385, 1.1),
+    (2410, -0.5),
+    (2440, -0.9),
+    (2453, -0.85),
+    (2485, 1.15),
+    (2920, 1.15),
+    (2952, 0.55),
+    (2986, 0),
+    (3050, 0.15),
+    (3090, 1.45),
+    (3320, 1.4),
+    (3340, 0),
+    (3350, 0),
+    (3370, 1.1),
+    (3400, -0.38),
+    (3455, -0.55),
+    (3500, 0.85),
+    (3550, -0.55),
+    (3600, -0.62),
+    (3640, -1.6),
+    (3675, 1.45),
+    (3728, 1.45),
+    # Vor der Parkreihe in der Auernheimergasse nach links ziehen.
+    (3761, -0.55),
+    (3962, -0.55),
+    (3990, 1.45),
+    (4030, 1.1),
+    (4090, 1.1),
+    (4118, 0),
+    (4300, 0),
+    (4355, -0.45),
+    (4390, 0.6),
+]
+
+
+def driving_line(track, route="13a"):
+    offsets = {"13a": OFFSETS, "98a": OFFSETS_98A, "88b": OFFSETS_88B}[route]
     # Die OSM-Wegstücke treffen sich am Kreuzungsmittelpunkt. Die
     # Vorderachse beschreibt stattdessen einen gleichmäßigen Bogen.
     d = np.arange(0, track.length, 1.0)
@@ -292,7 +376,7 @@ def driving_line(track, east=False):
     tangent = np.gradient(xy, axis=0)
     xy += (
         np.column_stack((-tangent[:, 1], tangent[:, 0]))
-        * (np.interp(d, *zip(*(OFFSETS_98A if east else OFFSETS)))[:, None])
+        * (np.interp(d, *zip(*offsets))[:, None])
     )
     before = xy[0] + np.arange(-25, 0)[:, None] * tangent[0]
     after = xy[-1] + np.arange(1, 26)[:, None] * tangent[-1]
@@ -301,7 +385,7 @@ def driving_line(track, east=False):
     smooth = np.column_stack(
         [np.convolve(v, weights / weights.sum(), mode="valid") for v in xy.T]
     )
-    if east:
+    if route != "13a":
         return LineString(
             city.pairs(
                 LineString([before[0], *smooth, after[-1]]).simplify(0.08).coords
@@ -347,7 +431,7 @@ def itinerary():
     }
 
 
-def aspern():
+def gtfs(name):
     import csv
     from io import TextIOWrapper
     from zipfile import ZipFile
@@ -365,7 +449,9 @@ def aspern():
 
         shapes = {}
         for row in rows("shapes"):
-            if "-98A-" in row["shape_id"] and row["shape_id"].endswith(".H"):
+            if f"-{name.upper()}-" in row["shape_id"] and row["shape_id"].endswith(
+                ".H"
+            ):
                 shapes.setdefault(row["shape_id"], []).append(row)
         shape = max(shapes, key=lambda k: float(shapes[k][-1]["shape_dist_traveled"]))
         trip = next(r["trip_id"] for r in rows("trips") if r["shape_id"] == shape)
@@ -382,7 +468,7 @@ def aspern():
         for r in shapes[shape]
     ]
     track = LineString(points)
-    line = driving_line(track, east=True)
+    line = driving_line(track, name)
     distances = [float(r["shape_dist_traveled"]) for r in shapes[shape]]
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
     stops = [
@@ -511,7 +597,7 @@ def curb(edge, p, f, right, d):
     return max(2, Point(a).distance(hit)) if not hit.is_empty else 4
 
 
-def platforms(data, line, surface):
+def platforms(data, line, surface, route):
     """Wartepositionen rechts neben der Fahrbahn, relativ zur Vorderachse."""
     result = {"stations": {}, "waits": {}, "platforms": {}}
     import shapely as sh
@@ -530,11 +616,12 @@ def platforms(data, line, surface):
         f /= np.linalg.norm(f)
         right = np.array([-f[1], f[0]])
 
-        pole = "haltestange-98a" if 5 <= i <= 15 or i >= 19 else "haltestelle-98a"
+        slim = i >= 4 if route == "88b" else 5 <= i <= 15 or i >= 19
+        pole = "haltestange" if slim else "haltestelle"
         result["stations"][name] = [
             {
                 "at": [round(curb(edge, p, f, right, 3) + 0.5, 2), -3],
-                "parts": [pole, f"98a-{i + 1:02}"],
+                "parts": [f"{pole}-{route}", f"{route}-{i + 1:02}"],
             }
         ]
         # An Ausfahrten und Querstraßen entlang des Steigs ausweichen.
@@ -565,7 +652,7 @@ def platforms(data, line, surface):
             paths.append(end)
         result["waits"][name] = city.pairs(waits)
         result["platforms"][name] = {
-            "id": 100 + i,
+            "id": (200 if route == "88b" else 100) + i,
             "paths": city.pairs(paths),
             "activities": ["phone", "watch", "wave"],
             "meet": [None, 1, None, 3],
@@ -581,11 +668,12 @@ def main():
     import shapely as sh
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("line", choices=["13a", "98a"], nargs="?", default="13a")
+    parser.add_argument("line", choices=["13a", "98a", "88b"], nargs="?", default="13a")
     name = parser.parse_args().line
-    east = name == "98a"
-    source = partial(layer, east=east)
-    data = aspern() if east else itinerary()
+    east = name != "13a"
+    seestadt = name == "88b"
+    source = partial(layer, route=name)
+    data = gtfs(name) if east else itinerary()
     print(data["names"], data["bends"], flush=True)
     line = LineString(data["route"])
     area = line.buffer(80)
@@ -600,6 +688,10 @@ def main():
         else area.union(city.SCENERY).union(Point(data["stops"][-1]).buffer(202))
     )
     tiles = [attrs["MZK1000"] for _, attrs in source("MZKBLATT1000OGD", scenery)]
+
+    # Für diese Blätter stellt Wien kein LOD2-DXF bereit.
+    if seestadt:
+        tiles = [t for t in tiles if t not in {"127085", "125086", "129080"}]
 
     def clearance(road):
         if east:
@@ -641,22 +733,57 @@ def main():
     files = [(f"{name}.json", data), (f"{name}-gruen.json", parks)]
     if east:
         import dachmodell
-        from donaustadt import houses, parking, surroundings
+        from donaustadt import houses, parking, parking_rows, station, surroundings
 
-        stops = platforms(data, line, surface)
-        surroundings(data, line, surface, source, stops, parks)
+        stops = platforms(data, line, surface, name)
+        if seestadt:
+            stops["stations"]["Seestadt"].extend(
+                [
+                    {"at": [0, 0], "parts": ["seestadt"]},
+                    {"at": [6.8, -2], "parts": ["ubahn"]},
+                    {"at": [5.9, 6], "parts": ["wartehaus"]},
+                    {"at": [4.1, -3.6], "parts": ["papierkorb"]},
+                ]
+            )
+            stops["stations"]["Christine-Touaillon-Straße"].extend(
+                [
+                    {"at": [8.8, 12], "yaw": -0.7, "parts": ["sonnenschutz"]},
+                    {"at": [5.4, 6], "parts": ["wartehaus"]},
+                ]
+            )
+            stops["stations"]["Kirschenallee"].extend(
+                [
+                    {"at": [5.1, -8], "yaw": 2, "parts": ["ballfang"]},
+                    {"at": [-15.5, -2], "yaw": 180, "parts": ["wartehaus"]},
+                ]
+            )
+            stops["stations"]["Auernheimergasse"].append(
+                {"at": [4.1, 5.2], "parts": ["wartehaus"]}
+            )
+            stops["stations"]["Schlachthammerstraße"].extend(
+                [
+                    {"at": [-9.9, z], "yaw": 90, "parts": ["sitzbank"]}
+                    for z in (-19, -15, -11, 0, 4)
+                ]
+            )
+        else:
+            station(data, line, stops)
+        surroundings(data, line, surface, source, stops, parks, seestadt)
         houses(data)
         from strassenraum import decorate, evergreens, gardens, ground, skyline
 
-        ground(data, line, surface, source, parks)
+        rows = parking_rows(line) if seestadt else []
+        ground(data, line, surface, source, parks, rows, seestadt)
         skyline(data, line, source)
-        sites = decorate(data, line, surface, source, stops)
-        gardens(data, line, surface, source, stops)
-        evergreens(data, line, surface, source, stops)
+        sites = decorate(data, line, surface, source, stops, seestadt)
+        gardens(data, line, surface, source, stops, seestadt)
+        evergreens(data, line, surface, source, stops, seestadt)
         dachmodell.apply(data, area, source, tiles)
-        files.append(("98a-knoten.json", sites))
-        files.append(("98a-stationen.json", stops))
-        files.append(("98a-parken.json", parking(data, line, surface, source)))
+        files.append((f"{name}-knoten.json", sites))
+        files.append((f"{name}-stationen.json", stops))
+        files.append(
+            (f"{name}-parken.json", parking(data, line, surface, source, rows))
+        )
     for name, value in files:
         city.OUTPUT.with_name(name).write_text(
             json.dumps(

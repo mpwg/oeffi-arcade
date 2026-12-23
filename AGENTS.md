@@ -8,6 +8,12 @@ Code und Modelle müssen vollständig getrennt sein.
 - Halte den Code für Laden, Darstellung, Animation und Spiellogik unabhängig von den konkreten Modellinhalten. Definiere keine Modelle im Quellcode oder in Shadern.
 - Ein Modell muss sich austauschen lassen, ohne dafür den Quellcode zu ändern.
 
+## Neue Strecken
+
+- Integriere jede neue Linie in die Streckenauswahl unter **Fahrt** im Pausenmenü. Prüfe den Wechsel mit beiden Bustypen sowie die vollständige Fahrt und den Übungsabschnitt.
+- Gestalte die Strecke möglichst realitätsnah. Vergleiche Start, Ziel und charakteristische Streckenabschnitte mit Bildern aus Google Street View. Dokumentiere die Vergleichsorte und die daraus abgeleiteten Gestaltungsentscheidungen. Verwende die Bilder nur zur Ansicht, ohne Bildbestandteile ins Spiel oder Repository zu übernehmen.
+- Nutze für Fahrweg und Halte möglichst die Fahrplandaten der Wiener Linien und für den Straßenraum offene Wiener Geodaten. Achte auf ortstypische Bebauung, Bepflanzung, Fahrbahnmarkierungen, Haltestellen und Linienanzeigen. Prüfe den Platzbedarf des gesamten Gelenkbusses auch in Kurven und an parkenden Autos.
+
 ## Git
 
 - Teile Änderungen in sinnvolle, in sich abgeschlossene Schritte auf. Erstelle für jeden geprüften Schritt einen eigenen Commit und pushe ihn anschließend.
